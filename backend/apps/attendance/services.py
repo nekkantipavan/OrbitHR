@@ -1,0 +1,207 @@
+"""Turning raw punches into a daily attendance record.
+
+Which punches belong to a day: a day's window runs from 4 hours before its shift starts to 6 hours after it
+ends, cut at the halfway point between neighbouring days' shifts so that every punch belongs to exactly one day
+(a night shift's morning punch goes to the day the shift started). A day with no shift times uses the calendar
+day. Times are read in the company time zone (settings.TIME_ZONE, Asia/Kolkata).
+"""
+
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from apps.rostering import services as roster
+
+from .models import AttendanceDay, AttendancePolicy, Badge, Device, Punch, Regularisation
+
+BEFORE = timedelta(hours=4)
+AFTER = timedelta(hours=6)
+Status = AttendanceDay.Status
+
+
+def tz() -> ZoneInfo:
+    return ZoneInfo(settings.TIME_ZONE)
+
+
+def local_date(moment: datetime) -> date:
+    return moment.astimezone(tz()).date()
+
+
+def get_policy() -> AttendancePolicy:
+    policy = AttendancePolicy.objects.first()
+    return policy if policy is not None else AttendancePolicy.objects.create()
+
+
+def _at(day: date, clock) -> datetime:
+    return datetime.combine(day, clock, tzinfo=tz())
+
+
+def _anchor(day: date, slot) -> tuple[datetime, datetime, bool]:
+    """The span a day is 'about', and whether it is a timed shift. A day without shift times is its calendar day."""
+    shift = slot.shift
+    if shift is not None and shift.start_time is not None and shift.end_time is not None:
+        end_day = day + timedelta(days=1) if shift.ends_next_day else day
+        return _at(day, shift.start_time), _at(end_day, shift.end_time), True
+    return _at(day, datetime.min.time()), _at(day + timedelta(days=1), datetime.min.time()), False
+
+
+def _cut(earlier_end: datetime, later_start: datetime) -> datetime:
+    """Where one timed shift's punches stop and the next one's start."""
+    if earlier_end >= later_start:
+        return earlier_end
+    return earlier_end + (later_start - earlier_end) / 2
+
+
+def window(person, day: date, slot) -> tuple[datetime, datetime]:
+    """The span of time whose punches belong to `day`. A timed shift gets some room either side; a day without
+    times gets its calendar day but gives way to a neighbouring timed shift (a night shift's morning punch)."""
+    start, end, timed = _anchor(day, slot)
+    lower, upper = (start - BEFORE, end + AFTER) if timed else (start, end)
+    has_prev, prev_slot = roster.plan_on(person, day - timedelta(days=1))
+    if has_prev:
+        prev_start, prev_end, prev_timed = _anchor(day - timedelta(days=1), prev_slot)
+        if prev_timed and timed:
+            lower = max(lower, _cut(prev_end, start))
+        elif prev_timed:
+            lower = max(lower, prev_end + AFTER)
+    has_next, next_slot = roster.plan_on(person, day + timedelta(days=1))
+    if has_next:
+        next_start, _next_end, next_timed = _anchor(day + timedelta(days=1), next_slot)
+        if next_timed and timed:
+            upper = min(upper, _cut(end, next_start))
+        elif next_timed:
+            upper = min(upper, next_start - BEFORE)
+    return lower, upper
+
+
+def _minutes(delta: timedelta) -> int:
+    return max(0, int(delta.total_seconds() // 60))
+
+
+@transaction.atomic
+def compute_day(person, day: date) -> AttendanceDay | None:
+    """Works out and stores one person's day. Returns None (and stores nothing) if they had no job that day."""
+    has_job, slot = roster.plan_on(person, day)
+    if not has_job:
+        AttendanceDay.objects.filter(person=person, date=day).delete()
+        return None
+    policy = get_policy()
+    shift = slot.shift
+    grace = timedelta(minutes=policy.grace_minutes)
+
+    approved = Regularisation.objects.filter(person=person, date=day, status=Regularisation.Status.APPROVED).first()
+    if approved:
+        first_in, last_out, count = approved.requested_in, approved.requested_out, 2
+    else:
+        lower, upper = window(person, day, slot)
+        times = list(
+            Punch.objects.filter(person=person, punched_at__gte=lower, punched_at__lt=upper)
+            .order_by("punched_at")
+            .values_list("punched_at", flat=True)
+        )
+        count = len(times)
+        first_in = times[0] if times else None
+        last_out = times[-1] if count >= 2 else None
+
+    worked = late = early = overtime = 0
+    if count == 0:
+        status = Status.ABSENT if shift is not None else Status.OFF
+    elif count == 1 or last_out is None:
+        status = Status.MISSING_PUNCH
+    else:
+        worked = _minutes(last_out - first_in)
+        if worked >= policy.full_day_minutes:
+            status = Status.PRESENT
+        elif worked >= policy.half_day_minutes:
+            status = Status.HALF_DAY
+        else:
+            status = Status.ABSENT
+        if shift is None:
+            expected = 0  # working on a day off: all of it is extra
+        elif shift.start_time is not None and shift.end_time is not None:
+            start, end, _ = _anchor(day, slot)
+            expected = _minutes(end - start)
+            if first_in > start + grace:
+                late = _minutes(first_in - start)
+            if last_out < end - grace:
+                early = _minutes(end - last_out)
+        else:
+            expected = policy.full_day_minutes  # a shift without times: measure against the full-day rule
+        extra = worked - expected
+        if extra >= policy.overtime_after_minutes:
+            overtime = extra
+
+    row, _ = AttendanceDay.objects.update_or_create(
+        person=person,
+        date=day,
+        defaults={
+            "shift": shift,
+            "status": status,
+            "first_in": first_in,
+            "last_out": last_out if count >= 2 else None,
+            "punch_count": count,
+            "worked_minutes": worked,
+            "late_minutes": late,
+            "early_out_minutes": early,
+            "overtime_minutes": overtime,
+            "regularised": approved is not None,
+        },
+    )
+    return row
+
+
+def recompute_around(person, moment: datetime) -> None:
+    """A punch can belong to the day before, the day of or the day after its calendar date (night shifts)."""
+    centre = local_date(moment)
+    for offset in (-1, 0, 1):
+        compute_day(person, centre + timedelta(days=offset))
+
+
+@transaction.atomic
+def record_punch(
+    *, uid: str, device_code: str, badge_id: str, method: str, punched_at: datetime, received_at: datetime
+):
+    """Stores one punch from the gateway and refreshes the affected days. Returns (punch, created)."""
+    try:
+        with transaction.atomic():
+            badge = Badge.objects.filter(badge_id=badge_id, is_active=True).select_related("person").first()
+            punch = Punch.objects.create(
+                punch_uid=uid,
+                device_code=device_code,
+                badge_id=badge_id,
+                method=method,
+                punched_at=punched_at,
+                received_at=received_at,
+                person=badge.person if badge else None,
+            )
+    except IntegrityError:
+        return Punch.objects.get(punch_uid=uid), False  # the gateway or Redis delivered it twice
+    Device.objects.filter(code=device_code).update(last_seen_at=timezone.now())
+    if punch.person_id:
+        recompute_around(punch.person, punched_at)
+    return punch, True
+
+
+@transaction.atomic
+def link_badge_punches(badge: Badge) -> int:
+    """After a badge is given to a person, attach punches that arrived before anyone owned that badge."""
+    loose = Punch.objects.filter(person__isnull=True, badge_id=badge.badge_id)
+    moments = list(loose.values_list("punched_at", flat=True))
+    loose.update(person=badge.person)
+    for day in {local_date(m) + timedelta(days=o) for m in moments for o in (-1, 0, 1)}:
+        compute_day(badge.person, day)
+    return len(moments)
+
+
+def process_date(day: date, plant_id=None) -> int:
+    """Works out `day` for everyone employed that day (optionally at one plant). Returns how many people."""
+    jobs = roster.jobs_between(day, day, **({"plant_id": plant_id} if plant_id else {})).exclude(
+        person__status="exited"
+    )
+    people = {j.person_id: j.person for j in jobs}
+    for person in people.values():
+        compute_day(person, day)
+    return len(people)

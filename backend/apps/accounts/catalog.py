@@ -14,11 +14,15 @@ PERMISSIONS = {
     "shifts.manage": "Create and change shifts and rotation patterns",
     "roster.view": "View the weekly roster",
     "roster.manage": "Change who works which shift on a given day",
+    "attendance.view": "View daily attendance, punches and overtime",
+    "attendance.manage": "Manage devices and badges, process days, change attendance rules",
+    "attendance.regularise": "Request a correction to a day's attendance",
+    "attendance.approve": "Approve or reject attendance corrections",
     "access.manage": "See roles and decide who holds them",
     "audit.view": "View the audit trail",
 }
 
 SYSTEM_ROLES = {
     "hr_admin": ("HR administrator", sorted(PERMISSIONS)),
-    "viewer": ("Viewer", ["org.view", "people.view", "roster.view", "shifts.view"]),
+    "viewer": ("Viewer", ["org.view", "people.view", "roster.view", "shifts.view", "attendance.view"]),
 }

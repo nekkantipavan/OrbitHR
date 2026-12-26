@@ -94,6 +94,15 @@ def weekly_roster(plant_id, week_start: date) -> dict:
     return {"week_start": week_start, "days": days, "rows": rows}
 
 
+def plan_on(person, day: date) -> tuple[bool, Slot]:
+    """Whether the person has a job on `day`, and the shift expected that day (override first)."""
+    job = job_on(list(jobs_between(day, day, person=person)), day)
+    if job is None:
+        return False, Slot(None, None)
+    override = RosterOverride.objects.filter(person=person, date=day).select_related("shift").first()
+    return True, (Slot(override.shift, OVERRIDE) if override else scheduled(job, day))
+
+
 def shift_on(person, day: date) -> Slot:
     """The shift a person is expected to work on `day` (override first), wherever they are posted."""
     jobs = list(jobs_between(day, day, person=person))

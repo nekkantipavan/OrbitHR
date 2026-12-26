@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "apps.shifts",
     "apps.people",
     "apps.rostering",
+    "apps.attendance",
 ]
 
 # Order matters: TenantMiddleware must run after sessions (it reads the tenant from the
@@ -94,4 +95,8 @@ MEDIA_ROOT = os.environ.get("ORBIT_FILES_DIR", str(BASE_DIR / "private_files"))
 
 # Keys for encrypted columns, newest first (comma separated). Make one with:
 #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# Where the punch gateway leaves punches for the worker (`manage.py consume_punches`).
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+PUNCH_STREAM = os.environ.get("PUNCH_STREAM", "punches")
+
 FIELD_ENCRYPTION_KEYS = [k.strip() for k in os.environ.get("ORBIT_FIELD_KEYS", "").split(",") if k.strip()]
