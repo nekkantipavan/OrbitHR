@@ -89,6 +89,7 @@ class StatutoryRule(TenantModel):
         LWF = "lwf"
         BONUS = "bonus"
         GRATUITY = "gratuity"
+        TDS = "tds"
 
     kind = models.CharField(max_length=10, choices=Kind.choices)
     state = models.CharField(

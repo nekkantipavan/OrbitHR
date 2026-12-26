@@ -6,7 +6,7 @@ import { buttonClass, Field, FormError, inputClass, Panel } from "../components/
 import { PageHeader } from "../components/ui";
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
-const RULE_NAME = { pf: "Provident Fund", esi: "ESI", pt: "Professional Tax", ot: "Overtime", lwf: "Labour Welfare Fund", bonus: "Bonus", gratuity: "Gratuity" } as const;
+const RULE_NAME = { pf: "Provident Fund", esi: "ESI", pt: "Professional Tax", ot: "Overtime", lwf: "Labour Welfare Fund", bonus: "Bonus", gratuity: "Gratuity", tds: "Income tax (TDS)" } as const;
 
 export function PayrollSettings() {
   const { data: me } = useMe();
@@ -123,7 +123,7 @@ function AddComponent() {
 }
 
 const summary = (r: StatutoryRuleRow): string => {
-  if (r.kind === "pt") return `${(r.rules.slabs as unknown[]).length} slabs`;
+  if (r.kind === "pt" || r.kind === "tds") return `${(r.rules.slabs as unknown[]).length} slabs`;
   return Object.entries(r.rules)
     .map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`)
     .join(", ");
@@ -201,6 +201,12 @@ const GRATUITY_FIELDS = [
   ["cap", "Most that is paid"],
 ] as const;
 
+const TDS_FIELDS = [
+  ["standard_deduction", "Standard deduction (a year)"],
+  ["rebate_limit", "No tax up to taxable income of"],
+  ["cess_rate", "Cess (%)"],
+] as const;
+
 const OT_FIELDS = [
   ["multiplier", "Pay multiple (2 means double)"],
   ["days_divisor", "Days a month for the hourly wage"],
@@ -215,7 +221,7 @@ function AddRule() {
   const [from, setFrom] = useState("");
   const [nums, setNums] = useState<Record<string, string>>({});
   const [slabs, setSlabs] = useState("");
-  const fields = kind === "pf" ? PF_FIELDS : kind === "esi" ? ESI_FIELDS : kind === "ot" ? OT_FIELDS : kind === "lwf" ? LWF_FIELDS : kind === "bonus" ? BONUS_FIELDS : kind === "gratuity" ? GRATUITY_FIELDS : [];
+  const fields = kind === "pf" ? PF_FIELDS : kind === "esi" ? ESI_FIELDS : kind === "ot" ? OT_FIELDS : kind === "lwf" ? LWF_FIELDS : kind === "bonus" ? BONUS_FIELDS : kind === "gratuity" ? GRATUITY_FIELDS : kind === "tds" ? TDS_FIELDS : [];
   function submit(e: FormEvent) {
     e.preventDefault();
     // the Labour Welfare Fund's wage limit is optional too (the other rules' wage ceilings are not)
@@ -226,7 +232,9 @@ function AddRule() {
         ? { slabs: parseSlabs(slabs) }
         : kind === "lwf"
           ? { ...numbers, months: months.split(",").map((m) => Number(m.trim())).filter(Boolean) }
-          : numbers;
+          : kind === "tds"
+            ? { ...numbers, slabs: parseSlabs(slabs).map(({ amount, ...slab }) => ({ ...slab, rate: amount })) }
+            : numbers;
     add.mutate(
       { kind, state: byState(kind) ? state : "", effective_from: from, rules },
       {
@@ -248,6 +256,7 @@ function AddRule() {
           <option value="lwf">Labour Welfare Fund</option>
           <option value="bonus">Bonus</option>
           <option value="gratuity">Gratuity</option>
+          <option value="tds">Income tax (TDS)</option>
         </select>
       </Field>
       <Field label="Effective from (first of a month)">
@@ -268,9 +277,9 @@ function AddRule() {
           <input inputMode="decimal" className={inputClass} value={nums[key] ?? ""} onChange={(e) => setNums({ ...nums, [key]: e.target.value })} />
         </Field>
       ))}
-      {kind === "pt" && (
+      {(kind === "pt" || kind === "tds") && (
         <div className="sm:col-span-4">
-          <Field label="Slabs, one per line as: from, to, amount (leave to empty for the top slab)">
+          <Field label={`Slabs, one per line as: from, to, ${kind === "tds" ? "rate %" : "amount"} (leave to empty for the top slab)`}>
             <textarea className={inputClass} rows={4} value={slabs} onChange={(e) => setSlabs(e.target.value)} placeholder={"0, 15000, 0\n15000, , 200"} />
           </Field>
         </div>

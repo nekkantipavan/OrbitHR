@@ -1210,6 +1210,33 @@ describe("payroll", () => {
     expect(await screen.findByText("Not yet eligible")).toBeInTheDocument();
   });
 
+  it("adds an income tax rule with rate slabs", async () => {
+    const posts: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["payroll.view", "payroll.manage"]) };
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/pay-components") || url.endsWith("/statutory-rules")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/settings/payroll");
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("Rule"), "tds");
+    await user.type(screen.getByLabelText("Effective from (first of a month)"), "2025-04-01");
+    await user.type(screen.getByLabelText("Standard deduction (a year)"), "75000");
+    await user.type(screen.getByLabelText("No tax up to taxable income of"), "500000");
+    await user.type(screen.getByLabelText("Cess (%)"), "4");
+    await user.type(screen.getByLabelText(/Slabs, one per line/), "0, 400000, 0{enter}400000, , 5");
+    await user.click(screen.getByRole("button", { name: "Add rule version" }));
+    await waitFor(() =>
+      expect(posts).toEqual([
+        { kind: "tds", state: "", effective_from: "2025-04-01", rules: { standard_deduction: "75000", rebate_limit: "500000", cess_rate: "4", slabs: [{ from: 0, to: 400000, rate: 0 }, { from: 400000, to: null, rate: 5 }] } },
+      ]),
+    );
+  });
+
   it("adds a Labour Welfare Fund rule with its months and state", async () => {
     const posts: unknown[] = [];
     mockApi((url, init) => {

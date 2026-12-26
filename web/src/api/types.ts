@@ -209,7 +209,7 @@ export type PayComponent = {
 
 export type StatutoryRuleRow = {
   id: string;
-  kind: "pf" | "esi" | "pt" | "ot" | "lwf" | "bonus" | "gratuity";
+  kind: "pf" | "esi" | "pt" | "ot" | "lwf" | "bonus" | "gratuity" | "tds";
   state: string;
   effective_from: string;
   rules: Record<string, unknown>;

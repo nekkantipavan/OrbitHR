@@ -209,6 +209,8 @@ Loans and advances: `payroll_loan` (amount, monthly instalment, first month, sta
 
 Reports (`payroll/reports.py`, read-only, `payroll.view`, plant-scoped): `GET /payroll-reports/bonus?plant=&year=` (April to March, approved payslips, `bonus` rule), `gratuity?plant=&on=` (`gratuity` rule; six months or more of a part year rounds up once qualified) and `GET /payroll-runs/<id>/variance` (net pay against the previous month).
 
+Income tax: a `tds` rule (`slabs` of from/to/rate, `standard_deduction`, `rebate_limit`, `cess_rate`). Each month takes (year's tax less tax already taken) over the months left in the April to March year, where the year's income is earlier payslips plus this month plus full months to come.
+
 Overtime pay: an `ot` rule (multiplier, days divisor, hours per day) pays the month's attendance overtime minutes at multiplier x (full-month PF-wage components / days / hours) per hour, as the `OT` earning line; it counts as ESI wage and gross but not PF wage. No rule means no pay, with a payslip warning only when overtime exists.
 
 Payslip PDFs (`apps/payroll/pdf.py`, reportlab): `GET /payslips/<id>/pdf` and `GET /payroll-runs/<id>/payslips.pdf` (one page per person), permission `payroll.view`, only once the run is approved. Drawn from the saved lines and snapshot, never recalculated; amounts as "Rs." with Indian digit grouping and net pay in words.
@@ -220,7 +222,7 @@ Return files: `GET /payroll-runs/<id>/return-files` (preview: counts and who is 
 Not yet: see 6.5.
 
 ### 6.5 Payroll and compliance (first part built, see 5.6)
-- Still planned: arrears for mid-month revisions, salary structures shared by grade, TDS, bank transfer file, ECR and ESI return files, challans, payslip PDF, variance report between months, full and final settlement.
+- Still planned: arrears for mid-month revisions, salary structures shared by grade, TDS surcharge and declarations, bank transfer file, ECR and ESI return files, challans, payslip PDF, variance report between months, full and final settlement.
 - Rules live in data tables with effective dates, not in code, because rates and slabs change.
 
 ### 6.6 Other HR modules (order set in the Build Plan)

@@ -18,7 +18,7 @@ data (`StatutoryRule`), never from code:
   rule nothing is paid and the payslip warns if there was overtime.
 
 Not built yet: arrears for a mid-month revision (the salary in force on the last day is used for
-the whole month), TDS, bonus, gratuity.
+the whole month), paying bonus and gratuity through a run.
 """
 
 from dataclasses import dataclass, field
@@ -279,6 +279,55 @@ def _check_slabs(rules: dict) -> None:
 STATE_KINDS = ("pt", "lwf")
 
 
+def _check_tds(rules: dict) -> None:
+    slabs = rules.get("slabs")
+    if not isinstance(slabs, list) or not all(isinstance(s, dict) and "rate" in s for s in slabs):
+        raise PayrollRuleError("Each income tax slab needs from, to and rate.")
+    _check_slabs({"slabs": [{**s, "amount": s["rate"]} for s in slabs]})
+    if any(Decimal(str(s["rate"])) > 100 for s in slabs):
+        raise PayrollRuleError("A tax rate cannot be above 100.")
+    for key in ("standard_deduction", "rebate_limit", "cess_rate"):
+        _number(rules, key)
+
+
+def annual_tax(income, rules: dict) -> Decimal:
+    """Tax for a year's salary income: slabs on what is left after the standard deduction; nothing up to the
+    rebate limit, and just above it never more than the excess; then the cess."""
+    taxable = max(Decimal(str(income)) - Decimal(str(rules["standard_deduction"])), ZERO)
+    limit = Decimal(str(rules["rebate_limit"]))
+    if taxable <= limit:
+        return ZERO
+    tax = ZERO
+    for slab in rules["slabs"]:
+        low = Decimal(str(slab["from"]))
+        high = taxable if slab.get("to") is None else min(taxable, Decimal(str(slab["to"])))
+        if high > low:
+            tax += (high - low) * Decimal(str(slab["rate"])) / 100
+    if limit > 0:
+        tax = min(tax, taxable - limit)
+    return rupee(tax * (100 + Decimal(str(rules["cess_rate"]))) / 100)
+
+
+def _tds_due(run, person, assignment, gross: Decimal, rules: dict) -> tuple[Decimal, str]:
+    """This month's share of the year's tax. The year's income is what earlier payslips paid, this month, and a
+    full month's salary for each month still to come."""
+    first_year = run.year if run.month >= 4 else run.year - 1
+    months_left = 12 - (run.month - 4) % 12  # this one included
+    this_fy = Q(run__year=first_year, run__month__gte=4) | Q(run__year=first_year + 1, run__month__lte=3)
+    earlier = Q(run__year__lt=run.year) | Q(run__year=run.year, run__month__lt=run.month)
+    paid_gross = paid_tax = ZERO
+    for gross_paid, snapshot in Payslip.objects.filter(this_fy & earlier, person=person).values_list(
+        "gross", "snapshot"
+    ):
+        paid_gross += gross_paid
+        paid_tax += Decimal(snapshot.get("tds") or "0")
+    full_month = sum((x.amount for x in assignment.lines.all() if x.component.kind == "earning"), ZERO)
+    income = paid_gross + gross + full_month * (months_left - 1)
+    tax = annual_tax(income, rules)
+    due = rupee(max(tax - paid_tax, ZERO) / months_left)
+    return due, f"Year's tax {tax} on {income}, {months_left} months left"
+
+
 def _check_lwf(rules: dict) -> None:
     months = rules.get("months")
     if not isinstance(months, list) or not months or any(m not in range(1, 13) for m in months):
@@ -302,6 +351,8 @@ def add_rule(*, kind: str, state: str, effective_from: date, rules: dict) -> Sta
         _check_slabs(rules)
     elif kind == "lwf":
         _check_lwf(rules)
+    elif kind == "tds":
+        _check_tds(rules)
     else:
         for key in REQUIRED[kind] + tuple(k for k in OPTIONAL.get(kind, ()) if k in rules):
             _number(rules, key)
@@ -505,6 +556,16 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
             lines.append(_line(slip, "LWF_ER", "Labour Welfare Fund (employer)", "employer", er, 720, basis))
             snapshot_rules["lwf"] = lwf.effective_from.isoformat()
 
+    tds_taken = ZERO
+    tds = rules.get("tds")
+    if tds and gross > 0:
+        due, basis = _tds_due(run, person, assignment, gross, tds.rules)
+        tds_taken = min(due, max(gross - deductions, ZERO))
+        if tds_taken > 0:
+            deductions += tds_taken
+            lines.append(_line(slip, "TDS", "Income tax (TDS)", "deduction", tds_taken, 630, basis[:120]))
+            snapshot_rules["tds"] = tds.effective_from.isoformat()
+
     # loans come last, out of what is left after everything else
     loans = {}
     for loan, due in _loans_due(run, person):
@@ -528,6 +589,7 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
         "esi_wage": str(esi_wage) if esi_eligible else None,
         "overtime": overtime_info,
         "loans": loans,
+        "tds": str(tds_taken),
         "warnings": warnings,
     }
     return slip, lines
@@ -554,6 +616,7 @@ def generate(run: PayrollRun, *, allow_unresolved: bool = False, generated_by=No
         "pt": rule_for("pt", start, run.plant.state),
         "ot": rule_for("ot", start),
         "lwf": rule_for("lwf", start, run.plant.state),
+        "tds": rule_for("tds", start),
     }
 
     work, no_salary, blocked = [], [], []
@@ -591,7 +654,7 @@ def generate(run: PayrollRun, *, allow_unresolved: bool = False, generated_by=No
         "unresolved": unresolved_people,
         "gross": str(total_gross),
         "net": str(total_net),
-        "missing_rules": [k for k, v in rules.items() if v is None and k not in ("ot", "lwf")],
+        "missing_rules": [k for k, v in rules.items() if v is None and k not in ("ot", "lwf", "tds")],
     }
     run.generated_by_id = generated_by
     run.generated_at = timezone.now()
