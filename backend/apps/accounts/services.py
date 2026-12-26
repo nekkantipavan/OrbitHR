@@ -33,7 +33,7 @@ def permissions_of_role(code: str) -> set[str]:
 
 
 # these reach every plant, so a login limited to some plants never holds them
-COMPANY_WIDE = {"access.manage", "audit.view", "shifts.manage"}
+COMPANY_WIDE = {"access.manage", "audit.view", "shifts.manage", "posh.manage"}
 
 
 def plant_scope(user) -> frozenset | None:

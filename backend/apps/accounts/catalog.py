@@ -28,11 +28,22 @@ PERMISSIONS = {
     "expenses.view": "View expense claims",
     "expenses.request": "Enter an expense claim for an employee",
     "expenses.approve": "Approve, reject and mark expense claims paid",
+    "hiring.view": "View job openings and candidates",
+    "hiring.manage": "Manage job openings and candidates",
+    "training.view": "View training sessions and attendance",
+    "training.manage": "Record training sessions and attendance",
+    "appraisal.view": "View appraisal cycles and reviews",
+    "appraisal.manage": "Run appraisal cycles and write reviews",
+    "letters.view": "View letter templates",
+    "letters.manage": "Change letter templates",
+    "posh.manage": "See and handle POSH complaints (committee members only)",
     "access.manage": "See roles and decide who holds them",
     "audit.view": "View the audit trail",
 }
 
 SYSTEM_ROLES = {
-    "hr_admin": ("HR administrator", sorted(PERMISSIONS)),
+    # POSH complaints are confidential to the committee, so HR administrators do not get them by default
+    "hr_admin": ("HR administrator", sorted(set(PERMISSIONS) - {"posh.manage"})),
+    "posh_committee": ("POSH committee", ["posh.manage"]),
     "viewer": ("Viewer", ["org.view", "people.view", "roster.view", "shifts.view", "attendance.view", "leave.view"]),
 }

@@ -1,7 +1,7 @@
 # OrbitHR: project state
 
 **Read this file before making any change. Update it in the same commit as the change.**
-Last updated: 26 Dec 2026 (after the interface polish)
+Last updated: 26 Dec 2026 (first versions of the remaining reference areas)
 Full structure of the platform and its database: `docs/ARCHITECTURE.md` (read it before touching models or adding a module).
 
 ## Goal
@@ -26,7 +26,7 @@ transport, students, teaching) are out. India only.
 | Payroll, first part | Done, API and web: pay components, dated salaries per person, dated statutory rules as company data (Provident Fund, ESI, Professional Tax by state), monthly runs per plant built from attendance and leave, payslips with a snapshot of how each figure was reached, prepared by one person and approved by another, payslip screen, settings screen, salary panel on the employee page. 262 backend tests, 50 web tests. No rates are in the code, so a company must enter its rule versions before PF, ESI or Professional Tax appear. Overtime pay done (a dated Overtime rule entered by the company). Payslip PDF done (one payslip or the whole run, after approval). PF (ECR) and ESI return files done in generic layouts. Bank transfer file done in a generic CSV layout (bank-specific layout waits for the bank's specification; HDFC named as the example bank). Not yet: arrears, surcharge and investment declarations for TDS, paying bonus and gratuity through payroll, bank and return files, payslip PDF, variance report, full and final settlement |
 | Leave and holidays | Done, API and web: company-defined leave types with a yearly limit, holidays for all plants or one, requests entered by HR for an employee, approval by a second person, balances, a working-day preview, cancelling; approved leave and holidays show on the attendance day. 236 backend tests, 43 web tests. Not yet: accrual and carry forward, leave policies by grade, comp-off, holidays by state, employees applying for themselves, half-day leave shown differently from full-day on attendance |
 | Attendance | Done, API and web: punches read from the stream by `consume_punches` (repeat-safe, bad entries to a dead-letter stream), daily attendance with late, early out, overtime, missing punch, corrections that need a second person to approve, overtime report, devices, badges, rules (grace, half and full day, overtime threshold) edited in the app; Run end to end with the real gateway binary, a real Redis and PostgreSQL (two punches plus a retry gave one present day). Leave and holidays now feed the status. Not yet: weekly offs by rule, grace and break minutes per shift, run in Docker or against a real device |
-| React shell and interface | Done, restyled to match the reference screens on every page: dashboard, people list with paging, employee page with tabs, attendance (today, month calendar per person, date-range report, corrections, overtime), leave (applied, approvals, who is out calendar), holidays calendar, payroll, roster, shifts and settings pages; grouped sidebar, breadcrumbs, mobile menu, command palette. 54 web tests. Org chart by department and an account page (change your password) done. Not yet: notifications, analytics, page-size choice, a chart by reporting manager |
+| React shell and interface | Done, restyled to match the reference screens on every page: dashboard, people list with paging, employee page with tabs, attendance (today, month calendar per person, date-range report, corrections, overtime), leave (applied, approvals, who is out calendar), holidays calendar, payroll, roster, shifts and settings pages; grouped sidebar, breadcrumbs, mobile menu, command palette. 54 web tests. Org chart by department and an account page (change your password) done. A top-bar count shows what waits for approval; basic analytics done. Not yet: notifications of other events, page-size choice, a chart by reporting manager |
 | CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
 | Shift master, rotation patterns and weekly roster | Done, API and web (Shifts settings page, Roster page, job form uses the shift master). Shifts are company data; SS, MS and GS are only starting rows. Shift times are empty until entered. Not yet: rest rule at the MS to SS changeover, grace and break minutes |
 | Employee record API: contacts, statutory IDs (PAN, UAN, PF, ESI), bank accounts (masked), with validation, permissions and audit | Done, API and web detail page. Documents (PDF, PNG, JPG up to 5 MB) stored in a private folder on disk (`ORBIT_FILES_DIR`), downloaded only through a permission check; PAN, UAN, PF, ESI and bank account numbers are now encrypted in the database (Fernet, keys in `ORBIT_FIELD_KEYS`, rotation with `reencrypt_fields`); 125 backend tests, 18 web tests. Not yet: S3/MinIO storage and encryption at rest for files, virus scanning, a managed key store (KMS) for the server |
@@ -36,8 +36,8 @@ transport, students, teaching) are out. India only.
 Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
 
 ## Upcoming, in order
-1. Payroll: the planned parts are built; open points are listed under Open questions.
-2. Remaining Build Plan phases, then CLMS.
+1. The owner tries each screen and answers the open questions below; then deepen the areas to match the pilot.
+2. Run CI and Docker (not yet run), remaining Build Plan phases, then CLMS.
 
 ## Open questions (do not guess)
 - Start and end times for SS, MS and GS: no longer blocking. They become data entered in the shift master; enter them for the pilot when known.
@@ -45,6 +45,8 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - Leave rules at the pilot: which leave types and yearly days, whether weekly offs count inside a leave range, accrual and carry forward, which holidays. The current defaults are in `docs/ARCHITECTURE.md` 5.5 and are all editable data except the counting rule.
 - Payroll at the pilot: which pay components and how salaries are split (basic, HRA and so on), the PF, ESI and Professional Tax figures for their states, whether weekly offs and holidays are paid, how overtime is paid, the pay cycle and cut-off day.
 - Pilot plants, go-live date, devices in use.
+- Hiring, training, appraisal, letters, POSH: these are first versions built without a written specification. Confirm the fields, stages, rating scale, letter wording, and who sits on the POSH committee. An HR administrator can grant the committee role (it is audited); decide whether that is acceptable.
+- Not built: notifications, documents beyond employee files and letters, helpdesk, announcements, appraisal self-review, training certificates.
 - Expenses: categories, limits, whether a receipt is required, and whether claims are paid with salary (today they are only marked paid; receipts cannot be attached yet).
 - TDS: slabs, standard deduction, rebate limit and cess are entered as a rule; have an accountant check them and a sample payslip before real use. Not built: surcharge, old-regime investment declarations, income from a previous employer or from months paid outside this system, Form 16 and the quarterly return.
 - Bonus and gratuity: the pilot's rate, ceilings and qualifying periods (entered as rules), and whether they are paid through a payroll run or separately (today reports only). Bonus counts a month only when basic and dearness pay are within the eligibility wage.
@@ -75,6 +77,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Basic versions of hiring, training, appraisal, letters, POSH complaints (new app `talent`) and headcount analytics; new permissions and a `posh_committee` role that HR administrators do not hold by default (run `sync_roles`); access tests updated for that rule. Change Log row still to be copied into the Build Plan | Reference areas; built from general practice, the pilot's needs are not known yet |
 | 26 Dec 2026 | Expense claims (new app `expenses`) and one approvals list (new app `inbox`); three `expenses.*` permissions, run `sync_roles` after updating. Change Log row still to be copied into the Build Plan | Reference areas |
 | 26 Dec 2026 | Exit: `POST /people/<id>/exit` and `GET /people/<id>/settlement`, panel on the employee profile. Change Log row still to be copied into the Build Plan | Reference area; payroll and returns already use the last working day |
 | 26 Dec 2026 | Org chart by department (`GET /org-chart`) and Account and security page (`POST /auth/password`). Change Log row still to be copied into the Build Plan | First of the remaining reference areas |

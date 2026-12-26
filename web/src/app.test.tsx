@@ -1319,6 +1319,48 @@ describe("payroll", () => {
     await waitFor(() => expect(posts).toEqual([{ decision: "approve" }]));
   });
 
+  it("adds a job opening, leaving empty boxes out, and moves a candidate along", async () => {
+    const calls: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["hiring.view", "hiring.manage"]) };
+      if (init?.method === "POST" || init?.method === "PATCH") {
+        calls.push([init.method, url.replace(/^.*\/v1/, ""), JSON.parse(String(init.body))]);
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/openings")) return { body: [] };
+      if (url.endsWith("/candidates")) return { body: [{ id: "c1", name: "Ravi", opening_title: "Fitter", stage: "applied" }] };
+      if (url.endsWith("/plants")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/hiring");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Job title"), "Fitter");
+    await user.click(screen.getByRole("button", { name: "Add to openings" }));
+    await user.selectOptions(await screen.findByLabelText("Stage of Ravi, Fitter"), "interview");
+    await waitFor(() =>
+      expect(calls).toEqual([
+        ["POST", "/openings", { title: "Fitter" }],
+        ["PATCH", "/candidates/c1", { stage: "interview" }],
+      ]),
+    );
+  });
+
+  it("keeps POSH complaints from anyone outside the committee", async () => {
+    mockApi((url) => (url.endsWith("/auth/me") ? { body: meWith(["people.view"]) } : { status: 403 }));
+    renderApp("/posh");
+    expect(await screen.findByText("Only the POSH committee can see this.")).toBeInTheDocument();
+  });
+
+  it("shows in the top bar how many things wait for you", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["people.view"]) };
+      if (url.endsWith("/approvals")) return { body: { count: 3, items: [] } };
+      return { status: 404 };
+    });
+    renderApp("/account");
+    expect(await screen.findByRole("link", { name: "3 waiting for your approval" })).toHaveAttribute("href", "/approvals");
+  });
+
   it("adds a Labour Welfare Fund rule with its months and state", async () => {
     const posts: unknown[] = [];
     mockApi((url, init) => {

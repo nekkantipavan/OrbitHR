@@ -179,6 +179,8 @@ Not yet: see 6.4.
 
 `expenses_expenseclaim` (`/expense-claims`, `/{id}/decide`, `/{id}/paid`; a second person decides) and `GET /approvals`, one list of pending leave, corrections, claims and payroll runs that this login may decide. Layers: `expenses` sits above attendance, `inbox` on top.
 
+`apps/talent` holds openings, candidates, training, appraisal, letter templates and POSH complaints (tables `talent_*`), plant- or person-scoped. POSH fields are encrypted and need `posh.manage`, held by the `posh_committee` role, not `hr_admin`. Letters replace a fixed set of `{placeholders}` and print with reportlab. `GET /analytics` gives headcount and movement.
+
 ## 6. Database: what is planned (Planned)
 
 Column lists are intentionally short. Full column design happens when each module is built, test first. All tables below are tenant tables with row-level security.

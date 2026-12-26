@@ -10,6 +10,7 @@ import { Corrections } from "./pages/Corrections";
 import { EmployeeDetail } from "./pages/EmployeeDetail";
 import { Employees } from "./pages/Employees";
 import { Payroll } from "./pages/Payroll";
+import { Analytics, Appraisal, Hiring, Letters, Posh, Training } from "./pages/Records";
 import { Approvals } from "./pages/Approvals";
 import { Expenses } from "./pages/Expenses";
 import { Account } from "./pages/Account";
@@ -54,6 +55,12 @@ export function App() {
           <Route path="/settings/leave" element={<LeaveSettings />} />
           <Route path="/payroll" element={<Payroll />} />
           <Route path="/payroll/payslips/:id" element={<PayslipPage />} />
+          <Route path="/analytics" element={<Analytics />} />
+          <Route path="/hiring" element={<Hiring />} />
+          <Route path="/training" element={<Training />} />
+          <Route path="/appraisal" element={<Appraisal />} />
+          <Route path="/letters" element={<Letters />} />
+          <Route path="/posh" element={<Posh />} />
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/expenses" element={<Expenses />} />
           <Route path="/account" element={<Account />} />

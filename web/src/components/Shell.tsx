@@ -1,7 +1,7 @@
-import { ChevronRight, KeyRound, LogOut, PanelLeft, Search } from "lucide-react";
+import { Bell, ChevronRight, KeyRound, LogOut, PanelLeft, Search } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useLogout, useMe } from "../api/hooks";
+import { useApprovals, useLogout, useMe } from "../api/hooks";
 import { CommandPalette } from "./CommandPalette";
 import { crumbsFor, NAV } from "./nav";
 import { Avatar } from "./ui";
@@ -16,6 +16,7 @@ export function Shell() {
   const [palette, setPalette] = useState(false);
   const [navOpen, setNavOpen] = useState(() => !isNarrow());
   const [menu, setMenu] = useState(false);
+  const waiting = useApprovals().data?.count ?? 0;
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -124,6 +125,12 @@ export function Shell() {
               <span className="hidden text-sm md:inline">Search</span>
               <kbd className="hidden rounded-md border border-line-strong bg-wash px-1.5 text-xs md:inline">Ctrl K</kbd>
             </button>
+            {waiting > 0 && (
+              <Link to="/approvals" aria-label={`${waiting} waiting for your approval`} className="relative rounded-full border border-line-strong p-2 hover:bg-wash">
+                <Bell size={16} aria-hidden />
+                <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-ink px-1 text-center text-[10px] font-semibold text-white">{waiting}</span>
+              </Link>
+            )}
             <div className="relative" ref={menuRef}>
               <button
                 type="button"

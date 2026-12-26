@@ -15,15 +15,15 @@ def test_system_roles_exist_once_and_are_repeatable(acme):
     with tenant_context(acme.id):
         access.ensure_system_roles()
         access.ensure_system_roles()
-        assert sorted(Role.objects.values_list("code", flat=True)) == ["hr_admin", "viewer"]
+        assert sorted(Role.objects.values_list("code", flat=True)) == ["hr_admin", "posh_committee", "viewer"]
 
 
-def test_hr_admin_holds_every_permission_and_viewer_only_views(acme):
+def test_hr_admin_holds_every_permission_but_posh_and_viewer_only_views(acme):
     with tenant_context(acme.id):
         access.ensure_system_roles()
         admin = access.permissions_of_role("hr_admin")
         viewer = access.permissions_of_role("viewer")
-    assert admin == set(PERMISSIONS)
+    assert admin == set(PERMISSIONS) - {"posh.manage"}  # complaints are for the committee
     assert viewer == {"people.view", "org.view", "shifts.view", "roster.view", "attendance.view", "leave.view"}
 
 
@@ -32,7 +32,7 @@ def test_each_company_has_its_own_roles(acme, globex):
         with tenant_context(tenant.id):
             access.ensure_system_roles()
     with tenant_context(acme.id):
-        assert Role.objects.count() == 2
+        assert Role.objects.count() == 3
 
 
 def test_unknown_permission_is_refused(acme):

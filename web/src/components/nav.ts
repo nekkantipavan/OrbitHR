@@ -25,6 +25,12 @@ export const NAV: NavGroup[] = [
     items: [
       { to: "/employees", label: "People", needs: "people.view", icon: Users },
       { to: "/approvals", label: "Approvals", needs: "people.view", icon: ShieldCheck },
+      { to: "/hiring", label: "Hiring", needs: "hiring.view", icon: Users },
+      { to: "/training", label: "Training", needs: "training.view", icon: Network },
+      { to: "/appraisal", label: "Appraisal", needs: "appraisal.view", icon: ShieldCheck },
+      { to: "/letters", label: "Letters", needs: "letters.view", icon: CalendarDays },
+      { to: "/analytics", label: "Analytics", needs: "people.view", icon: LayoutDashboard },
+      { to: "/posh", label: "POSH", needs: "posh.manage", icon: ShieldCheck },
       { to: "/org-chart", label: "Org chart", needs: "people.view", icon: Network },
       { to: "/roster", label: "Roster", needs: "roster.view", icon: Network },
     ],
@@ -60,6 +66,12 @@ export const NAV: NavGroup[] = [
 
 const SECTION: Record<string, { group: string; label: string }> = {
   account: { group: "Account", label: "Account" },
+  analytics: { group: "People", label: "Analytics" },
+  hiring: { group: "People", label: "Hiring" },
+  training: { group: "People", label: "Training" },
+  appraisal: { group: "People", label: "Appraisal" },
+  letters: { group: "People", label: "Letters" },
+  posh: { group: "People", label: "POSH" },
   approvals: { group: "People", label: "Approvals" },
   expenses: { group: "Pay", label: "Expenses" },
   "org-chart": { group: "People", label: "Org chart" },
