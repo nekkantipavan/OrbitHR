@@ -78,13 +78,14 @@ class SalaryLine(TenantModel):
 
 
 class StatutoryRule(TenantModel):
-    """A dated version of a statutory rule (PF, ESI, Professional Tax). Rates and slabs change,
+    """A dated version of a pay rule (PF, ESI, Professional Tax, Overtime). Rates and slabs change,
     so they are data a company can add a new version of, never code."""
 
     class Kind(models.TextChoices):
         PF = "pf"
         ESI = "esi"
         PT = "pt"
+        OT = "ot"
 
     kind = models.CharField(max_length=4, choices=Kind.choices)
     state = models.CharField(max_length=60, blank=True, help_text="Professional Tax only: the plant's state.")

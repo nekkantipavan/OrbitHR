@@ -1103,6 +1103,20 @@ describe("payroll", () => {
       kind: "pt", state: "Telangana", effective_from: "2025-04-01",
       rules: { slabs: [{ from: 0, to: 15000, amount: 0 }, { from: 15000, to: null, amount: 200 }] },
     });
+
+    posts.length = 0;
+    await user.selectOptions(screen.getByLabelText("Rule"), "ot");
+    await user.clear(screen.getByLabelText("Effective from (first of a month)"));
+    await user.type(screen.getByLabelText("Effective from (first of a month)"), "2025-04-01");
+    await user.type(screen.getByLabelText("Pay multiple (2 means double)"), "2");
+    await user.type(screen.getByLabelText("Days a month for the hourly wage"), "26");
+    await user.type(screen.getByLabelText("Hours in a day"), "8");
+    await user.click(screen.getByRole("button", { name: "Add rule version" }));
+    await waitFor(() => expect(posts.some((p) => p.url.endsWith("/statutory-rules"))).toBe(true));
+    expect(posts.find((p) => p.url.endsWith("/statutory-rules"))?.body).toEqual({
+      kind: "ot", state: "", effective_from: "2025-04-01",
+      rules: { multiplier: "2", days_divisor: "26", hours_per_day: "8" },
+    });
   });
 
   it("shows salary history on the employee page and saves a new salary", async () => {

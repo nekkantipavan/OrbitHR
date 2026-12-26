@@ -12,7 +12,12 @@ data (`StatutoryRule`), never from code:
 - ESI: only while the full-month ESI wage is within the threshold; worked on the earned wage, rounded up.
 - Professional Tax: slab on the earned gross, using the rule for the plant's state.
 
-Not built yet: overtime pay, arrears for a mid-month revision (the salary in force on the last day is used for
+- Overtime: the attendance overtime minutes of the month, paid at `multiplier` times the hourly wage, where the
+  hourly wage is the full-month PF-wage components (basic and dearness allowance) over `days_divisor` days and
+  `hours_per_day` hours. It is earned wage for ESI and gross for Professional Tax, but not PF wage. Without a
+  rule nothing is paid and the payslip warns if there was overtime.
+
+Not built yet: arrears for a mid-month revision (the salary in force on the last day is used for
 the whole month), Labour Welfare Fund, TDS, bonus, gratuity, loans, bank and return files.
 """
 
@@ -21,7 +26,7 @@ from datetime import date, timedelta
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.attendance.models import AttendanceDay
@@ -166,6 +171,7 @@ def assign_salary(
 REQUIRED = {
     "pf": ("wage_ceiling", "employee_rate", "employer_rate", "eps_rate"),
     "esi": ("wage_threshold", "employee_rate", "employer_rate"),
+    "ot": ("multiplier", "days_divisor", "hours_per_day"),
 }
 
 
@@ -174,7 +180,7 @@ def _number(rules: dict, key: str) -> Decimal:
         value = Decimal(str(rules[key]))
     except (KeyError, InvalidOperation) as exc:
         raise PayrollRuleError(f"The rule needs a number for {key}.") from exc
-    if value < 0 or ("rate" in key and value > 100):
+    if value < 0 or ("rate" in key and value > 100) or (key in ("days_divisor", "hours_per_day") and value == 0):
         raise PayrollRuleError(f"{key} is out of range.")
     return value
 
@@ -282,6 +288,55 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
     snapshot_rules = {}
     state = run.plant.state
 
+    overtime_info = None
+    ot_minutes = (
+        AttendanceDay.objects.filter(
+            person=person, date__gte=start, date__lt=month_days(run.year, run.month)[1]
+        ).aggregate(total=Sum("overtime_minutes"))["total"]
+        or 0
+    )
+    if ot_minutes:
+        ot = rules.get("ot")
+        wage = sum(
+            (sl.amount for sl in assignment.lines.all() if sl.component.kind == "earning" and sl.component.pf_wage),
+            ZERO,
+        )
+        if ot is None:
+            warnings.append("Overtime was recorded but no Overtime rule is in force for this month, so none was paid.")
+        elif wage <= 0:
+            warnings.append(
+                "Overtime was recorded but no pay component is marked as PF wage, so no hourly wage was worked out."
+            )
+        else:
+            r = ot.rules
+            per_hour = (
+                wage
+                * Decimal(str(r["multiplier"]))
+                / Decimal(str(r["days_divisor"]))
+                / Decimal(str(r["hours_per_day"]))
+            )
+            hours = (Decimal(ot_minutes) / 60).quantize(Decimal("0.01"))
+            amount = rupee(per_hour * Decimal(ot_minutes) / 60)
+            gross += amount
+            esi_wage += amount
+            lines.append(
+                _line(
+                    slip,
+                    "OT",
+                    "Overtime",
+                    "earning",
+                    amount,
+                    190,
+                    f"{hours} hours at {per_hour.quantize(Decimal('0.01'))} an hour",
+                )
+            )
+            overtime_info = {
+                "minutes": ot_minutes,
+                "hours": str(hours),
+                "rate": str(per_hour.quantize(Decimal("0.01"))),
+            }
+            snapshot_rules["ot"] = ot.effective_from.isoformat()
+
     pf = rules.get("pf")
     pf_info = None
     if assignment.pf_applicable and pf and pf_wage > 0:
@@ -356,6 +411,7 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
         "rules": snapshot_rules,
         "pf": pf_info,
         "esi_eligible": esi_eligible,
+        "overtime": overtime_info,
         "warnings": warnings,
     }
     return slip, lines
@@ -380,6 +436,7 @@ def generate(run: PayrollRun, *, allow_unresolved: bool = False, generated_by=No
         "pf": rule_for("pf", start),
         "esi": rule_for("esi", start),
         "pt": rule_for("pt", start, run.plant.state),
+        "ot": rule_for("ot", start),
     }
 
     work, no_salary, blocked = [], [], []
@@ -417,7 +474,7 @@ def generate(run: PayrollRun, *, allow_unresolved: bool = False, generated_by=No
         "unresolved": unresolved_people,
         "gross": str(total_gross),
         "net": str(total_net),
-        "missing_rules": [k for k, v in rules.items() if v is None],
+        "missing_rules": [k for k, v in rules.items() if v is None and k != "ot"],
     }
     run.generated_by_id = generated_by
     run.generated_at = timezone.now()

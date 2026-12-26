@@ -326,3 +326,54 @@ def test_the_database_refuses_overlapping_salary_periods(acme, world):
         SalaryAssignment.objects.create(person=world["person"], valid_from=date(2024, 1, 1))
         with pytest.raises(IntegrityError), transaction.atomic():
             SalaryAssignment.objects.create(person=world["person"], valid_from=date(2024, 1, 1) + timedelta(days=10))
+
+
+OT = {"multiplier": "2", "days_divisor": 26, "hours_per_day": 8}
+
+
+def overtime(person, minutes_by_day):
+    for n, minutes in minutes_by_day.items():
+        AttendanceDay.objects.filter(person=person, date=JAN.replace(day=n)).update(overtime_minutes=minutes)
+
+
+def test_overtime_is_paid_at_the_rule_multiple_of_the_hourly_wage(acme, world):
+    with tenant_context(acme.id):
+        pay(world)  # PF wage (basic) 12000
+        StatutoryRule.objects.create(kind="ot", effective_from=date(2020, 1, 1), rules=OT)
+        fill_month(world["person"])
+        overtime(world["person"], {3: 90, 10: 150})  # 240 minutes = 4 hours
+        run, summary = run_for(world)
+        s = slip(run, world["person"])
+        # 12000 / 26 / 8 = 57.6923 an hour, x2 x4 hours = 461.54 -> 462
+        assert money(s, "OT") == Decimal("462")
+        assert s.gross == Decimal("16462")
+        assert s.snapshot["overtime"] == {"minutes": 240, "hours": "4.00", "rate": "115.38"}
+        assert s.snapshot["rules"]["ot"] == "2020-01-01"
+        # overtime is earned wage for ESI, but not PF wage
+        assert money(s, "PF_EE") == Decimal("1440")
+
+
+def test_no_overtime_rule_means_no_pay_and_a_warning_only_when_there_was_overtime(acme, world):
+    with tenant_context(acme.id):
+        pay(world)
+        fill_month(world["person"])
+        run, summary = run_for(world)
+        assert "ot" not in summary["missing_rules"]
+        assert money(slip(run, world["person"]), "OT") is None
+        assert slip(run, world["person"]).snapshot["warnings"] == []
+        overtime(world["person"], {3: 120})
+        services.generate(run)
+        s = Payslip.objects.get(run=run, person=world["person"])
+        assert money(s, "OT") is None
+        assert any("Overtime" in w for w in s.snapshot["warnings"])
+
+
+def test_overtime_rule_needs_its_numbers_and_has_no_state(acme, world):
+    with tenant_context(acme.id):
+        with pytest.raises(services.PayrollRuleError):
+            services.add_rule(kind="ot", state="", effective_from=JAN, rules={"multiplier": "2"})
+        with pytest.raises(services.PayrollRuleError):
+            services.add_rule(kind="ot", state="", effective_from=JAN, rules={**OT, "hours_per_day": 0})
+        with pytest.raises(services.PayrollRuleError):
+            services.add_rule(kind="ot", state="Telangana", effective_from=JAN, rules=OT)
+        assert services.add_rule(kind="ot", state="", effective_from=JAN, rules=OT).kind == "ot"

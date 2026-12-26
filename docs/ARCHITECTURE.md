@@ -190,17 +190,19 @@ Column lists are intentionally short. Full column design happens when each modul
 | `payroll_paycomponent` | Per company: code, name, earning or deduction, counts towards PF wage, counts towards ESI wage, reduced for unpaid days or fixed | Code unique and fixed once made; a deduction cannot be PF or ESI wage; deactivated, never deleted |
 | `payroll_salaryassignment` | A person's salary for a period, with whether PF, ESI and Professional Tax apply | Dated like employment: the database refuses overlapping periods; a revision closes the open period |
 | `payroll_salaryline` | The monthly amount of one component for a fully paid month | One line per component per salary |
-| `payroll_statutoryrule` | A dated version of PF, ESI or Professional Tax (per state) rules as data | Starts on the first of a month; one version per kind, state and date; checked on entry (slabs start at 0 with no gaps) |
+| `payroll_statutoryrule` | A dated version of PF, ESI, Professional Tax (per state) or Overtime rules as data | Starts on the first of a month; one version per kind, state and date; checked on entry (slabs start at 0 with no gaps) |
 | `payroll_payrollrun` | One month for one plant: draft or approved, who made, built and approved it, a summary | One run per plant and month; an approved run is frozen |
 | `payroll_payslip` | Paid and unpaid days, gross, deductions, net, employer cost, and a snapshot of how it was reached | One per person per run; rebuilt whenever a draft run is built again |
 | `payroll_payslipline` | Each earning, deduction and employer amount with its basis in words | Amounts rounded to the rupee |
 
 Rules (`apps/payroll/services.py`): paid days come from attendance (present 1, half day 0.5, weekly off and holiday 1, paid leave 1, unpaid leave and absent 0). A missing punch or a day with no record stops the run unless the person building it accepts those days as unpaid. Days before joining or after leaving are not counted, and a person moving plant is paid by each plant's run for the days spent there. An earning is the full monthly amount times paid days over the days in the month, rounded to the rupee; fixed amounts can be exempted. Provident Fund is worked on the PF wage capped at the rule's ceiling. ESI applies only while the full-month ESI wage is within the threshold, is worked on the earned wage and rounded up. Professional Tax is a slab on earned gross using the rule for the plant's state, and a missing rule gives no tax line and a warning on the payslip. The rule version in force on the first of the month is used and its date is kept in the payslip snapshot. A run is prepared by one person and approved by another. Salary amounts are never written to the audit trail. Permissions: `payroll.view`, `payroll.manage`, `payroll.approve`; the Viewer role has none of them. No rates are built into the code: each company enters its own rule versions.
 
+Overtime pay: an `ot` rule (multiplier, days divisor, hours per day) pays the month's attendance overtime minutes at multiplier x (full-month PF-wage components / days / hours) per hour, as the `OT` earning line; it counts as ESI wage and gross but not PF wage. No rule means no pay, with a payslip warning only when overtime exists.
+
 Not yet: see 6.5.
 
 ### 6.5 Payroll and compliance (first part built, see 5.6)
-- Still planned: overtime pay, arrears for mid-month revisions, salary structures shared by grade, Labour Welfare Fund, TDS, bonus, gratuity, loans and advances, bank transfer file, ECR and ESI return files, challans, payslip PDF, variance report between months, full and final settlement.
+- Still planned: arrears for mid-month revisions, salary structures shared by grade, Labour Welfare Fund, TDS, bonus, gratuity, loans and advances, bank transfer file, ECR and ESI return files, challans, payslip PDF, variance report between months, full and final settlement.
 - Rules live in data tables with effective dates, not in code, because rates and slabs change.
 
 ### 6.6 Other HR modules (order set in the Build Plan)

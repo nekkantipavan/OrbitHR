@@ -6,7 +6,7 @@ import { buttonClass, Field, FormError, inputClass, Panel } from "../components/
 import { PageHeader } from "../components/ui";
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
-const RULE_NAME = { pf: "Provident Fund", esi: "ESI", pt: "Professional Tax" } as const;
+const RULE_NAME = { pf: "Provident Fund", esi: "ESI", pt: "Professional Tax", ot: "Overtime" } as const;
 
 export function PayrollSettings() {
   const { data: me } = useMe();
@@ -177,14 +177,20 @@ const ESI_FIELDS = [
   ["employer_rate", "Employer rate (%)"],
 ] as const;
 
+const OT_FIELDS = [
+  ["multiplier", "Pay multiple (2 means double)"],
+  ["days_divisor", "Days a month for the hourly wage"],
+  ["hours_per_day", "Hours in a day"],
+] as const;
+
 function AddRule() {
   const add = useAddRule();
-  const [kind, setKind] = useState<"pf" | "esi" | "pt">("pf");
+  const [kind, setKind] = useState<"pf" | "esi" | "pt" | "ot">("pf");
   const [state, setState] = useState("");
   const [from, setFrom] = useState("");
   const [nums, setNums] = useState<Record<string, string>>({});
   const [slabs, setSlabs] = useState("");
-  const fields = kind === "pf" ? PF_FIELDS : kind === "esi" ? ESI_FIELDS : [];
+  const fields = kind === "pf" ? PF_FIELDS : kind === "esi" ? ESI_FIELDS : kind === "ot" ? OT_FIELDS : [];
   function submit(e: FormEvent) {
     e.preventDefault();
     const rules = kind === "pt" ? { slabs: parseSlabs(slabs) } : Object.fromEntries(fields.map(([k]) => [k, nums[k] ?? ""]));
@@ -201,10 +207,11 @@ function AddRule() {
   return (
     <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-4" noValidate>
       <Field label="Rule">
-        <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as "pf" | "esi" | "pt")}>
+        <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as "pf" | "esi" | "pt" | "ot")}>
           <option value="pf">Provident Fund</option>
           <option value="esi">ESI</option>
           <option value="pt">Professional Tax</option>
+          <option value="ot">Overtime</option>
         </select>
       </Field>
       <Field label="Effective from (first of a month)">
