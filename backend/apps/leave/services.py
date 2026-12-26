@@ -33,6 +33,10 @@ class LeaveRuleError(ValueError):
     """A request or decision breaks a leave rule. The message is written for the person using the app."""
 
 
+class LeaveForbidden(LeaveRuleError):
+    """The person acting is not allowed to take this step on this request (deciding their own request)."""
+
+
 def holiday_on(plant_id, day: date) -> Holiday | None:
     return Holiday.objects.filter(date=day).filter(Q(plant__isnull=True) | Q(plant_id=plant_id)).first()
 
@@ -135,7 +139,7 @@ def decide(req: LeaveRequest, *, decided_by, approve: bool, note: str) -> LeaveR
     if req.status != Status.PENDING:
         raise LeaveRuleError("This request has already been decided or cancelled.")
     if req.requested_by_id == decided_by:
-        raise LeaveRuleError("A request you raised has to be decided by someone else.")
+        raise LeaveForbidden("A request you raised has to be decided by someone else.")
     req.status = Status.APPROVED if approve else Status.REJECTED
     req.decided_by_id = decided_by
     req.decided_at = timezone.now()

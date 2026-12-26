@@ -14,5 +14,6 @@ urlpatterns = [
     path("api/v1/", include("apps.shifts.urls")),
     path("api/v1/", include("apps.people.urls")),
     path("api/v1/", include("apps.rostering.urls")),
+    path("api/v1/", include("apps.leave.urls")),
     path("api/v1/", include("apps.attendance.urls")),
 ]

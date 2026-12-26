@@ -1,0 +1,218 @@
+from django.db import transaction
+from django.db.models import F
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.exceptions import APIException, PermissionDenied
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.permissions import PermissionByAction, PermissionByMethod
+from apps.core import audit
+from apps.people.models import Person
+
+from . import services
+from .models import Holiday, LeaveRequest, LeaveType
+from .serializers import (
+    HolidaySerializer,
+    LeaveRequestCreateSerializer,
+    LeaveTypeSerializer,
+    leave_request_json,
+    one,
+)
+
+
+class RuleBroken(APIException):
+    status_code = 400
+    default_detail = "This breaks a leave rule."
+
+
+def _rules(call, *args, **kwargs):
+    """Runs a leave service call and turns its rule errors into plain 400 (or 403) answers."""
+    try:
+        return call(*args, **kwargs)
+    except services.LeaveForbidden as exc:
+        raise PermissionDenied(str(exc)) from exc
+    except services.LeaveRuleError as exc:
+        raise RuleBroken(str(exc)) from exc
+
+
+def _audit(request, action, object_type, obj_id, changes):
+    audit.record(actor=request.user, action=action, object_type=object_type, object_id=obj_id, changes=changes)
+
+
+class LeaveTypeViewSet(
+    mixins.CreateModelMixin, mixins.ListModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet
+):
+    serializer_class = LeaveTypeSerializer
+    pagination_class = None
+    permission_classes = [PermissionByAction]
+    permission_map = {"list": "leave.view", "create": "leave.manage", "partial_update": "leave.manage"}
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_queryset(self):
+        return LeaveType.objects.order_by("code")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        obj = serializer.save()
+        _audit(self.request, "leave.type.create", "leave.leavetype", obj.id, {"code": obj.code})
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        old = serializer.instance
+        changed = sorted(f for f, v in serializer.validated_data.items() if getattr(old, f) != v)
+        obj = serializer.save()
+        if changed:
+            _audit(self.request, "leave.type.update", "leave.leavetype", obj.id, {"code": obj.code, "fields": changed})
+
+
+class HolidayViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    serializer_class = HolidaySerializer
+    pagination_class = None
+    permission_classes = [PermissionByAction]
+    permission_map = {"list": "leave.view", "create": "leave.manage", "destroy": "leave.manage"}
+
+    def get_queryset(self):
+        return Holiday.objects.select_related("plant").order_by("date", F("plant__name").asc(nulls_first=True))
+
+    def list(self, request, *args, **kwargs):
+        raw = request.query_params.get("year")
+        try:
+            year = int(raw) if raw else timezone.localdate().year
+        except ValueError:
+            return Response({"detail": "Give the year as a number."}, status=400)
+        rows = self.get_queryset().filter(date__year=year)
+        return Response(self.get_serializer(rows, many=True).data)
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        obj = serializer.save()
+        _audit(self.request, "leave.holiday.create", "leave.holiday", obj.id, {"date": obj.date.isoformat()})
+        services.announce_holiday(obj.plant_id, obj.date)
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        _audit(self.request, "leave.holiday.delete", "leave.holiday", instance.id, {"date": instance.date.isoformat()})
+        plant_id, day = instance.plant_id, instance.date
+        instance.delete()
+        services.announce_holiday(plant_id, day)
+
+
+class RequestList(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "leave.view", "POST": "leave.request"}
+
+    def get(self, request):
+        rows = LeaveRequest.objects.select_related("person", "leave_type").order_by("-start_date", "-created_at")
+        wanted = request.query_params.get("status")
+        if wanted in {s.value for s in LeaveRequest.Status}:
+            rows = rows.filter(status=wanted)
+        person = request.query_params.get("person")
+        if person:
+            try:
+                rows = rows.filter(person_id=serializers.UUIDField().run_validation(person))
+            except serializers.ValidationError:
+                return Response({"detail": "Give the person as an id."}, status=400)
+        return Response([leave_request_json(r) for r in rows[:200]])
+
+    @transaction.atomic
+    def post(self, request):
+        data = LeaveRequestCreateSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        req = _rules(
+            services.request_leave,
+            person=v["person"],
+            leave_type=v["leave_type"],
+            start=v["start_date"],
+            end=v["end_date"],
+            half_day=v["half_day"],
+            reason=v["reason"],
+            requested_by=request.user.id,
+        )
+        _audit(request, "leave.request.create", "leave.leaverequest", req.id, {"start": req.start_date.isoformat()})
+        return Response(leave_request_json(req), status=status.HTTP_201_CREATED)
+
+
+class RequestDecide(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"POST": "leave.approve"}
+
+    @transaction.atomic
+    def post(self, request, pk):
+        req = get_object_or_404(LeaveRequest.objects.select_for_update().select_related("person", "leave_type"), pk=pk)
+        decision = request.data.get("decision")
+        if decision not in ("approve", "reject"):
+            raise serializers.ValidationError({"decision": "Choose approve or reject."})
+        _rules(
+            services.decide,
+            req,
+            decided_by=request.user.id,
+            approve=decision == "approve",
+            note=str(request.data.get("note", "")),
+        )
+        _audit(
+            request, f"leave.request.{decision}", "leave.leaverequest", req.id, {"start": req.start_date.isoformat()}
+        )
+        return Response(leave_request_json(req))
+
+
+class RequestCancel(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"POST": "leave.request"}
+
+    @transaction.atomic
+    def post(self, request, pk):
+        req = get_object_or_404(LeaveRequest.objects.select_for_update().select_related("person", "leave_type"), pk=pk)
+        _rules(services.cancel, req)
+        _audit(request, "leave.request.cancel", "leave.leaverequest", req.id, {"start": req.start_date.isoformat()})
+        return Response(leave_request_json(req))
+
+
+class Preview(APIView):
+    """How many working days a range would use, before anyone sends the request."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "leave.view"}
+
+    def get(self, request):
+        try:
+            person_id = serializers.UUIDField().run_validation(request.query_params.get("person"))
+            start = serializers.DateField().run_validation(request.query_params.get("start"))
+            end = serializers.DateField().run_validation(request.query_params.get("end"))
+        except serializers.ValidationError:
+            return Response({"detail": "Give person, start and end."}, status=400)
+        if end < start or (end - start).days >= services.MAX_DAYS:
+            return Response(
+                {"detail": "Give a range of at most a year, with the end not before the start."}, status=400
+            )
+        person = get_object_or_404(Person, pk=person_id)
+        half = request.query_params.get("half_day") in ("1", "true")
+        return Response({"days": one(services.count_days(person, start, end, half)), "year": start.year})
+
+
+class Balances(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "leave.view"}
+
+    def get(self, request, person_id):
+        person = get_object_or_404(Person, pk=person_id)
+        try:
+            raw = request.query_params.get("year")
+            year = int(raw) if raw else timezone.localdate().year
+        except ValueError:
+            return Response({"detail": "Give the year as a number."}, status=400)
+        rows = []
+        for leave_type in LeaveType.objects.filter(is_active=True).order_by("code"):
+            b = services.balance(person, leave_type, year)
+            rows.append(
+                {
+                    "leave_type": {"id": str(leave_type.id), "code": leave_type.code, "name": leave_type.name},
+                    "quota": one(b["quota"]),
+                    "used": one(b["used"]),
+                    "pending": one(b["pending"]),
+                    "remaining": one(b["remaining"]),
+                }
+            )
+        return Response(rows)
