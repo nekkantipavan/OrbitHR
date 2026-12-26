@@ -488,6 +488,20 @@ export function useVariance(runId: string, enabled: boolean) {
 export function usePayrollReport<T>(path: string, enabled: boolean) {
   return useQuery({ queryKey: ["payroll-report", path], enabled, retry: false, queryFn: () => api<T>(`/payroll-reports/${path}`) });
 }
+export type ChartPerson = { id: string; employee_code: string; name: string; designation: string };
+export type OrgChart = {
+  total: number;
+  units: { id: string; name: string; kind: string; parent: string | null; people: ChartPerson[] }[];
+  unassigned: ChartPerson[];
+};
+export function useOrgChart(plant: string) {
+  return useQuery({ queryKey: ["org-chart", plant], enabled: Boolean(plant), queryFn: () => api<OrgChart>(`/org-chart?plant=${plant}`) });
+}
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (body: { current_password: string; new_password: string }) => api<void>("/auth/password", { method: "POST", body }),
+  });
+}
 export function usePayrollRuns() {
   return useQuery({ queryKey: ["payroll-runs"], queryFn: () => api<PayrollRun[]>("/payroll-runs") });
 }

@@ -1,4 +1,6 @@
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, password_validation, update_session_auth_hash
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import serializers
 from rest_framework.authentication import SessionAuthentication
@@ -6,6 +8,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from apps.core import audit
 from apps.core.models import Tenant
 from common.middleware import TENANT_SESSION_KEY
 from common.tenancy import set_current_tenant
@@ -91,3 +94,31 @@ def logout_view(request):
 @permission_classes([IsAuthenticated])
 def me(request):
     return Response(MeSerializer(request.user).data)
+
+
+class PasswordChange(serializers.Serializer):
+    current_password = serializers.CharField(max_length=256, trim_whitespace=False)
+    new_password = serializers.CharField(max_length=256, trim_whitespace=False)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def change_password(request):
+    """Your own password. The current one is asked for, so an unattended screen cannot take over the login."""
+    data = PasswordChange(data=request.data)
+    data.is_valid(raise_exception=True)
+    user = request.user
+    if not user.check_password(data.validated_data["current_password"]):
+        raise serializers.ValidationError({"current_password": "That is not your current password."})
+    try:
+        password_validation.validate_password(data.validated_data["new_password"], user)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError({"new_password": list(exc.messages)}) from exc
+    user.set_password(data.validated_data["new_password"])
+    user.save(update_fields=["password", "updated_at"])
+    update_session_auth_hash(request._request, user)  # this session stays; other sessions are signed out
+    audit.record(
+        actor=user, action="access.password.change", object_type="accounts.user", object_id=user.id, changes={}
+    )
+    return Response(status=204)

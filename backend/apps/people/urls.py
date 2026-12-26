@@ -7,6 +7,7 @@ router = DefaultRouter(trailing_slash=False)
 router.register("people", views.PersonViewSet, basename="person")
 
 urlpatterns = [
+    path("org-chart", views.OrgChart.as_view()),
     path("people/<uuid:person_id>/contacts", record_views.ContactList.as_view()),
     path("people/<uuid:person_id>/contacts/<uuid:pk>", record_views.ContactDetail.as_view()),
     path("people/<uuid:person_id>/statutory", record_views.StatutoryDetail.as_view()),

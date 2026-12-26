@@ -1237,6 +1237,41 @@ describe("payroll", () => {
     );
   });
 
+  it("changes your own password and catches a mistyped one", async () => {
+    const posts: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith([]) };
+      if (url.endsWith("/auth/password")) {
+        posts.push(JSON.parse(String(init?.body)));
+        return { status: 204 };
+      }
+      return { status: 404 };
+    });
+    renderApp("/account");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Current password"), "old-pass-123");
+    await user.type(screen.getByLabelText("New password"), "Plant-Floor-2026!");
+    await user.type(screen.getByLabelText("New password again"), "Plant-Floor-2027!");
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+    expect(screen.getByText("The two new passwords are not the same.")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("New password again"));
+    await user.type(screen.getByLabelText("New password again"), "Plant-Floor-2026!");
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+    expect(await screen.findByText("Password changed.")).toBeInTheDocument();
+    expect(posts).toEqual([{ current_password: "old-pass-123", new_password: "Plant-Floor-2026!" }]);
+  });
+
+  it("shows the org chart of a plant", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["people.view", "org.view"]) };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (url.includes("/org-chart")) return { body: { total: 1, unassigned: [], units: [{ id: "u1", name: "Production", kind: "department", parent: null, people: [{ id: "p1", employee_code: "EMP-1", name: "Asha Rao", designation: "Machine Operator" }] }] } };
+      return { status: 404 };
+    });
+    renderApp("/org-chart");
+    expect(await screen.findByRole("link", { name: "Asha Rao" })).toHaveAttribute("href", "/employees/p1");
+  });
+
   it("adds a Labour Welfare Fund rule with its months and state", async () => {
     const posts: unknown[] = [];
     mockApi((url, init) => {

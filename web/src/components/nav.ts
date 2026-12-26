@@ -24,6 +24,7 @@ export const NAV: NavGroup[] = [
     label: "People",
     items: [
       { to: "/employees", label: "People", needs: "people.view", icon: Users },
+      { to: "/org-chart", label: "Org chart", needs: "people.view", icon: Network },
       { to: "/roster", label: "Roster", needs: "roster.view", icon: Network },
     ],
   },
@@ -56,6 +57,8 @@ export const NAV: NavGroup[] = [
 ];
 
 const SECTION: Record<string, { group: string; label: string }> = {
+  account: { group: "Account", label: "Account" },
+  "org-chart": { group: "People", label: "Org chart" },
   dashboard: { group: "Overview", label: "Dashboard" },
   employees: { group: "People", label: "People" },
   roster: { group: "People", label: "Roster" },

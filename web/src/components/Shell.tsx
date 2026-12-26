@@ -1,4 +1,4 @@
-import { ChevronRight, LogOut, PanelLeft, Search } from "lucide-react";
+import { ChevronRight, KeyRound, LogOut, PanelLeft, Search } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useLogout, useMe } from "../api/hooks";
@@ -150,6 +150,10 @@ export function Shell() {
                       <p className="truncate text-xs text-ink-soft">{me?.tenant.name}</p>
                     </div>
                   </div>
+                  <Link to="/account" role="menuitem" onClick={() => setMenu(false)} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-wash">
+                    <KeyRound size={15} aria-hidden />
+                    Account and security
+                  </Link>
                   <button type="button" role="menuitem" onClick={signOut} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-wash">
                     <LogOut size={15} aria-hidden />
                     Sign out
