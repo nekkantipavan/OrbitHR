@@ -203,6 +203,8 @@ Payslip PDFs (`apps/payroll/pdf.py`, reportlab): `GET /payslips/<id>/pdf` and `G
 
 Bank transfer file: `GET /payroll-runs/<id>/bank-advice` (count, total, who is skipped and why; never shows account numbers) and `bank-advice.csv` (Sr, Employee code, Beneficiary name, Account number, IFSC, Bank, Amount, Narration). Approved runs only; needs `payroll.view` and `people.sensitive.view`; each download is audited by head count only. People with nothing to pay or no primary bank account are skipped and listed. This is a generic layout: a bank's own upload format (for example HDFC Enet) is added once the company has that bank's file specification.
 
+Return files: `GET /payroll-runs/<id>/return-files` (preview: counts and who is left out, no identifiers), `pf-ecr.txt` (EPFO ECR text, one `#~#` separated line per member: UAN, name, gross, EPF, EPS and EDLI wage, EPF employee share, EPS share, EPF-EPS difference, days not worked, refund) and `esi-return.csv` (IP number, name, days, wages). Generic layouts to check against the portals' current templates. Approved runs only; same permissions and audit as the bank file. People with no UAN or ESI number are skipped and listed.
+
 Not yet: see 6.5.
 
 ### 6.5 Payroll and compliance (first part built, see 5.6)

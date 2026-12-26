@@ -1089,6 +1089,7 @@ describe("payroll", () => {
       mockApi((url) => {
         if (url.endsWith("/auth/me")) return { body: meWith(perms) };
         if (url.endsWith("/payroll-runs/r1")) return { body: { ...run({ status: "approved" }), payslips: [slipRow()] } };
+        if (url.endsWith("/return-files")) return { body: { pf: { count: 3, skipped: [{ employee_code: "EMP-4", reason: "No UAN on file" }] }, esi: { count: 0, skipped: [] } } };
         if (url.endsWith("/bank-advice")) return { body: { count: 2, total: "21000.00", skipped: [{ employee_code: "EMP-9", reason: "No bank account on file" }] } };
         return { status: 404 };
       });
@@ -1102,6 +1103,10 @@ describe("payroll", () => {
     renderApp("/payroll/r1");
     expect(await screen.findByText(/2 people to pay, ₹21,000.00 in total/)).toBeInTheDocument();
     expect(screen.getByText(/EMP-9: No bank account on file/)).toBeInTheDocument();
+    expect(await screen.findByText(/Provident Fund \(ECR text file\): 3 people/)).toBeInTheDocument();
+    expect(screen.getByText(/EMP-4: No UAN on file/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download pf-ecr.txt" })).toHaveAttribute("href", "/api/v1/payroll-runs/r1/pf-ecr.txt");
+    expect(screen.queryByRole("link", { name: "Download esi-return.csv" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download bank file (CSV)" })).toHaveAttribute("href", "/api/v1/payroll-runs/r1/bank-advice.csv");
   });
 

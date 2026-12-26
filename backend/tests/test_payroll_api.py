@@ -282,3 +282,43 @@ def test_bank_advice_needs_permission_to_see_account_numbers(acme, world):
     assert client.get(f"{API}/payroll-runs/{run_id}").status_code == 200  # may see the run
     assert client.get(f"{API}/payroll-runs/{run_id}/bank-advice").status_code == 403
     assert client.get(f"{API}/payroll-runs/{run_id}/bank-advice.csv").status_code == 403
+
+
+ESI_RULE = {"wage_threshold": 21000, "employee_rate": "0.75", "employer_rate": "3.25"}
+
+
+def test_pf_and_esi_return_files_for_an_approved_run(acme, world):
+    from apps.people.models import PersonStatutory
+
+    hr, boss, run_id, _ = approved_run(acme, world)
+    hr.post(f"{API}/statutory-rules", {"kind": "esi", "effective_from": "2020-01-01", "rules": ESI_RULE}, format="json")
+    basic_id = hr.get(f"{API}/pay-components").json()[0]["id"]
+    hr.patch(f"{API}/pay-components/{basic_id}", {"esi_wage": True}, format="json")
+    hr.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json")  # rebuild with the ESI rule
+    assert hr.get(f"{API}/payroll-runs/{run_id}/pf-ecr.txt").status_code == 400  # not approved
+    boss.post(f"{API}/payroll-runs/{run_id}/approve")
+
+    preview = hr.get(f"{API}/payroll-runs/{run_id}/return-files").json()
+    expected = [{"employee_code": "E1", "reason": "No UAN on file"}]
+    assert preview["pf"] == {"count": 0, "skipped": expected}
+    assert preview["esi"]["skipped"] == [{"employee_code": "E1", "reason": "No ESI number on file"}]
+
+    with tenant_context(acme.id):
+        PersonStatutory.objects.create(person=world["person"], uan="100200300400", esi_number="5000123456")
+    preview = hr.get(f"{API}/payroll-runs/{run_id}/return-files").json()
+    assert preview["pf"] == {"count": 1, "skipped": []} and preview["esi"] == {"count": 1, "skipped": []}
+    assert "100200300400" not in str(preview)
+
+    ecr = hr.get(f"{API}/payroll-runs/{run_id}/pf-ecr.txt")
+    assert ecr.status_code == 200 and ecr["Content-Type"].startswith("text/plain")
+    # UAN, name, gross, EPF wage, EPS wage, EDLI wage, EPF EE, EPS ER, EPF-EPS difference ER, days not worked, refund
+    assert ecr.content.decode().splitlines() == [
+        "100200300400#~#Asha#~#12000#~#12000#~#12000#~#12000#~#1440#~#1000#~#440#~#0#~#0"
+    ]
+
+    esi = hr.get(f"{API}/payroll-runs/{run_id}/esi-return.csv")
+    rows = esi.content.decode().splitlines()
+    assert rows[0] == "IP number,IP name,Days worked,Total monthly wages,Reason for zero days,Last working day"
+    assert rows[1] == "5000123456,Asha,31,12000,,"
+    with tenant_context(acme.id):
+        assert AuditLog.objects.filter(action="payroll.return_file.download").count() == 2

@@ -411,6 +411,7 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
         "rules": snapshot_rules,
         "pf": pf_info,
         "esi_eligible": esi_eligible,
+        "esi_wage": str(esi_wage) if esi_eligible else None,
         "overtime": overtime_info,
         "warnings": warnings,
     }
@@ -539,3 +540,53 @@ def bank_advice(run: PayrollRun) -> tuple[list[dict], list[dict]]:
                 }
             )
     return rows, skipped
+
+
+def return_files(run: PayrollRun) -> dict:
+    """Rows for the PF (ECR) and ESI monthly return files of an approved run, and who is left out and why.
+    Account-style identifiers (UAN, ESI number) are read here and only ever leave through the download views."""
+    from apps.people.models import PersonStatutory
+
+    if run.status != PayrollRun.Status.APPROVED:
+        raise PayrollRuleError("The return files can be made once the run is approved.")
+    ids = {x.person_id: x for x in PersonStatutory.objects.filter(person_id__in=run.payslips.values("person_id"))}
+    pf, esi, pf_skipped, esi_skipped = [], [], [], []
+    slips = run.payslips.select_related("person").prefetch_related("lines").order_by("person__employee_code")
+    for slip in slips:
+        code, lines = slip.person.employee_code, {x.code: x for x in slip.lines.all()}
+        stat = ids.get(slip.person_id)
+        if "PF_EE" in lines:
+            info = slip.snapshot.get("pf") or {}
+            uan = stat.uan if stat else ""
+            if not uan:
+                pf_skipped.append({"employee_code": code, "reason": "No UAN on file"})
+            else:
+                wage = Decimal(info["wage"])
+                pf.append(
+                    {
+                        "uan": uan,
+                        "name": slip.person.first_name,
+                        "gross": slip.gross,
+                        "epf_wage": wage,
+                        "eps_wage": wage,
+                        "edli_wage": wage,
+                        "epf_ee": Decimal(info["employee"]),
+                        "eps_er": Decimal(info["pension_part"]),
+                        "diff_er": Decimal(info["provident_part"]),
+                        "ncp_days": int(slip.lop_days.to_integral_value(rounding=ROUND_CEILING)),
+                    }
+                )
+        if "ESI_EE" in lines:
+            number = stat.esi_number if stat else ""
+            if not number:
+                esi_skipped.append({"employee_code": code, "reason": "No ESI number on file"})
+            else:
+                esi.append(
+                    {
+                        "number": number,
+                        "name": slip.person.first_name,
+                        "days": int(slip.paid_days.to_integral_value(rounding=ROUND_CEILING)),
+                        "wages": Decimal(slip.snapshot.get("esi_wage") or slip.gross),
+                    }
+                )
+    return {"pf": pf, "esi": esi, "pf_skipped": pf_skipped, "esi_skipped": esi_skipped}

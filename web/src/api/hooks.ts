@@ -496,6 +496,18 @@ export function useBankAdvice(runId: string, enabled: boolean) {
   });
 }
 
+export type ReturnFiles = {
+  pf: { count: number; skipped: { employee_code: string; reason: string }[] };
+  esi: { count: number; skipped: { employee_code: string; reason: string }[] };
+};
+export function useReturnFiles(runId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["return-files", runId],
+    enabled,
+    queryFn: () => api<ReturnFiles>(`/payroll-runs/${runId}/return-files`),
+  });
+}
+
 export function usePayslip(id: string) {
   return useQuery({ queryKey: ["payslip", id], queryFn: () => api<PayslipDetail>(`/payslips/${id}`) });
 }

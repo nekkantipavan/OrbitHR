@@ -300,3 +300,92 @@ class BankAdviceCsv(APIView):
             )  # fmt: skip
         _audit(request, "payroll.bank_advice.download", "payroll.payrollrun", run.id, {"people": len(rows)})
         return response
+
+
+def _returns(request, pk):
+    if "people.sensitive.view" not in permissions_for(request.user):
+        raise PermissionDenied("You may not see statutory numbers.")
+    run = get_object_or_404(PayrollRun.objects.select_related("plant"), pk=pk)
+    return run, _rules(services.return_files, run)
+
+
+class ReturnFiles(APIView):
+    """Preview of the PF and ESI files: counts and who is left out. Identifiers are never shown here."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        _, data = _returns(request, pk)
+        return Response(
+            {
+                "pf": {"count": len(data["pf"]), "skipped": data["pf_skipped"]},
+                "esi": {"count": len(data["esi"]), "skipped": data["esi_skipped"]},
+            }
+        )
+
+
+def _plain(x) -> str:
+    return str(int(x)) if x == x.to_integral_value() else f"{x:.2f}"
+
+
+class PfEcr(APIView):
+    """EPFO electronic challan cum return text file: one `#~#` separated line per member."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        run, data = _returns(request, pk)
+        lines = [
+            "#~#".join(
+                [
+                    r["uan"], r["name"], _plain(r["gross"]), _plain(r["epf_wage"]), _plain(r["eps_wage"]),
+                    _plain(r["edli_wage"]), _plain(r["epf_ee"]), _plain(r["eps_er"]), _plain(r["diff_er"]),
+                    str(r["ncp_days"]), "0",
+                ]
+            )
+            for r in data["pf"]
+        ]  # fmt: skip
+        response = HttpResponse("\n".join(lines) + ("\n" if lines else ""), content_type="text/plain; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="pf-ecr-{run.year}-{run.month:02d}-{_slug(run)}.txt"'
+        _audit(
+            request,
+            "payroll.return_file.download",
+            "payroll.payrollrun",
+            run.id,
+            {"file": "pf-ecr", "people": len(lines)},
+        )
+        return response
+
+
+def _slug(run) -> str:
+    return run.plant.name.lower().replace(" ", "-")
+
+
+class EsiReturn(APIView):
+    """Monthly ESI contribution details, in the columns of the ESIC upload template."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        run, data = _returns(request, pk)
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (
+            f'attachment; filename="esi-return-{run.year}-{run.month:02d}-{_slug(run)}.csv"'
+        )
+        out = csv.writer(response, lineterminator="\n")
+        out.writerow(
+            ["IP number", "IP name", "Days worked", "Total monthly wages", "Reason for zero days", "Last working day"]
+        )
+        for r in data["esi"]:
+            out.writerow([r["number"], _safe_cell(r["name"]), r["days"], _plain(r["wages"]), "", ""])
+        _audit(
+            request,
+            "payroll.return_file.download",
+            "payroll.payrollrun",
+            run.id,
+            {"file": "esi", "people": len(data["esi"])},
+        )
+        return response

@@ -17,6 +17,9 @@ urlpatterns = [
     path("payslips/<uuid:pk>/pdf", api.PayslipPdf.as_view()),
     path("payroll-runs/<uuid:pk>/bank-advice", api.BankAdvice.as_view()),
     path("payroll-runs/<uuid:pk>/bank-advice.csv", api.BankAdviceCsv.as_view()),
+    path("payroll-runs/<uuid:pk>/return-files", api.ReturnFiles.as_view()),
+    path("payroll-runs/<uuid:pk>/pf-ecr.txt", api.PfEcr.as_view()),
+    path("payroll-runs/<uuid:pk>/esi-return.csv", api.EsiReturn.as_view()),
     path("payroll-runs/<uuid:pk>/payslips.pdf", api.RunPayslipsPdf.as_view()),
     *router.urls,
 ]

@@ -1,7 +1,7 @@
 import { Banknote, Calculator, Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useApproveRun, useBankAdvice, useBuildRun, useMe, usePayrollRun } from "../api/hooks";
+import { useApproveRun, useBankAdvice, useBuildRun, useMe, usePayrollRun, useReturnFiles } from "../api/hooks";
 import { buttonClass, FormError, ghostButtonClass, Panel } from "../components/Form";
 import { PageHeader, Pill, StatCard, tdClass, thClass } from "../components/ui";
 import { monthName, rupees } from "../lib/money";
@@ -13,6 +13,7 @@ export function PayrollRunPage() {
   const { data: me } = useMe();
   const can = (p: string) => me?.permissions.includes(p) ?? false;
   const run = usePayrollRun(id);
+  const returns = useReturnFiles(id, run.data?.status === "approved" && can("people.sensitive.view"));
   const bank = useBankAdvice(id, run.data?.status === "approved" && can("people.sensitive.view"));
   const build = useBuildRun(id);
   const approve = useApproveRun(id);
@@ -105,6 +106,36 @@ export function PayrollRunPage() {
               Download bank file (CSV)
             </a>
           )}
+        </Panel>
+      )}
+
+      {r.status === "approved" && returns.data && (
+        <Panel title="PF and ESI return files">
+          {(
+            [
+              ["Provident Fund (ECR text file)", returns.data.pf, "pf-ecr.txt"],
+              ["ESI contribution (CSV)", returns.data.esi, "esi-return.csv"],
+            ] as const
+          ).map(([label, part, file]) => (
+            <div key={file} className="py-2 text-sm">
+              <p>
+                {label}: {part.count} {part.count === 1 ? "person" : "people"}.
+              </p>
+              {part.skipped.map((x) => (
+                <p key={x.employee_code} className="text-ink-soft">
+                  {x.employee_code}: {x.reason}, so left out.
+                </p>
+              ))}
+              {part.count > 0 && (
+                <a className={`${ghostButtonClass} mt-2`} href={`/api/v1/payroll-runs/${r.id}/${file}`}>
+                  Download {file}
+                </a>
+              )}
+            </div>
+          ))}
+          <p className="mt-2 text-xs text-ink-soft">
+            Generic layouts. Check them against the EPFO and ESIC portal templates before uploading.
+          </p>
         </Panel>
       )}
 
