@@ -1,9 +1,9 @@
 """Turning raw punches into a daily attendance record.
 
-Which punches belong to a day: a day's window runs from 4 hours before its shift starts to 6 hours after it
-ends, cut at the halfway point between neighbouring days' shifts so that every punch belongs to exactly one day
-(a night shift's morning punch goes to the day the shift started). A day with no shift times uses the calendar
-day. Times are read in the company time zone (settings.TIME_ZONE, Asia/Kolkata).
+Which punches belong to a day: two timed shifts in a row split the time between them halfway. Next to a day
+without shift times, a timed shift reaches 4 hours before its start or 6 hours after its end. Two days without
+times split at midnight. So every punch belongs to exactly one day (a night shift's morning punch goes to the
+day the shift started). Times are read in the company time zone (settings.TIME_ZONE, Asia/Kolkata).
 """
 
 from datetime import date, datetime, timedelta
@@ -56,25 +56,31 @@ def _cut(earlier_end: datetime, later_start: datetime) -> datetime:
     return earlier_end + (later_start - earlier_end) / 2
 
 
+def _boundary(day: date, slot, next_slot) -> datetime:
+    """The moment punches stop belonging to `day` and start belonging to the day after. Both days use this one
+    answer, so no punch can fall between them or count twice."""
+    _start, end, timed = _anchor(day, slot)
+    next_start, _next_end, next_timed = _anchor(day + timedelta(days=1), next_slot)
+    if timed and next_timed:
+        return _cut(end, next_start)
+    if timed:
+        return end + AFTER
+    if next_timed:
+        return next_start - BEFORE
+    return next_start
+
+
 def window(person, day: date, slot) -> tuple[datetime, datetime]:
-    """The span of time whose punches belong to `day`. A timed shift gets some room either side; a day without
-    times gets its calendar day but gives way to a neighbouring timed shift (a night shift's morning punch)."""
+    """The span of time whose punches belong to `day`. With no job the day before or after, a timed shift gets
+    some room either side and a day without times gets its calendar day."""
     start, end, timed = _anchor(day, slot)
     lower, upper = (start - BEFORE, end + AFTER) if timed else (start, end)
     has_prev, prev_slot = roster.plan_on(person, day - timedelta(days=1))
     if has_prev:
-        prev_start, prev_end, prev_timed = _anchor(day - timedelta(days=1), prev_slot)
-        if prev_timed and timed:
-            lower = max(lower, _cut(prev_end, start))
-        elif prev_timed:
-            lower = max(lower, prev_end + AFTER)
+        lower = _boundary(day - timedelta(days=1), prev_slot, slot)
     has_next, next_slot = roster.plan_on(person, day + timedelta(days=1))
     if has_next:
-        next_start, _next_end, next_timed = _anchor(day + timedelta(days=1), next_slot)
-        if next_timed and timed:
-            upper = min(upper, _cut(end, next_start))
-        elif next_timed:
-            upper = min(upper, next_start - BEFORE)
+        upper = _boundary(day, slot, next_slot)
     return lower, upper
 
 

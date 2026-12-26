@@ -276,7 +276,7 @@ def test_a_punch_today_does_not_create_an_absent_row_for_tomorrow(acme, world, s
     from django.utils import timezone
 
     p = world["day"]
-    now = timezone.now().astimezone(IST)
+    now = at(timezone.now().astimezone(IST).date(), 12)  # noon, so the result does not depend on the clock
     with tenant_context(acme.id):
         services.record_punch(
             uid="live", device_code="gate-1", badge_id="B-DAY", method="rfid", punched_at=now, received_at=now
@@ -298,3 +298,36 @@ def test_a_day_that_has_not_ended_without_punches_is_not_marked_absent(acme, wor
             "absent",
             "off",
         )
+
+
+@pytest.mark.parametrize("out", [(23, 0), (23, 40), (0, 30)])
+def test_a_very_late_way_out_still_belongs_to_its_day(acme, world, out):
+    p = world["day"]
+    punch(acme, p, at(MON, 9, 0))
+    punch(acme, p, at(MON if out[0] > 12 else TUE, *out))
+    d = day_of(acme, p, MON)
+    assert d.punch_count == 2 and d.status == "present"
+    assert d.overtime_minutes == d.worked_minutes - 480
+
+
+@pytest.mark.parametrize("who", ["day", "night", "noshift", "bare_p"])
+def test_neighbouring_days_leave_no_gap_and_no_overlap(acme, world, who):
+    from apps.rostering import services as roster
+
+    p = world[who]
+    with tenant_context(acme.id):
+        _, mon = roster.plan_on(p, MON)
+        _, tue = roster.plan_on(p, TUE)
+        assert services.window(p, MON, mon)[1] == services.window(p, TUE, tue)[0]
+
+
+@pytest.mark.parametrize("off_day", [MON, TUE])
+def test_no_gap_next_to_a_day_off(acme, world, off_day):
+    from apps.rostering import services as roster
+
+    p = world["day"]
+    with tenant_context(acme.id):
+        RosterOverride.objects.create(person=p, date=off_day, shift=None)
+        _, mon = roster.plan_on(p, MON)
+        _, tue = roster.plan_on(p, TUE)
+        assert services.window(p, MON, mon)[1] == services.window(p, TUE, tue)[0]

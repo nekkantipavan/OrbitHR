@@ -46,7 +46,6 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - Payroll at the pilot: which pay components and how salaries are split (basic, HRA and so on), the PF, ESI and Professional Tax figures for their states, whether weekly offs and holidays are paid, how overtime is paid, the pay cycle and cut-off day.
 - Pilot plants, go-live date, devices in use.
 - Plant-limited logins: should a plant HR person be able to add new employees? Today only company-wide logins can, because a new person has no plant yet.
-- Attendance: a punch more than 6 hours after a shift ends can fall outside that day (found through `test_a_punch_today_does_not_create_an_absent_row_for_tomorrow`, which fails when run late in the evening, IST). Long overtime would be affected. Needs a decision on the cut-off and a fix.
 
 ## Decisions that shape the code
 - Tenant isolation is done by PostgreSQL row-level security, not by app filters (ADR 0002). The app's DB role must not be a superuser or BYPASSRLS.
@@ -72,6 +71,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Attendance: neighbouring days now share one boundary, so no punch falls between two days. Days already worked out change only when recomputed. Change Log row still to be copied into the Build Plan | A very late way out was dropped, which lost overtime |
 | 26 Dec 2026 | Plant scoping: `accounts_userplant` table, `PUT /users/<id>/plants`, plant picker on Users and roles; a limited login sees only its plants' people, attendance, roster, leave, holidays, devices and payroll, and cannot change company-wide settings or manage users. Change Log row still to be copied into the Build Plan | Next step in the plan |
 | 26 Dec 2026 | PF rules can set their own pension and EDLI wage ceilings; return files carry the full name. Change Log row still to be copied into the Build Plan | Pension share was overstated if the PF ceiling was set above the pension ceiling |
 | 26 Dec 2026 | User and role administration: `/users`, `/roles` (create, change, delete custom), `/permissions`, password reset, switch off with immediate effect, last-administrator guard, audit; web Users and roles page under Settings | Next step in the plan; until now logins could only be made from the command line |
