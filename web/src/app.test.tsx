@@ -131,7 +131,7 @@ describe("employee detail", () => {
     (permissions: string[], extra: Handler = () => ({ status: 404 })): Handler =>
     (url, init) => {
       if (url.endsWith("/auth/me")) return { body: { ...me, permissions } };
-      if (url.endsWith("/people/p1")) return { body: detail };
+      if (url.endsWith("/people/p1") && (init?.method ?? "GET") === "GET") return { body: detail };
       if (url.endsWith("/people/p1/contacts") && (init?.method ?? "GET") === "GET") return { body: [] };
       return extra(url, init);
     };
@@ -236,6 +236,63 @@ describe("employee detail", () => {
     await waitFor(() => expect(uploads).toHaveLength(1));
     expect(uploads[0].get("title")).toBe("PAN card");
     expect((uploads[0].get("file") as File).name).toBe("pan.pdf");
+  });
+
+  it("saves basic details, sending an empty date as null", async () => {
+    const patches: Record<string, unknown>[] = [];
+    mockApi(
+      baseHandler(["people.view", "people.manage"], (url, init) => {
+        if (url.endsWith("/people/p1") && init?.method === "PATCH") {
+          patches.push(JSON.parse(String(init.body)));
+          return { body: { ...detail, first_name: "Asha K" } };
+        }
+        return { status: 404 };
+      }),
+    );
+    renderApp("/employees/p1");
+    const user = userEvent.setup();
+    const first = await screen.findByLabelText("First name");
+    await user.clear(first);
+    await user.type(first, "Asha K");
+    await user.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0].first_name).toBe("Asha K");
+    expect(patches[0].date_of_birth).toBeNull();
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+  });
+
+  it("changes the job with the chosen plant, department and date and shows the server's refusal", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockApi(
+      baseHandler(["people.view", "people.manage", "org.view"], (url, init) => {
+        if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+        if (url.endsWith("/designations")) return { body: [{ id: "d1", name: "Shift In-charge" }] };
+        if (url.endsWith("/org-units")) return { body: [{ id: "u1", code: "PRD", name: "Production", kind: "department", plant: "pl1", parent: null }] };
+        if (url.endsWith("/employment") && init?.method === "POST") {
+          posts.push(JSON.parse(String(init.body)));
+          return { status: 400, body: { detail: "The new period must start after the current one began." } };
+        }
+        return { status: 404 };
+      }),
+    );
+    renderApp("/employees/p1");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Effective from"), "2025-04-01");
+    await user.selectOptions(screen.getByLabelText("Designation"), "d1");
+    await user.selectOptions(screen.getByLabelText("Plant"), "pl1");
+    await user.selectOptions(screen.getByLabelText("Department (optional)"), "u1");
+    await user.selectOptions(screen.getByLabelText("Shift (optional)"), "MS");
+    await user.click(screen.getByRole("button", { name: "Change job" }));
+    expect(await screen.findByText(/must start after the current one began/)).toBeInTheDocument();
+    expect(posts[0]).toEqual({ effective_from: "2025-04-01", designation: "d1", plant: "pl1", org_unit: "u1", default_shift: "MS" });
+  });
+
+  it("shows no edit forms to a user who may only view", async () => {
+    mockApi(baseHandler(["people.view", "org.view"]));
+    renderApp("/employees/p1");
+    expect(await screen.findByRole("heading", { name: "Asha Rao" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Basic details" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Change job" })).not.toBeInTheDocument();
   });
 
   it("adds an emergency contact only after asking for a name", async () => {

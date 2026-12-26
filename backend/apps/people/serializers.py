@@ -38,7 +38,8 @@ class PersonSerializer(serializers.ModelSerializer):
 
     def validate_employee_code(self, value):
         # Row-level security limits this lookup to the current company.
-        if Person.objects.filter(employee_code=value).exists():
+        others = Person.objects.exclude(pk=self.instance.pk) if self.instance else Person.objects.all()
+        if others.filter(employee_code=value).exists():
             raise serializers.ValidationError("This employee code is already in use.")
         return value
 

@@ -5,17 +5,21 @@ import {
   useAddBankAccount,
   useAddContact,
   useBankAccounts,
+  useChangeJob,
   useContacts,
   useDocuments,
   useMe,
+  useOrgLists,
   usePerson,
   useRemoveContact,
   useRemoveDocument,
   useSaveStatutory,
   useStatutory,
+  useUpdatePerson,
   useUploadDocument,
 } from "../api/hooks";
-import type { Contact } from "../api/types";
+import type { Contact, Person } from "../api/types";
+import { SHIFTS } from "../lib/shift";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { ShiftChip } from "../components/ShiftChip";
 
@@ -73,6 +77,8 @@ export function EmployeeDetail() {
         )}
       </Panel>
 
+      {can("people.manage") && <BasicDetailsPanel person={p} />}
+      {can("people.manage") && can("org.view") && <ChangeJobPanel person={p} />}
       <ContactsPanel id={id} canManage={can("people.manage")} />
       {can("people.sensitive.view") && <StatutoryPanel id={id} canManage={can("people.sensitive.manage")} />}
       {can("people.sensitive.view") && <BankPanel id={id} canManage={can("people.sensitive.manage")} />}
@@ -354,6 +360,169 @@ function DocumentsPanel({ id, canManage }: { id: string; canManage: boolean }) {
           </div>
         </form>
       )}
+    </Panel>
+  );
+}
+
+function BasicDetailsPanel({ person }: { person: Person }) {
+  const update = useUpdatePerson(person.id);
+  const initial = {
+    employee_code: person.employee_code,
+    first_name: person.first_name,
+    last_name: person.last_name,
+    date_of_birth: person.date_of_birth ?? "",
+    gender: person.gender ?? "",
+    joined_on: person.joined_on ?? "",
+  };
+  const [form, setForm] = useState(initial);
+  const [saved, setSaved] = useState(false);
+  const errors = fieldsOf(update.error);
+  const set = (key: keyof typeof initial) => ({
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      setSaved(false);
+      setForm({ ...form, [key]: e.target.value });
+    },
+  });
+
+  return (
+    <Panel title="Basic details">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          // empty dates must be sent as null: the server does not accept ""
+          update.mutate(
+            { ...form, date_of_birth: form.date_of_birth || null, joined_on: form.joined_on || null },
+            { onSuccess: () => setSaved(true) },
+          );
+        }}
+        className="grid gap-3 sm:grid-cols-2"
+        noValidate
+      >
+        <Field label="Employee code" error={errors.employee_code}>
+          <input className={inputClass} {...set("employee_code")} />
+        </Field>
+        <span className="hidden sm:block" />
+        <Field label="First name" error={errors.first_name}>
+          <input className={inputClass} {...set("first_name")} />
+        </Field>
+        <Field label="Last name" error={errors.last_name}>
+          <input className={inputClass} {...set("last_name")} />
+        </Field>
+        <Field label="Date of birth" error={errors.date_of_birth}>
+          <input type="date" className={inputClass} {...set("date_of_birth")} />
+        </Field>
+        <Field label="Gender" error={errors.gender}>
+          <select className={inputClass} {...set("gender")}>
+            <option value="">Not set</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+            <option value="other">Other</option>
+          </select>
+        </Field>
+        <Field label="Joined on" error={errors.joined_on}>
+          <input type="date" className={inputClass} {...set("joined_on")} />
+        </Field>
+        <div className="sm:col-span-2">
+          <button type="submit" disabled={update.isPending} className={buttonClass}>
+            Save details
+          </button>
+          {saved && <span role="status" className="ml-3 text-sm text-ink-soft">Saved</span>}
+          {update.isError && !Object.keys(errors).length && <FormError message={update.error.message} />}
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+function ChangeJobPanel({ person }: { person: Person }) {
+  const change = useChangeJob(person.id);
+  const { units, designations, plants } = useOrgLists(true);
+  const empty = { effective_from: "", designation: "", plant: "", org_unit: "", default_shift: "" };
+  const [form, setForm] = useState(empty);
+  const [saved, setSaved] = useState(false);
+  const errors = fieldsOf(change.error);
+  const set = (key: keyof typeof empty) => ({
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      setSaved(false);
+      setForm({ ...form, [key]: e.target.value, ...(key === "plant" ? { org_unit: "" } : {}) });
+    },
+  });
+  const departments = units.filter((u) => u.plant === form.plant);
+
+  return (
+    <Panel title="Change job">
+      <p className="mb-3 text-sm text-ink-soft">
+        Starts a new job period on the date you pick. The current one ends that day and stays in the history.
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          change.mutate(
+            { ...form, org_unit: form.org_unit || null },
+            {
+              onSuccess: () => {
+                setForm(empty);
+                setSaved(true);
+              },
+            },
+          );
+        }}
+        className="grid gap-3 sm:grid-cols-2"
+        noValidate
+      >
+        <Field label="Effective from" error={errors.effective_from}>
+          <input type="date" className={inputClass} {...set("effective_from")} />
+        </Field>
+        <Field label="Designation" error={errors.designation}>
+          <select className={inputClass} {...set("designation")}>
+            <option value="">Choose</option>
+            {designations.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Plant" error={errors.plant}>
+          <select className={inputClass} {...set("plant")}>
+            <option value="">Choose</option>
+            {plants.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Department (optional)" error={errors.org_unit}>
+          <select className={inputClass} {...set("org_unit")} disabled={!form.plant}>
+            <option value="">Not set</option>
+            {departments.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Shift (optional)" error={errors.default_shift}>
+          <select className={inputClass} {...set("default_shift")}>
+            <option value="">Not set</option>
+            {Object.entries(SHIFTS).map(([code, s]) => (
+              <option key={code} value={code}>
+                {s.label}, {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="sm:col-span-2">
+          <button type="submit" disabled={change.isPending} className={buttonClass}>
+            Change job
+          </button>
+          {saved && <span role="status" className="ml-3 text-sm text-ink-soft">Job changed</span>}
+          {change.isError && !Object.keys(errors).length && <FormError message={change.error.message} />}
+        </div>
+      </form>
     </Panel>
   );
 }

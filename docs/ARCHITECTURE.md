@@ -169,7 +169,7 @@ Expenses, appraisal, hiring and onboarding, documents and letters, exit and full
 - Base path `/api/v1/`. JSON. Session cookie with CSRF token on every write.
 - Lists are paginated at 50 (`count`, `next`, `previous`, `results`) except small reference lists.
 - Errors: 400 with field messages for bad input, 401 for failed sign-in (the same message whether the company, user or password was wrong), 403 when not signed in or not allowed.
-- Every endpoint checks a named permission. `/auth/me` returns the user's permissions. `/people/{id}/contacts`, `/people/{id}/statutory` and `/people/{id}/bank-accounts` exist (permissions in 5.2). `/roles` (needs `access.manage`) and `/audit-log` (needs `audit.view`, filter by `object_id` or `action`) exist.
+- Every endpoint checks a named permission. `/auth/me` returns the user's permissions. `/people/{id}/contacts`, `/people/{id}/statutory` and `/people/{id}/bank-accounts` exist (permissions in 5.2). `/people/{id}` accepts PATCH to edit basic details (needs `people.manage`; a full PUT is refused; status cannot be set here; the audit entry names the fields, not the values) and `/people/{id}/employment` starts a new job period. `/roles` (needs `access.manage`) and `/audit-log` (needs `audit.view`, filter by `object_id` or `action`) exist.
 - Planned: an audit entry for every write in every module.
 
 ## 9. Security and privacy

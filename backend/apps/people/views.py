@@ -11,13 +11,20 @@ from . import selectors, services
 from .serializers import ChangeEmploymentSerializer, PersonSerializer
 
 
-class PersonViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+class PersonViewSet(
+    mixins.CreateModelMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
     serializer_class = PersonSerializer
     permission_classes = [PermissionByAction]
     permission_map = {
         "list": "people.view",
         "retrieve": "people.view",
         "create": "people.manage",
+        "partial_update": "people.manage",  # a full PUT is deliberately not listed, so it is refused
         "change_employment": "people.manage",
     }
 
@@ -36,6 +43,25 @@ class PersonViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retri
                     object_id=person.id,
                     changes={"employee_code": person.employee_code, "name": person.full_name},
                 )
+        except IntegrityError as error:
+            raise ValidationError({"employee_code": "This employee code is already in use."}) from error
+
+    def perform_update(self, serializer):
+        try:
+            with transaction.atomic():
+                # Names of the fields that really changed. Values are not logged: date of birth is personal.
+                changed = sorted(
+                    f for f, v in serializer.validated_data.items() if getattr(serializer.instance, f) != v
+                )
+                person = serializer.save()
+                if changed:
+                    audit.record(
+                        actor=self.request.user,
+                        action="people.person.update",
+                        object_type="people.person",
+                        object_id=person.id,
+                        changes={"fields": changed},
+                    )
         except IntegrityError as error:
             raise ValidationError({"employee_code": "This employee code is already in use."}) from error
 

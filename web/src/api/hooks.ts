@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { BankAccount, Contact, Me, Page, Person, PersonDocument, Plant, Statutory } from "./types";
+import type { BankAccount, Contact, Designation, Me, OrgUnit, Page, Person, PersonDocument, Plant, Statutory } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -114,5 +114,34 @@ export function useRemoveDocument(id: string) {
   return useMutation({
     mutationFn: (documentId: string) => api<void>(`/people/${id}/documents/${documentId}`, { method: "DELETE" }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["documents", id] }),
+  });
+}
+
+export function useOrgLists(enabled: boolean) {
+  const units = useQuery({ queryKey: ["org-units"], enabled, staleTime: 5 * 60_000, queryFn: () => api<OrgUnit[]>("/org-units") });
+  const designations = useQuery({ queryKey: ["designations"], enabled, staleTime: 5 * 60_000, queryFn: () => api<Designation[]>("/designations") });
+  const plants = useQuery({ queryKey: ["plants"], enabled, staleTime: 5 * 60_000, queryFn: () => api<Plant[]>("/plants") });
+  return { units: units.data ?? [], designations: designations.data ?? [], plants: plants.data ?? [] };
+}
+
+export function useUpdatePerson(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api<Person>(`/people/${id}`, { method: "PATCH", body }),
+    onSuccess: (data) => {
+      client.setQueryData(["person", id], data);
+      client.invalidateQueries({ queryKey: ["people"] });
+    },
+  });
+}
+
+export function useChangeJob(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api<Person>(`/people/${id}/employment`, { method: "POST", body }),
+    onSuccess: (data) => {
+      client.setQueryData(["person", id], data);
+      client.invalidateQueries({ queryKey: ["people"] });
+    },
   });
 }
