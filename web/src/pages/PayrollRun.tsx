@@ -93,6 +93,7 @@ export function PayrollRunPage() {
           {variance.data.rows.length === 0 ? (
             <p className="text-sm text-ink-soft">Everyone's net pay is the same.</p>
           ) : (
+            <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-wash">
                 <tr>
@@ -115,6 +116,7 @@ export function PayrollRunPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </Panel>
       )}

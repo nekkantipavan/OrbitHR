@@ -1,5 +1,14 @@
 import {
   Banknote,
+  BarChart3,
+  CheckSquare,
+  FileText,
+  GraduationCap,
+  PieChart,
+  Receipt,
+  ShieldAlert,
+  Star,
+  UserPlus,
   CalendarDays,
   CalendarOff,
   Clock,
@@ -19,20 +28,30 @@ export interface NavGroup { label: string; items: NavItem[] }
 
 /** The sidebar, grouped as in the reference. Items show only when the person holds the permission. */
 export const NAV: NavGroup[] = [
-  { label: "Overview", items: [{ to: "/dashboard", label: "Dashboard", needs: "people.view", icon: LayoutDashboard }] },
+  {
+    label: "Overview",
+    items: [
+      { to: "/dashboard", label: "Dashboard", needs: "people.view", icon: LayoutDashboard },
+      { to: "/approvals", label: "Approvals", needs: "people.view", icon: CheckSquare },
+      { to: "/analytics", label: "Analytics", needs: "people.view", icon: BarChart3 },
+    ],
+  },
   {
     label: "People",
     items: [
       { to: "/employees", label: "People", needs: "people.view", icon: Users },
-      { to: "/approvals", label: "Approvals", needs: "people.view", icon: ShieldCheck },
-      { to: "/hiring", label: "Hiring", needs: "hiring.view", icon: Users },
-      { to: "/training", label: "Training", needs: "training.view", icon: Network },
-      { to: "/appraisal", label: "Appraisal", needs: "appraisal.view", icon: ShieldCheck },
-      { to: "/letters", label: "Letters", needs: "letters.view", icon: CalendarDays },
-      { to: "/analytics", label: "Analytics", needs: "people.view", icon: LayoutDashboard },
-      { to: "/posh", label: "POSH", needs: "posh.manage", icon: ShieldCheck },
       { to: "/org-chart", label: "Org chart", needs: "people.view", icon: Network },
       { to: "/roster", label: "Roster", needs: "roster.view", icon: Network },
+    ],
+  },
+  {
+    label: "Talent",
+    items: [
+      { to: "/hiring", label: "Hiring", needs: "hiring.view", icon: UserPlus },
+      { to: "/training", label: "Training", needs: "training.view", icon: GraduationCap },
+      { to: "/appraisal", label: "Appraisal", needs: "appraisal.view", icon: Star },
+      { to: "/letters", label: "Letters", needs: "letters.view", icon: FileText },
+      { to: "/posh", label: "POSH", needs: "posh.manage", icon: ShieldAlert },
     ],
   },
   {
@@ -48,8 +67,8 @@ export const NAV: NavGroup[] = [
     label: "Pay",
     items: [
       { to: "/payroll", label: "Payroll", needs: "payroll.view", icon: Banknote },
-      { to: "/expenses", label: "Expenses", needs: "expenses.view", icon: Banknote },
-      { to: "/payroll/reports", label: "Payroll reports", needs: "payroll.view", icon: Banknote },
+      { to: "/expenses", label: "Expenses", needs: "expenses.view", icon: Receipt },
+      { to: "/payroll/reports", label: "Payroll reports", needs: "payroll.view", icon: PieChart },
     ],
   },
   {
@@ -66,13 +85,13 @@ export const NAV: NavGroup[] = [
 
 const SECTION: Record<string, { group: string; label: string }> = {
   account: { group: "Account", label: "Account" },
-  analytics: { group: "People", label: "Analytics" },
-  hiring: { group: "People", label: "Hiring" },
-  training: { group: "People", label: "Training" },
-  appraisal: { group: "People", label: "Appraisal" },
-  letters: { group: "People", label: "Letters" },
-  posh: { group: "People", label: "POSH" },
-  approvals: { group: "People", label: "Approvals" },
+  analytics: { group: "Overview", label: "Analytics" },
+  hiring: { group: "Talent", label: "Hiring" },
+  training: { group: "Talent", label: "Training" },
+  appraisal: { group: "Talent", label: "Appraisal" },
+  letters: { group: "Talent", label: "Letters" },
+  posh: { group: "Talent", label: "POSH" },
+  approvals: { group: "Overview", label: "Approvals" },
   expenses: { group: "Pay", label: "Expenses" },
   "org-chart": { group: "People", label: "Org chart" },
   dashboard: { group: "Overview", label: "Dashboard" },
