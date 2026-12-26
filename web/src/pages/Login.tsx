@@ -11,11 +11,11 @@ export function Login() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ tenant: "", username: "", password: "" });
 
-  if (me) return <Navigate to="/employees" replace />;
+  if (me) return <Navigate to="/dashboard" replace />;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    login.mutate(form, { onSuccess: () => navigate("/employees") });
+    login.mutate(form, { onSuccess: () => navigate("/dashboard") });
   };
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));

@@ -11,7 +11,7 @@ export function CommandPalette({ open, onClose, onSignOut }: { open: boolean; on
 
   const commands = useMemo<Command[]>(() => {
     const q = query.trim();
-    const list: Command[] = [{ id: "employees", label: "Go to Employees", run: () => navigate("/employees") }];
+    const list: Command[] = [{ id: "employees", label: "Go to People", run: () => navigate("/employees") }];
     if (q) list.unshift({ id: "search", label: `Find employee “${q}”`, run: () => navigate(`/employees?q=${encodeURIComponent(q)}`) });
     list.push({ id: "signout", label: "Sign out", run: onSignOut });
     return q ? list.filter((c) => c.id === "search" || c.label.toLowerCase().includes(q.toLowerCase())) : list;

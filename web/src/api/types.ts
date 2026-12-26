@@ -260,3 +260,30 @@ export type PayslipDetail = PayslipRow & {
   snapshot: { warnings?: string[]; unresolved_days?: string[]; rules?: Record<string, string> };
   lines: { code: string; name: string; kind: "earning" | "deduction" | "employer"; amount: string; basis: string }[];
 };
+
+export interface PersonAttendance {
+  person: { id: string; employee_code: string; name: string };
+  days: (Omit<AttendanceRow, "person" | "designation"> & { date: string })[];
+}
+
+export interface AttendanceReportRow {
+  person: { id: string; employee_code: string; name: string };
+  present: number;
+  half_day: number;
+  absent: number;
+  off: number;
+  missing_punch: number;
+  leave: number;
+  holiday: number;
+  marked: number;
+  late_days: number;
+  late_minutes: number;
+}
+export interface AttendanceReport {
+  plant: { id: string; name: string };
+  from: string;
+  to: string;
+  days: number;
+  totals: Record<string, number>;
+  rows: AttendanceReportRow[];
+}

@@ -13,6 +13,7 @@ import type {
   LeaveBalance,
   LeaveRequestRow,
   LeaveType,
+  AttendanceReport,
   Me,
   OrgUnit,
   OvertimeReport,
@@ -22,6 +23,7 @@ import type {
   PayrollRunDetail,
   PayslipDetail,
   Person,
+  PersonAttendance,
   PersonDocument,
   Plant,
   Roster,
@@ -487,4 +489,20 @@ export function useApproveRun(id: string) {
 }
 export function usePayslip(id: string) {
   return useQuery({ queryKey: ["payslip", id], queryFn: () => api<PayslipDetail>(`/payslips/${id}`) });
+}
+
+export function usePersonAttendance(person: string, from: string, to: string) {
+  return useQuery({
+    queryKey: ["attendance", "person", person, from, to],
+    enabled: Boolean(person),
+    queryFn: () => api<PersonAttendance>(`/people/${person}/attendance?from=${from}&to=${to}`),
+  });
+}
+
+export function useAttendanceReport(plant: string, from: string, to: string) {
+  return useQuery({
+    queryKey: ["attendance", "report", plant, from, to],
+    enabled: Boolean(plant && from && to),
+    queryFn: () => api<AttendanceReport>(`/attendance/report?plant=${plant}&from=${from}&to=${to}`),
+  });
 }

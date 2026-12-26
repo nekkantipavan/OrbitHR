@@ -2,7 +2,10 @@ import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useMe } from "./api/hooks";
 import { Shell } from "./components/Shell";
 import { Attendance } from "./pages/Attendance";
+import { AttendanceCalendar } from "./pages/AttendanceCalendar";
+import { AttendanceReport } from "./pages/AttendanceReport";
 import { AttendanceSettings } from "./pages/AttendanceSettings";
+import { Dashboard } from "./pages/Dashboard";
 import { Corrections } from "./pages/Corrections";
 import { EmployeeDetail } from "./pages/EmployeeDetail";
 import { Employees } from "./pages/Employees";
@@ -10,6 +13,7 @@ import { Payroll } from "./pages/Payroll";
 import { PayrollRunPage } from "./pages/PayrollRun";
 import { PayrollSettings } from "./pages/PayrollSettings";
 import { PayslipPage } from "./pages/Payslip";
+import { Holidays } from "./pages/Holidays";
 import { Leave } from "./pages/Leave";
 import { LeaveSettings } from "./pages/LeaveSettings";
 import { Login } from "./pages/Login";
@@ -29,10 +33,14 @@ export function App() {
       <Route path="/login" element={<Login />} />
       <Route element={<RequireLogin />}>
         <Route element={<Shell />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/holidays" element={<Holidays />} />
           <Route path="/employees" element={<Employees />} />
           <Route path="/employees/:id" element={<EmployeeDetail />} />
           <Route path="/roster" element={<Roster />} />
           <Route path="/attendance" element={<Attendance />} />
+          <Route path="/attendance/calendar" element={<AttendanceCalendar />} />
+          <Route path="/attendance/report" element={<AttendanceReport />} />
           <Route path="/attendance/corrections" element={<Corrections />} />
           <Route path="/attendance/overtime" element={<Overtime />} />
           <Route path="/settings/attendance" element={<AttendanceSettings />} />
@@ -45,7 +53,7 @@ export function App() {
           <Route path="/settings/shifts" element={<Shifts />} />
         </Route>
       </Route>
-      <Route path="*" element={<Navigate to="/employees" replace />} />
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   );
 }
