@@ -7,6 +7,7 @@ section 14 of the Build Plan.
 
 ## First step, every time
 Read `PROJECT.md`: goal, current status, what is ongoing and upcoming, open questions and decisions.
+Then read `docs/ARCHITECTURE.md` before touching models or adding a module, and update it (and its Built/Planned markers) when structure changes.
 Before ending a change, update `PROJECT.md` (Status, Ongoing, Upcoming, History) in the same commit.
 
 ## Working agreement
@@ -29,8 +30,8 @@ Before ending a change, update `PROJECT.md` (Status, Ongoing, Upcoming, History)
 See `PROJECT.md`. It is the single source of truth; do not duplicate status here.
 
 ## Open facts, do not guess
-- SS, MS and GS start and end times (same for every plant) have not been given. Ask the owner before building the roster.
-- Whether General-shift staff ever rotate is unconfirmed; the code assumes they do not.
+- Shift times are company settings entered in the app, not code. Do not hardcode shift codes or times.
+- Whether General-shift staff rotate is a rotation-pattern setting; the old assumption (no) lives only in the shortcut to be removed.
 
 ## Commands
     make test        # backend + gateway + web (backend needs PostgreSQL where the app role is not a superuser)

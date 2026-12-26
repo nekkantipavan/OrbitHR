@@ -1,0 +1,165 @@
+# OrbitHR: architecture and data structure
+
+How the whole platform is put together. `PROJECT.md` says where we are; this file says what the finished
+system looks like and how each part fits. Every section is marked **Built** (exists in the code and is tested)
+or **Planned** (a design decision, nothing built yet). Update the marker when the work lands.
+
+Last updated: 26 Dec 2026
+
+## 1. System overview
+
+| Part | Technology | State |
+| --- | --- | --- |
+| Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, command palette |
+| Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, org, people |
+| Database | PostgreSQL 16 | Built: 10 tables with row-level security |
+| Device gateway | Go (`gateway/`) | Built: accepts and validates punches; does not store them yet |
+| Plant agent | Go (`agent/`) | Planned: runs inside a plant, talks to devices on the local network and buffers punches when the internet is down |
+| Queue and cache | Redis | Planned: punch stream, background jobs, caching |
+| File storage | S3-compatible (MinIO locally) | Planned: employee documents, payslips, exports |
+
+```
+Browser ──HTTPS──> Django API ──> PostgreSQL
+                      ^   |
+                      |   └──> Redis (jobs, events) ──> workers (payroll runs, reports, notifications)
+Plant device ──> Go gateway ──> Redis stream ──> attendance worker ──> PostgreSQL
+Plant agent (Planned) ──> Go gateway   (for plants with local-only devices)
+```
+
+## 2. How a request is handled (Built)
+
+1. The browser calls `/api/v1/...` with its session cookie.
+2. `TenantMiddleware` opens a database transaction and sets `app.tenant_id` from the session.
+3. Django authentication runs. The `accounts_user` table is itself protected, so it returns nothing until the tenant is set.
+4. The view reads or writes through the ORM. PostgreSQL applies the row-level security policy on every query.
+5. The transaction ends and the tenant setting disappears with it, so it cannot leak to the next request on a pooled connection.
+
+## 3. Multi-tenancy (Built; ADR 0002)
+
+- One database, shared tables, a `tenant_id` on every company table.
+- Every such table has `ENABLE` and `FORCE ROW LEVEL SECURITY` and a policy: `tenant_id = current_setting('app.tenant_id')`. No tenant set means no rows.
+- The application's database role is not a superuser and has no BYPASSRLS. A test checks this, and another test fails if any tenant table lacks the policy.
+- Login is by company code, username and password. A username is unique inside a company, not globally.
+- Background jobs and commands must set the tenant explicitly with `tenant_context()`.
+
+## 4. Backend layout (Built)
+
+Django apps under `backend/apps/`, one per business area. Dependencies point one way, checked by `lint-imports`:
+
+```
+core  ->  org  ->  people / accounts      (later apps sit above these)
+```
+
+An app never imports one above it. Cross-app access goes through ids, service functions or events, so that
+modules (and later CLMS and Asset Management) can be added without rewiring what exists.
+
+Shared code is in `backend/common/`: UUIDv7 ids, tenant helpers, the `BaseModel` and `TenantModel` base classes and the row-level-security helper.
+
+## 5. Database: what exists today (Built)
+
+Every table has `id` (UUIDv7), `created_at`, `updated_at`. Every table except `core_tenant` also has `tenant_id`.
+
+```mermaid
+erDiagram
+    core_tenant ||--o{ accounts_user : has
+    core_tenant ||--o{ org_legalentity : has
+    org_legalentity ||--o{ org_plant : owns
+    org_plant ||--o{ org_orgunit : contains
+    org_orgunit ||--o{ org_orgunit : "parent of"
+    people_person ||--o{ people_employment : "job history"
+    org_designation ||--o{ people_employment : "held as"
+    org_grade ||--o{ people_employment : "paid at"
+    org_plant ||--o{ people_employment : "works at"
+    org_orgunit ||--o{ people_employment : "works in"
+    org_costcentre ||--o{ people_employment : "charged to"
+    people_person ||--o{ people_employment : "manager of"
+```
+
+| Table | Holds | Key rules |
+| --- | --- | --- |
+| `core_tenant` | One row per customer company: `code`, `name`, `status` (active or suspended) | `code` unique. The only table without row-level security |
+| `accounts_user` | A login: `username`, `email`, `is_active`, `person_id` (link to a person, optional) | Username unique per company |
+| `org_legalentity` | A registered company: name, PAN, TAN, PF code, ESI code, GSTIN | Statutory identity used later for payroll |
+| `org_plant` | A site: code, name, state, address, latitude, longitude, geofence radius | Code unique per company. State drives Professional Tax and Labour Welfare Fund rules |
+| `org_orgunit` | Department, section or line, nested through `parent`, optionally tied to a plant | Code unique per company |
+| `org_costcentre` | Cost centre for charging payroll | Code unique per company |
+| `org_designation` | Job title | Name unique per company |
+| `org_grade` | Pay grade | Name unique per company |
+| `people_person` | The human: employee code, name, date of birth, gender, workforce type (employee, trainee, apprentice, fixed term, contract, consultant), status (active, notice, exited), joined and exited dates | Employee code unique per company. Never deleted; a leaver gets status `exited` |
+| `people_employment` | A period of employment: person, designation, grade, plant, department, cost centre, manager, default shift, `valid_from`, `valid_to` | The database rejects overlapping periods for one person and requires `valid_to` to be empty or later than `valid_from`. `valid_to` is exclusive; empty means current |
+
+Why employment is separate from the person: a promotion, transfer or shift change adds a new dated row instead of overwriting the old one, so history, payroll for past months and audits stay correct.
+
+**Known shortcut:** `default_shift` is a text field limited to SS, MS and GS, and the web app has those three built in. It will be replaced by the shift master in section 6.
+
+## 6. Database: what is planned (Planned)
+
+Column lists are intentionally short. Full column design happens when each module is built, test first. All tables below are tenant tables with row-level security.
+
+### 6.1 Access and audit (next)
+- `accounts_role`, `accounts_permission`, `accounts_role_permission`, `accounts_user_role`: who may do what, optionally limited to a plant or department.
+- `core_auditlog`: who changed what, when, old and new values. Written automatically for every change to sensitive tables.
+
+### 6.2 Employee record
+- `people_contact` (phones, addresses, emergency contacts), `people_document` (type, file reference, expiry), `people_bankaccount`, `people_statutory` (PF number, UAN, ESI number, PAN; Aadhaar only if the pilot requires it, stored encrypted).
+- `people_family`, `people_education`, `people_experience` as needed.
+
+### 6.3 Shifts and attendance
+- `attendance_shift`: per company; code, name, start time, end time, ends-next-day flag, grace minutes, break minutes, colour. Replaces the hardcoded SS, MS and GS.
+- `attendance_rotationpattern`: which shifts rotate and how often (for example SS and MS swap weekly; GS fixed).
+- `attendance_roster`: person, date, shift, source (pattern or manual override). A rest rule applies at the MS to SS changeover.
+- `attendance_punch`: raw events from devices (device, badge, time, method, unique punch id so a retry does not double count).
+- `attendance_day`: the computed day per person: first in, last out, hours, late, early out, overtime, status.
+- `attendance_regularisation`: a request to correct a day, with approval.
+- `devices_device`: registered device, plant, token, last seen.
+
+### 6.4 Leave and holidays
+- `leave_type`, `leave_policy`, `leave_balance`, `leave_request`, `leave_ledger` (every credit and debit, so a balance can always be explained), `calendar_holiday` (per plant or state).
+
+### 6.5 Payroll and compliance
+- `payroll_component` (earnings and deductions), `payroll_structure`, `payroll_assignment` (effective-dated per person), `payroll_run`, `payroll_payslip`, `payroll_payslipline`.
+- Statutory: PF, ESI, Professional Tax by state, Labour Welfare Fund, TDS, bonus, gratuity, and returns and challans.
+- Rules live in data tables with effective dates, not in code, because rates and slabs change.
+
+### 6.6 Other HR modules (order set in the Build Plan)
+Expenses, appraisal, hiring and onboarding, documents and letters, exit and full and final settlement, POSH and the internal committee, announcements, helpdesk.
+
+### 6.7 Cross-cutting patterns
+- **Approvals engine:** `workflow_definition`, `workflow_instance`, `workflow_step`. Leave, expenses, regularisation and exits all use it.
+- **Event bus:** modules publish events (employee joined, punch received, leave approved) and others react. This keeps modules apart and is how CLMS and Asset Management will plug in.
+- **Effective dating:** anything that changes over time (job, pay structure, policy) is a dated row, never an overwrite.
+- **Custom fields:** per-company extra fields on selected records, added when first needed.
+
+## 7. Future modules: CLMS and Asset Management (Planned)
+
+- **CLMS** (contract labour): contractors, contract workers (the existing `workforce_type` of `contract` already marks them), work orders, licences, wage compliance for contract labour. It reuses people, org, attendance and payroll.
+- **Asset Management** (deferred, no date): assets, categories, custody. It reuses the allocation pattern: one generic "this thing is allocated to this person for this period" table so that tools, uniforms and laptops need no special code.
+- Both link to existing data through ids and events, not by editing the HR tables.
+
+## 8. API conventions (Built for current endpoints)
+
+- Base path `/api/v1/`. JSON. Session cookie with CSRF token on every write.
+- Lists are paginated at 50 (`count`, `next`, `previous`, `results`) except small reference lists.
+- Errors: 400 with field messages for bad input, 401 for failed sign-in (the same message whether the company, user or password was wrong), 403 when not signed in or not allowed.
+- Planned: permission checks per endpoint from the role tables, and an audit entry for every write.
+
+## 9. Security and privacy
+
+- **Built:** row-level isolation, hashed passwords, CSRF protection on sign-in and writes, no secrets in the repository, secret key required outside debug mode.
+- **Planned before real data:** roles and permissions, audit trail, encryption of sensitive fields (bank, Aadhaar), login throttling, backups with restore tested, HTTPS only, secure cookies, data retention and deletion rules for India's data protection law.
+
+## 10. Environments and hosting (Planned)
+
+| Environment | Where | Purpose |
+| --- | --- | --- |
+| Local | Developer's computer, Docker Compose | Building and testing |
+| Demo | One small cloud server in an Indian region, Docker Compose, Caddy for automatic HTTPS | Showing friends and the pilot customer |
+| Production | Managed PostgreSQL, separate app servers, backups, monitoring | Real customers |
+
+Domain and server are deferred until the app is about 30% built. Until then, a temporary tunnel link from a developer's computer is enough for demos. Demo environments hold fake data only.
+
+## 11. Testing and delivery
+
+- Tests first. Backend: pytest against a real PostgreSQL. Gateway: Go tests with the race detector. Web: Vitest and Testing Library.
+- CI (GitHub Actions) runs lint, import contracts, migration check and all tests on every push. **Written but not yet run on GitHub.**
+- Work goes on branches and reaches `main` through pull requests.

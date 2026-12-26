@@ -2,6 +2,7 @@
 
 **Read this file before making any change. Update it in the same commit as the change.**
 Last updated: 26 Dec 2026
+Full structure of the platform and its database: `docs/ARCHITECTURE.md` (read it before touching models or adding a module).
 
 ## Goal
 A multi-tenant HRMS for manufacturing companies in India, sold to any company. It is a clone of a
@@ -32,15 +33,15 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 ## Upcoming, in order
 1. Roles and permissions (RBAC) and an audit trail, since every later module needs them.
 2. Employee record: profile, job history, documents, emergency contacts, bank and statutory details (PF, ESI, UAN, PAN).
-3. Shift master and weekly roster (SS, MS, GS). Needs the shift timings below.
+3. Shift master, rotation pattern and weekly roster. Shifts are company settings (code, times, ends-next-day flag), not hardcoded. This replaces the hardcoded SS, MS and GS in the backend and web app. Pilot company starts with SS, MS and GS created as data.
 4. Attendance: consume gateway punches through a Redis stream, daily attendance, regularisation, overtime.
 5. Leave and holidays.
 6. Payroll and statutory compliance.
 7. Remaining Build Plan phases, then CLMS.
 
 ## Open questions (do not guess)
-- Start and end times for SS, MS and GS. Not given yet.
-- Do General-shift staff ever rotate to SS or MS? Code assumes no.
+- Start and end times for SS, MS and GS: no longer blocking. They become data entered in the shift master; enter them for the pilot when known.
+- Do General-shift staff ever rotate to SS or MS? Becomes a rotation-pattern setting; the current code assumes no.
 - Pilot plants, go-live date, devices in use, payroll structure details.
 
 ## Decisions that shape the code
@@ -48,6 +49,8 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - The Django app is `core`, not `platform` (it shadows a standard library module).
 - Base columns are only id, tenant, created_at, updated_at. Add is_deleted, version, custom_fields, created_by when first needed.
 - Primary keys are UUIDv7 from `common/uuid7.py`.
+- Shifts are per-company settings (shift master), not code. The current SS, MS and GS in `Employment.default_shift` and `web/src/lib/shift.ts` are a known shortcut to remove in the roster step.
+- Domain and server are deferred until the app is about 30% built; demos use a temporary tunnel link with fake data.
 - Employment is effective-dated; the database rejects overlapping periods.
 - Module direction is `core -> org -> people/accounts`, enforced by `lint-imports`.
 
@@ -62,6 +65,8 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Added `docs/ARCHITECTURE.md`: system overview, current tables, planned tables, hosting plan | Owner asked for the whole structure in one file |
+| 26 Dec 2026 | Decision: shifts become company settings, not hardcoded; domain and server deferred | Owner decision; removes the shift-timing blocker |
 | 26 Dec 2026 | Added this file and `CLAUDE.md` | One place for goal, status and rules, so any agent has context |
 | 26 Dec 2026 | React app shell: sign-in, employee list with shift chips, Ctrl K palette; web job in CI | Phase 0 deliverable |
 | 26 Dec 2026 | Commits re-authored as the owner (GitHub noreply address) | Owner is the sole contributor |
