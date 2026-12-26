@@ -377,3 +377,24 @@ def test_overtime_rule_needs_its_numbers_and_has_no_state(acme, world):
         with pytest.raises(services.PayrollRuleError):
             services.add_rule(kind="ot", state="Telangana", effective_from=JAN, rules=OT)
         assert services.add_rule(kind="ot", state="", effective_from=JAN, rules=OT).kind == "ot"
+
+
+def test_payslip_pdf_holds_the_figures_and_names(acme, world):
+    from io import BytesIO
+
+    from pypdf import PdfReader
+
+    from apps.payroll import pdf
+
+    with tenant_context(acme.id):
+        pay(world)
+        fill_month(world["person"])
+        run, _ = run_for(world)
+        s = slip(run, world["person"])
+        data = pdf.payslip_pdf([s])
+        text = PdfReader(BytesIO(data)).pages[0].extract_text()
+        assert "Payslip" in text and "January 2025" in text
+        assert "E1" in text and "Asha" in text and "Main Plant" in text
+        assert "16,000" in text  # gross (Indian grouping 16,000)
+        assert "Net pay" in text
+        assert len(PdfReader(BytesIO(pdf.payslip_pdf([s, s]))).pages) == 2

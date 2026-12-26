@@ -199,6 +199,8 @@ Rules (`apps/payroll/services.py`): paid days come from attendance (present 1, h
 
 Overtime pay: an `ot` rule (multiplier, days divisor, hours per day) pays the month's attendance overtime minutes at multiplier x (full-month PF-wage components / days / hours) per hour, as the `OT` earning line; it counts as ESI wage and gross but not PF wage. No rule means no pay, with a payslip warning only when overtime exists.
 
+Payslip PDFs (`apps/payroll/pdf.py`, reportlab): `GET /payslips/<id>/pdf` and `GET /payroll-runs/<id>/payslips.pdf` (one page per person), permission `payroll.view`, only once the run is approved. Drawn from the saved lines and snapshot, never recalculated; amounts as "Rs." with Indian digit grouping and net pay in words.
+
 Not yet: see 6.5.
 
 ### 6.5 Payroll and compliance (first part built, see 5.6)

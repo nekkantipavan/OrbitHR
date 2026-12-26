@@ -1,6 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { usePayslip } from "../api/hooks";
-import { Panel } from "../components/Form";
+import { ghostButtonClass, Panel } from "../components/Form";
 import { PageHeader } from "../components/ui";
 import { monthName, rupees } from "../lib/money";
 
@@ -38,6 +38,13 @@ export function PayslipPage() {
         </Link>
         <PageHeader
           title={`Payslip for ${s.person.name}, ${monthName(s.run.month, s.run.year)}`}
+          actions={
+            s.run.status === "approved" ? (
+              <a className={ghostButtonClass} href={`/api/v1/payslips/${s.id}/pdf`}>
+                Download PDF
+              </a>
+            ) : undefined
+          }
           subtitle={`${s.person.employee_code}, ${s.run.plant.name}. Paid ${s.paid_days} of ${s.days_in_month} days${s.lop_days !== "0.0" ? `, ${s.lop_days} unpaid` : ""}.`}
         />
       </div>

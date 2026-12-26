@@ -1066,6 +1066,24 @@ describe("payroll", () => {
     expect(screen.getByText(/Unsettled days counted as unpaid: 2025-01-10/)).toBeInTheDocument();
   });
 
+  it("offers PDF downloads only once a run is approved", async () => {
+    const make = (status: string) =>
+      mockApi((url) => {
+        if (url.endsWith("/auth/me")) return { body: meWith(["payroll.view"]) };
+        if (url.endsWith("/payroll-runs/r1")) return { body: { ...run({ status }), payslips: [slipRow()] } };
+        return { status: 404 };
+      });
+    make("draft");
+    const draft = renderApp("/payroll/r1");
+    expect(await screen.findByText("Draft", { selector: "span" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Download all payslips/ })).not.toBeInTheDocument();
+    draft.unmount();
+
+    make("approved");
+    renderApp("/payroll/r1");
+    expect(await screen.findByRole("link", { name: "Download all payslips (PDF)" })).toHaveAttribute("href", "/api/v1/payroll-runs/r1/payslips.pdf");
+  });
+
   it("adds a pay component and a Professional Tax rule from the settings page", async () => {
     const posts: { url: string; body: unknown }[] = [];
     mockApi((url, init) => {

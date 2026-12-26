@@ -14,5 +14,7 @@ urlpatterns = [
     path("payroll-runs/<uuid:pk>/generate", api.RunGenerate.as_view()),
     path("payroll-runs/<uuid:pk>/approve", api.RunApprove.as_view()),
     path("payslips/<uuid:pk>", api.PayslipDetail.as_view()),
+    path("payslips/<uuid:pk>/pdf", api.PayslipPdf.as_view()),
+    path("payroll-runs/<uuid:pk>/payslips.pdf", api.RunPayslipsPdf.as_view()),
     *router.urls,
 ]

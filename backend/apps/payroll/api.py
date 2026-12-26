@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import mixins, status, viewsets
 from rest_framework.exceptions import APIException, PermissionDenied
@@ -9,7 +10,7 @@ from apps.accounts.permissions import PermissionByAction, PermissionByMethod
 from apps.core import audit
 from apps.people.models import Person
 
-from . import services
+from . import pdf, services
 from .models import PayComponent, PayrollRun, Payslip, SalaryAssignment, StatutoryRule
 from .serializers import (
     PayComponentSerializer,
@@ -205,3 +206,45 @@ class PayslipDetail(APIView):
             Payslip.objects.select_related("person", "run__plant").prefetch_related("lines"), pk=pk
         )
         return Response(payslip_json(slip))
+
+
+def _pdf(data: bytes, filename: str) -> HttpResponse:
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
+def _approved(run: PayrollRun) -> None:
+    if run.status != PayrollRun.Status.APPROVED:
+        raise RuleBroken("Payslips can be downloaded once the run is approved.")
+
+
+class PayslipPdf(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        slip = get_object_or_404(
+            Payslip.objects.select_related("person", "run__plant", "tenant").prefetch_related("lines"), pk=pk
+        )
+        _approved(slip.run)
+        name = f"payslip-{slip.person.employee_code}-{slip.run.year}-{slip.run.month:02d}.pdf"
+        return _pdf(pdf.payslip_pdf([slip]), name)
+
+
+class RunPayslipsPdf(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        run = get_object_or_404(PayrollRun.objects.select_related("plant"), pk=pk)
+        _approved(run)
+        slips = list(
+            run.payslips.select_related("person", "run__plant", "tenant")
+            .prefetch_related("lines")
+            .order_by("person__employee_code")
+        )
+        if not slips:
+            raise RuleBroken("This run has no payslips.")
+        name = f"payslips-{run.year}-{run.month:02d}-{run.plant.name.lower().replace(' ', '-')}.pdf"
+        return _pdf(pdf.payslip_pdf(slips), name)

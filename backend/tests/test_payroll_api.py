@@ -203,3 +203,34 @@ def test_preparing_payroll_and_approving_it_are_separate_permissions(acme, world
     assert looker.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json").status_code == 403
     assert hr.post(f"{API}/payroll-runs/{run_id}/approve").status_code == 200  # hr did not prepare it
     assert prep.post(f"{API}/people/{world['person'].id}/salary", {}, format="json").status_code == 400  # may manage
+
+
+def approved_run(acme, world):
+    hr, boss = logged_in_client(acme), logged_in_client(acme, "boss")
+    basic = component(hr).json()["id"]
+    hr.post(f"{API}/statutory-rules", {"kind": "pf", "effective_from": "2020-01-01", "rules": PF}, format="json")
+    set_salary(hr, world["person"], basic)
+    with tenant_context(acme.id):
+        present_all_january(world["person"])
+    run_id = new_run(hr, world).json()["id"]
+    hr.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json")
+    slip_id = hr.get(f"{API}/payroll-runs/{run_id}").json()["payslips"][0]["id"]
+    return hr, boss, run_id, slip_id
+
+
+def test_payslip_pdf_only_after_approval_and_only_with_permission(acme, world):
+    hr, boss, run_id, slip_id = approved_run(acme, world)
+    assert hr.get(f"{API}/payslips/{slip_id}/pdf").status_code == 400  # still a draft
+    assert hr.get(f"{API}/payroll-runs/{run_id}/payslips.pdf").status_code == 400
+    boss.post(f"{API}/payroll-runs/{run_id}/approve")
+
+    one = hr.get(f"{API}/payslips/{slip_id}/pdf")
+    assert one.status_code == 200 and one["Content-Type"] == "application/pdf"
+    assert one.content.startswith(b"%PDF")
+    assert "payslip-E1-2025-01.pdf" in one["Content-Disposition"]
+    allp = hr.get(f"{API}/payroll-runs/{run_id}/payslips.pdf")
+    assert allp.status_code == 200 and allp.content.startswith(b"%PDF")
+    assert "payslips-2025-01" in allp["Content-Disposition"]
+
+    make_user(acme, "view", roles=("viewer",))
+    assert logged_in_client(acme, "view").get(f"{API}/payslips/{slip_id}/pdf").status_code == 403

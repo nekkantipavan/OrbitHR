@@ -2,7 +2,7 @@ import { Banknote, Calculator, Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useApproveRun, useBuildRun, useMe, usePayrollRun } from "../api/hooks";
-import { buttonClass, FormError, Panel } from "../components/Form";
+import { buttonClass, FormError, ghostButtonClass, Panel } from "../components/Form";
 import { PageHeader, Pill, StatCard, tdClass, thClass } from "../components/ui";
 import { monthName, rupees } from "../lib/money";
 
@@ -37,7 +37,16 @@ export function PayrollRunPage() {
         <PageHeader
           title={`${monthName(r.month, r.year)}, ${r.plant.name}`}
           subtitle={r.status === "approved" ? "Approved. This run is final." : "Draft. Build it, check it, then someone else approves it."}
-          actions={<Pill tone={r.status === "approved" ? "good" : "warn"}>{r.status === "approved" ? "Approved" : "Draft"}</Pill>}
+          actions={
+            <>
+              {r.status === "approved" && r.payslips.length > 0 && (
+                <a className={ghostButtonClass} href={`/api/v1/payroll-runs/${r.id}/payslips.pdf`}>
+                  Download all payslips (PDF)
+                </a>
+              )}
+              <Pill tone={r.status === "approved" ? "good" : "warn"}>{r.status === "approved" ? "Approved" : "Draft"}</Pill>
+            </>
+          }
         />
       </div>
 
