@@ -156,3 +156,41 @@ export interface UnmatchedPunch {
   method: string;
   punched_at: string;
 }
+
+export interface LeaveType {
+  id: string;
+  code: string;
+  name: string;
+  is_paid: boolean;
+  annual_days: string | null;
+  is_active: boolean;
+}
+export interface Holiday {
+  id: string;
+  date: string;
+  name: string;
+  plant: string | null;
+  plant_name: string | null;
+}
+export interface LeaveRequestRow {
+  id: string;
+  person: { id: string; employee_code: string; name: string };
+  leave_type: { id: string; code: string; name: string };
+  start_date: string;
+  end_date: string;
+  half_day: boolean;
+  days: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  requested_by_id: string;
+  decided_by_id: string | null;
+  decided_at: string | null;
+  decision_note: string;
+}
+export interface LeaveBalance {
+  leave_type: { id: string; code: string; name: string };
+  quota: string | null;
+  used: string;
+  pending: string;
+  remaining: string | null;
+}

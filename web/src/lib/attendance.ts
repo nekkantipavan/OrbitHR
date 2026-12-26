@@ -6,6 +6,8 @@ export const STATUS_LABEL: Record<string, string> = {
   absent: "Absent",
   off: "Off",
   missing_punch: "Missing punch",
+  leave: "On leave",
+  holiday: "Holiday",
   not_processed: "Not worked out yet",
 };
 
@@ -16,6 +18,8 @@ export const STATUS_CLASS: Record<string, string> = {
   absent: "bg-red-100 text-red-900",
   off: "bg-slate-100 text-slate-700",
   missing_punch: "bg-orange-100 text-orange-900",
+  leave: "bg-sky-100 text-sky-900",
+  holiday: "bg-violet-100 text-violet-900",
   not_processed: "bg-white text-ink-soft ring-1 ring-line-strong",
 };
 

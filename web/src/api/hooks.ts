@@ -9,6 +9,10 @@ import type {
   DailyAttendance,
   Designation,
   Device,
+  Holiday,
+  LeaveBalance,
+  LeaveRequestRow,
+  LeaveType,
   Me,
   OrgUnit,
   OvertimeReport,
@@ -312,5 +316,94 @@ export function useStopBadge(personId: string) {
   return useMutation({
     mutationFn: (id: string) => api<Badge>(`/badges/${id}/deactivate`, { method: "POST" }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["badges", personId] }),
+  });
+}
+
+export function useLeaveTypes(enabled = true) {
+  return useQuery({ queryKey: ["leave-types"], enabled, queryFn: () => api<LeaveType[]>("/leave-types") });
+}
+export function useSaveLeaveType(id?: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      id
+        ? api<LeaveType>(`/leave-types/${id}`, { method: "PATCH", body })
+        : api<LeaveType>("/leave-types", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["leave-types"] }),
+  });
+}
+export function useHolidays(year: number) {
+  return useQuery({ queryKey: ["holidays", year], queryFn: () => api<Holiday[]>(`/holidays?year=${year}`) });
+}
+export function useAddHoliday() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { date: string; name: string; plant: string | null }) =>
+      api<Holiday>("/holidays", { method: "POST", body }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["holidays"] });
+      client.invalidateQueries({ queryKey: ["attendance"] });
+    },
+  });
+}
+export function useRemoveHoliday() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/holidays/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["holidays"] });
+      client.invalidateQueries({ queryKey: ["attendance"] });
+    },
+  });
+}
+export function useLeaveRequests(status: string) {
+  return useQuery({
+    queryKey: ["leave-requests", status],
+    queryFn: () => api<LeaveRequestRow[]>(`/leave-requests${status ? `?status=${status}` : ""}`),
+  });
+}
+function refreshLeave(client: ReturnType<typeof useQueryClient>) {
+  client.invalidateQueries({ queryKey: ["leave-requests"] });
+  client.invalidateQueries({ queryKey: ["leave-balances"] });
+  client.invalidateQueries({ queryKey: ["attendance"] });
+}
+export function useRequestLeave() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api<LeaveRequestRow>("/leave-requests", { method: "POST", body }),
+    onSuccess: () => refreshLeave(client),
+  });
+}
+export function useDecideLeave() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; decision: "approve" | "reject"; note: string }) =>
+      api<LeaveRequestRow>(`/leave-requests/${v.id}/decide`, { method: "POST", body: { decision: v.decision, note: v.note } }),
+    onSuccess: () => refreshLeave(client),
+  });
+}
+export function useCancelLeave() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<LeaveRequestRow>(`/leave-requests/${id}/cancel`, { method: "POST" }),
+    onSuccess: () => refreshLeave(client),
+  });
+}
+export function useLeavePreview(person: string, start: string, end: string, half: boolean) {
+  return useQuery({
+    queryKey: ["leave-preview", person, start, end, half],
+    enabled: Boolean(person && start && end && end >= start),
+    retry: false,
+    queryFn: () =>
+      api<{ days: string; year: number }>(
+        `/leave-requests/preview?person=${person}&start=${start}&end=${end}${half ? "&half_day=1" : ""}`,
+      ),
+  });
+}
+export function useLeaveBalances(personId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["leave-balances", personId],
+    enabled,
+    queryFn: () => api<LeaveBalance[]>(`/people/${personId}/leave-balances`),
   });
 }

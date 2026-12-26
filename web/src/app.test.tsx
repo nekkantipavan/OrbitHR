@@ -694,3 +694,178 @@ describe("attendance", () => {
     await waitFor(() => expect(posts).toEqual([{ badge_id: "B-NEW" }]));
   });
 });
+
+describe("leave", () => {
+  const meWith = (permissions: string[]) => ({ ...me, permissions });
+  const type = (over = {}) => ({ id: "t1", code: "CL", name: "Casual", is_paid: true, annual_days: "12.0", is_active: true, ...over });
+  const request = (over = {}) => ({
+    id: "r1",
+    person: { id: "p1", employee_code: "EMP-1", name: "Asha Rao" },
+    leave_type: { id: "t1", code: "CL", name: "Casual" },
+    start_date: "2025-01-06",
+    end_date: "2025-01-08",
+    half_day: false,
+    days: "3.0",
+    reason: "Family function",
+    status: "pending",
+    requested_by_id: "someone-else",
+    decided_by_id: null,
+    decided_at: null,
+    decision_note: "",
+    ...over,
+  });
+
+  beforeEach(() => {
+    document.cookie = "csrftoken=abc";
+  });
+
+  it("sends a request for a chosen employee and shows how many working days it uses", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["leave.view", "leave.request", "people.view"]) };
+      if (url.includes("/people?")) return { body: { count: 1, next: null, previous: null, results: [person()] } };
+      if (url.endsWith("/leave-types")) return { body: [type(), type({ id: "t2", code: "OLD", name: "Old type", is_active: false })] };
+      if (url.includes("/leave-requests/preview")) return { body: { days: "2.0", year: 2025 } };
+      if (url.endsWith("/leave-requests") && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return { status: 201, body: request() };
+      }
+      if (url.includes("/leave-requests")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/leave");
+    const user = userEvent.setup();
+    await screen.findByText("No leave requests here.");
+    await user.selectOptions(await screen.findByLabelText("Employee"), "p1");
+    await user.selectOptions(screen.getByLabelText("Leave type"), "t1");
+    expect(screen.queryByRole("option", { name: "Old type" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("uses 2.0 working days");
+    await user.type(screen.getByLabelText("Reason"), "Family function");
+    await user.click(screen.getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatchObject({ person: "p1", leave_type: "t1", half_day: false, reason: "Family function" });
+  });
+
+  it("lets an approver approve someone else's request with a note", async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["leave.view", "leave.approve"]) };
+      if (url.includes("/decide")) {
+        posts.push({ url, body: JSON.parse(String(init?.body)) });
+        return { body: request({ status: "approved" }) };
+      }
+      if (url.includes("/leave-requests")) return { body: [request()] };
+      return { status: 404 };
+    });
+    renderApp("/leave");
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Casual, 2025-01-06 to 2025-01-08, 3.0 days/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Note (optional)"), "Enjoy");
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0].url).toContain("/leave-requests/r1/decide");
+    expect(posts[0].body).toEqual({ decision: "approve", note: "Enjoy" });
+  });
+
+  it("does not offer to decide a request the signed-in user raised, and lets them cancel it", async () => {
+    const cancels: string[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["leave.view", "leave.approve", "leave.request"]) };
+      if (url.includes("/cancel") && init?.method === "POST") {
+        cancels.push(url);
+        return { body: request({ status: "cancelled" }) };
+      }
+      if (url.includes("/people?")) return { body: { count: 0, next: null, previous: null, results: [] } };
+      if (url.endsWith("/leave-types")) return { body: [] };
+      if (url.includes("/leave-requests")) return { body: [request({ requested_by_id: "u1" })] };
+      return { status: 404 };
+    });
+    renderApp("/leave");
+    const user = userEvent.setup();
+    expect(await screen.findByText(/someone else has to decide it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel request for EMP-1, 2025-01-06" }));
+    await waitFor(() => expect(cancels).toHaveLength(1));
+  });
+
+  it("shows a view-only user the requests without any form or buttons", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["leave.view"]) };
+      if (url.includes("/leave-requests")) return { body: [request()] };
+      return { status: 404 };
+    });
+    renderApp("/leave");
+    expect(await screen.findByText("Family function")).toBeInTheDocument();
+    expect(screen.queryByText("New leave request")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Cancel request/ })).not.toBeInTheDocument();
+  });
+
+  it("adds a leave type with no limit and a holiday for every plant", async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["leave.view", "leave.manage", "org.view"]) };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (init?.method === "POST") {
+        posts.push({ url, body: JSON.parse(String(init.body)) });
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/leave-types")) return { body: [type()] };
+      if (url.includes("/holidays"))
+        return { body: [{ id: "h1", date: `${new Date().getFullYear()}-01-26`, name: "Republic Day", plant: null, plant_name: null }] };
+      return { status: 404 };
+    });
+    renderApp("/settings/leave");
+    const user = userEvent.setup();
+    expect(await screen.findByText("Republic Day")).toBeInTheDocument();
+    expect(screen.getByText("All plants", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText(/12.0 days a year/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Type code"), "LOP");
+    await user.type(screen.getByLabelText("Type name"), "Loss of pay");
+    await user.click(screen.getByLabelText("Paid leave"));
+    await user.click(screen.getByRole("button", { name: "Add leave type" }));
+    await waitFor(() => expect(posts.some((p) => p.url.endsWith("/leave-types"))).toBe(true));
+    expect(posts.find((p) => p.url.endsWith("/leave-types"))?.body).toEqual({ code: "LOP", name: "Loss of pay", annual_days: null, is_paid: false });
+
+    await user.type(screen.getByLabelText("Holiday date"), "2025-08-15");
+    await user.type(screen.getByLabelText("Holiday name"), "Independence Day");
+    await user.click(screen.getByRole("button", { name: "Add holiday" }));
+    await waitFor(() => expect(posts.some((p) => p.url.endsWith("/holidays"))).toBe(true));
+    expect(posts.find((p) => p.url.endsWith("/holidays"))?.body).toEqual({ date: "2025-08-15", name: "Independence Day", plant: null });
+  });
+
+  it("shows leave settings read-only to someone who may only view", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["leave.view", "org.view"]) };
+      if (url.endsWith("/plants")) return { body: [] };
+      if (url.endsWith("/leave-types")) return { body: [type()] };
+      if (url.includes("/holidays")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/settings/leave");
+    expect(await screen.findByText("Casual")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add leave type" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add holiday" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop using CL" })).not.toBeInTheDocument();
+  });
+
+  it("shows leave balances on the employee page", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["people.view", "leave.view"]) };
+      if (url.endsWith("/people/p1/leave-balances"))
+        return {
+          body: [
+            { leave_type: { id: "t1", code: "CL", name: "Casual" }, quota: "12.0", used: "2.0", pending: "1.0", remaining: "9.0" },
+            { leave_type: { id: "t3", code: "LOP", name: "Loss of pay" }, quota: null, used: "0.0", pending: "0.0", remaining: null },
+          ],
+        };
+      if (url.endsWith("/people/p1")) return { body: person() };
+      if (url.includes("/contacts")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/employees/p1");
+    expect(await screen.findByText(/9.0 left of 12.0, 2.0 taken, 1.0 waiting/)).toBeInTheDocument();
+    expect(screen.getByText(/No yearly limit, 0.0 taken/)).toBeInTheDocument();
+  });
+});

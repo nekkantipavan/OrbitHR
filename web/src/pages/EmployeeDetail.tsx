@@ -10,6 +10,7 @@ import {
   useChangeJob,
   useContacts,
   useDocuments,
+  useLeaveBalances,
   useMe,
   useOrgLists,
   usePatterns,
@@ -102,6 +103,7 @@ export function EmployeeDetail() {
       {can("people.sensitive.view") && <StatutoryPanel id={id} canManage={can("people.sensitive.manage")} />}
       {can("people.sensitive.view") && <BankPanel id={id} canManage={can("people.sensitive.manage")} />}
       {can("people.sensitive.view") && <DocumentsPanel id={id} canManage={can("people.sensitive.manage")} />}
+      {can("leave.view") && <LeaveBalancesPanel id={id} />}
       {can("attendance.view") && <BadgesPanel id={id} canManage={can("attendance.manage")} />}
     </div>
   );
@@ -628,6 +630,26 @@ function BadgesPanel({ id, canManage }: { id: string; canManage: boolean }) {
           </button>
         </form>
       )}
+    </Panel>
+  );
+}
+
+function LeaveBalancesPanel({ id }: { id: string }) {
+  const balances = useLeaveBalances(id, true);
+  return (
+    <Panel title="Leave balances this year">
+      {balances.data?.length === 0 && <p className="text-sm text-ink-soft">No leave types are set up yet.</p>}
+      <ul className="divide-y divide-line text-sm tabular-nums">
+        {balances.data?.map((b) => (
+          <li key={b.leave_type.id} className="flex flex-wrap items-baseline gap-x-4 py-2">
+            <span className="font-medium">{b.leave_type.name}</span>
+            <span className="text-ink-soft">
+              {b.remaining === null ? "No yearly limit" : `${b.remaining} left of ${b.quota}`}, {b.used} taken
+              {b.pending !== "0.0" ? `, ${b.pending} waiting` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }

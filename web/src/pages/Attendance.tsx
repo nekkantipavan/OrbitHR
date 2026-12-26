@@ -9,7 +9,7 @@ import { ShiftChip } from "../components/ShiftChip";
 import { clock, correctionTimes, minutesText, STATUS_CLASS, STATUS_LABEL } from "../lib/attendance";
 import { addDays, isoDate } from "../lib/shift";
 
-const SUMMARY_ORDER = ["present", "half_day", "absent", "missing_punch", "off", "not_processed"];
+const SUMMARY_ORDER = ["present", "half_day", "absent", "missing_punch", "leave", "holiday", "off", "not_processed"];
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
 
 export function StatusPill({ status }: { status: string }) {
