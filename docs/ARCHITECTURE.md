@@ -107,6 +107,10 @@ Why employment is separate from the person: a promotion, transfer or shift chang
 
 Permissions are a fixed list in code (`people.view`, `people.manage`, `people.sensitive.view`, `people.sensitive.manage`, `org.view`, `access.manage`, `audit.view`). After a release adds permissions, run `python manage.py sync_roles` to update every company's built-in roles. Until user administration screens exist, `python manage.py grant_role <company> <username> <role>` (with `--revoke` to remove) assigns roles. A viewset names the permission each action needs; an action with no entry is refused. Not yet built: limiting a role to one plant or department, and screens and API calls to create custom roles and assign them (today roles are granted by code and by `create_tenant`).
 
+### 5.1a User and role administration (Built, API and web screen)
+
+Permission `access.manage`. `GET /permissions` (the catalogue with plain descriptions); `/roles` (list, create, change, delete: built-in roles are fixed, a custom role cannot be deleted while someone holds it); `/users` (list, create with a starting password checked by Django's validators, change email, roles and active flag; `POST /users/<id>/password` to reset). Switching a user off ends their open sessions at once (`get_user` refuses inactive users). A change that would leave nobody able to manage access is undone, and nobody can switch off their own login. Every change is audited by name and role, never by password. Web: Settings, Users and roles.
+
 ### 5.2 Employee record (Built, API and web screen)
 
 | Table | Holds | Key rules |

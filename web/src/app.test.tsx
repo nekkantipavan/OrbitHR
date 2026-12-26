@@ -832,6 +832,47 @@ describe("leave", () => {
     expect(posts.find((p) => p.url.endsWith("/leave-types"))?.body).toEqual({ code: "LOP", name: "Loss of pay", annual_days: null, is_paid: false });
   });
 
+  it("lists users and roles, adds a user and builds a custom role", async () => {
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["access.manage"]) };
+      if (init?.method && init.method !== "GET") {
+        calls.push({ method: init.method, url, body: init.body ? JSON.parse(String(init.body)) : undefined });
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/users")) return { body: [{ id: "u1", username: "hr", email: "", is_active: true, person_id: null, roles: ["hr_admin"] }, { id: "u2", username: "asha", email: "asha@example.com", is_active: false, person_id: null, roles: [] }] };
+      if (url.endsWith("/roles")) return { body: [{ id: "r1", code: "hr_admin", name: "HR administrator", is_system: true, permissions: ["people.view"] }, { id: "r2", code: "viewer", name: "Viewer", is_system: true, permissions: [] }] };
+      if (url.endsWith("/permissions")) return { body: [{ key: "payroll.view", description: "View payroll" }, { key: "people.view", description: "View employees" }] };
+      return { status: 404 };
+    });
+    renderApp("/settings/access");
+    const user = userEvent.setup();
+    expect(await screen.findByText("asha", { selector: "span.font-semibold" })).toBeInTheDocument();
+    expect(screen.getByText("Switched off")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Switch off hr/ })).not.toBeInTheDocument(); // not your own login
+
+    await user.click(screen.getByRole("button", { name: "Add user" }));
+    await user.type(screen.getByLabelText("Username"), "newbie");
+    await user.type(screen.getByLabelText("Starting password"), "Plant-Floor-2026!");
+    await user.click(screen.getByLabelText("Viewer"));
+    await user.click(screen.getByRole("button", { name: "Create user" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/users"))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith("/users"))?.body).toEqual({ username: "newbie", email: "", password: "Plant-Floor-2026!", roles: ["viewer"] });
+
+    await user.click(screen.getByRole("button", { name: "New role" }));
+    await user.type(screen.getByLabelText("Role name"), "Payroll clerk");
+    await user.click(screen.getByLabelText("View payroll"));
+    await user.click(screen.getByRole("button", { name: "Save role" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/roles"))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith("/roles"))?.body).toEqual({ name: "Payroll clerk", permissions: ["payroll.view"] });
+  });
+
+  it("refuses the users page to someone who cannot manage access", async () => {
+    mockApi((url) => (url.endsWith("/auth/me") ? { body: meWith(["people.view"]) } : { status: 403 }));
+    renderApp("/settings/access");
+    expect(await screen.findByText(/do not have permission to manage users and roles/)).toBeInTheDocument();
+  });
+
   it("shows the month's holidays on a calendar and adds one for every plant", async () => {
     const today = new Date();
     const thisMonthDay = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-15`;

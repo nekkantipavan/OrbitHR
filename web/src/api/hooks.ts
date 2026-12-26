@@ -1,6 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
 import type {
+  AccessRole,
+  AccessUser,
+  PermissionInfo,
   AttendancePolicy,
   Badge,
   BankAccount,
@@ -525,5 +528,52 @@ export function useAttendanceReport(plant: string, from: string, to: string) {
     queryKey: ["attendance", "report", plant, from, to],
     enabled: Boolean(plant && from && to),
     queryFn: () => api<AttendanceReport>(`/attendance/report?plant=${plant}&from=${from}&to=${to}`),
+  });
+}
+
+export function useUsers(enabled = true) {
+  return useQuery({ queryKey: ["users"], enabled, queryFn: () => api<AccessUser[]>("/users") });
+}
+export function useAccessRoles(enabled = true) {
+  return useQuery({ queryKey: ["access-roles"], enabled, queryFn: () => api<AccessRole[]>("/roles") });
+}
+export function usePermissionCatalogue(enabled = true) {
+  return useQuery({ queryKey: ["permission-catalogue"], enabled, queryFn: () => api<PermissionInfo[]>("/permissions") });
+}
+export function useCreateUser() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { username: string; email: string; password: string; roles: string[] }) =>
+      api<AccessUser>("/users", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+export function useUpdateUser() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; roles?: string[]; is_active?: boolean; email?: string }) =>
+      api<AccessUser>(`/users/${id}`, { method: "PATCH", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+export function useResetPassword() {
+  return useMutation({
+    mutationFn: ({ id, password }: { id: string; password: string }) =>
+      api<void>(`/users/${id}/password`, { method: "POST", body: { password } }),
+  });
+}
+export function useSaveAccessRole() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id?: string; name?: string; permissions: string[] }) =>
+      id ? api<AccessRole>(`/roles/${id}`, { method: "PATCH", body }) : api<AccessRole>("/roles", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["access-roles"] }),
+  });
+}
+export function useDeleteAccessRole() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/roles/${id}`, { method: "DELETE" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["access-roles"] }),
   });
 }

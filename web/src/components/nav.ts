@@ -8,6 +8,7 @@ import {
   Network,
   PartyPopper,
   Settings2,
+  ShieldCheck,
   Timer,
   Users,
   type LucideIcon,
@@ -43,6 +44,7 @@ export const NAV: NavGroup[] = [
       { to: "/settings/attendance", label: "Attendance settings", needs: "attendance.view", icon: Settings2 },
       { to: "/settings/leave", label: "Leave settings", needs: "leave.view", icon: CalendarDays },
       { to: "/settings/payroll", label: "Payroll settings", needs: "payroll.view", icon: Settings2 },
+      { to: "/settings/access", label: "Users and roles", needs: "access.manage", icon: ShieldCheck },
     ],
   },
 ];
@@ -67,6 +69,7 @@ const LEAF: Record<string, string> = {
   attendance: "Attendance settings",
   leave: "Leave settings",
   payroll: "Payroll settings",
+  access: "Users and roles",
 };
 
 export interface Crumb { label: string; to?: string }

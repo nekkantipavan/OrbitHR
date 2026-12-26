@@ -11,6 +11,7 @@ import { EmployeeDetail } from "./pages/EmployeeDetail";
 import { Employees } from "./pages/Employees";
 import { Payroll } from "./pages/Payroll";
 import { PayrollRunPage } from "./pages/PayrollRun";
+import { AccessSettings } from "./pages/AccessSettings";
 import { PayrollSettings } from "./pages/PayrollSettings";
 import { PayslipPage } from "./pages/Payslip";
 import { Holidays } from "./pages/Holidays";
@@ -50,6 +51,7 @@ export function App() {
           <Route path="/payroll/payslips/:id" element={<PayslipPage />} />
           <Route path="/payroll/:id" element={<PayrollRunPage />} />
           <Route path="/settings/payroll" element={<PayrollSettings />} />
+          <Route path="/settings/access" element={<AccessSettings />} />
           <Route path="/settings/shifts" element={<Shifts />} />
         </Route>
       </Route>

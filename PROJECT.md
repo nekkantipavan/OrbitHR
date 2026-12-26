@@ -30,14 +30,14 @@ transport, students, teaching) are out. India only.
 | CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
 | Shift master, rotation patterns and weekly roster | Done, API and web (Shifts settings page, Roster page, job form uses the shift master). Shifts are company data; SS, MS and GS are only starting rows. Shift times are empty until entered. Not yet: rest rule at the MS to SS changeover, grace and break minutes |
 | Employee record API: contacts, statutory IDs (PAN, UAN, PF, ESI), bank accounts (masked), with validation, permissions and audit | Done, API and web detail page. Documents (PDF, PNG, JPG up to 5 MB) stored in a private folder on disk (`ORBIT_FILES_DIR`), downloaded only through a permission check; PAN, UAN, PF, ESI and bank account numbers are now encrypted in the database (Fernet, keys in `ORBIT_FIELD_KEYS`, rotation with `reencrypt_fields`); 125 backend tests, 18 web tests. Not yet: S3/MinIO storage and encryption at rest for files, virus scanning, a managed key store (KMS) for the server |
-| Roles, permissions (closed by default) and append-only audit log | Done, 58 backend tests, 10 web tests. Not yet built: plant/department scoping, screens to manage roles and users |
+| Roles, permissions (closed by default) and append-only audit log | Done, 58 backend tests, 10 web tests. User and role administration done (API and Settings screen). Not yet built: plant/department scoping |
 
 ## Ongoing
 Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
 
 ## Upcoming, in order
 1. Payroll, remaining parts: Labour Welfare Fund, loans, bonus, gratuity, TDS, variance report.
-2. User and role administration screens, plant scoping, then remaining Build Plan phases, then CLMS.
+2. Plant scoping (limit a user's roles to chosen plants), then remaining Build Plan phases, then CLMS.
 
 ## Open questions (do not guess)
 - Start and end times for SS, MS and GS: no longer blocking. They become data entered in the shift master; enter them for the pilot when known.
@@ -70,6 +70,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | User and role administration: `/users`, `/roles` (create, change, delete custom), `/permissions`, password reset, switch off with immediate effect, last-administrator guard, audit; web Users and roles page under Settings | Next step in the plan; until now logins could only be made from the command line |
 | 26 Dec 2026 | PF (ECR) and ESI return files: preview, `pf-ecr.txt`, `esi-return.csv` for approved runs; payslip snapshot keeps the ESI wage; panel on the run page | Fourth of the remaining payroll parts; generic layouts as the owner asked |
 | 26 Dec 2026 | Bank transfer file: approved runs give a preview (count, total, people skipped with reason) and a generic CSV, audited, behind payroll.view plus people.sensitive.view; panel with download on the run page | Third of the remaining payroll parts |
 | 26 Dec 2026 | Payslip PDF: `payroll/pdf.py` with reportlab, two download endpoints (one payslip, whole run) allowed only for approved runs, download buttons on the run and payslip pages; `reportlab` added to requirements, `pypdf` to dev requirements | Second of the remaining payroll parts |
