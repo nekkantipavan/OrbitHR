@@ -293,3 +293,46 @@ def test_a_person_with_no_role_sees_nothing_and_nobody_sees_another_company(acme
         Regularisation.objects.none()
     assert other.get(f"{API}/devices").json() == []
     assert PASSWORD
+
+
+def test_the_report_totals_each_person_over_a_range(acme, plant_world):
+    e1, e2 = plant_world["people"]
+    punch(acme, e1, at(MON, 9, 0), "r1")
+    punch(acme, e1, at(MON, 17, 45), "r2")
+    punch(acme, e2, at(MON, 9, 30), "r3")  # forgot to punch out
+    plant = str(plant_world["plant"].id)
+    response = logged_in_client(acme).get(
+        f"{API}/attendance/report", {"plant": plant, "from": "2025-01-06", "to": "2025-01-12"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["days"] == 7
+    rows = {r["person"]["employee_code"]: r for r in body["rows"]}
+    assert set(rows) == {"E1", "E2"}
+    assert rows["E1"]["present"] == 1
+    assert rows["E1"]["marked"] == sum(
+        rows["E1"][k] for k in ("present", "half_day", "absent", "off", "missing_punch", "leave", "holiday")
+    )
+    assert rows["E2"]["missing_punch"] == 1 and rows["E2"]["present"] == 0
+    assert body["totals"]["present"] == 1 and body["totals"]["missing_punch"] == 1 and body["totals"]["staff"] == 2
+
+
+def test_the_report_lists_people_with_no_marks_and_refuses_a_bad_range(acme, plant_world):
+    plant = str(plant_world["plant"].id)
+    client = logged_in_client(acme)
+    quiet = client.get(f"{API}/attendance/report", {"plant": plant, "from": "2025-02-03", "to": "2025-02-09"}).json()
+    assert [r["marked"] for r in quiet["rows"]] == [0, 0]
+    assert (
+        client.get(f"{API}/attendance/report", {"plant": plant, "from": "2025-02-09", "to": "2025-02-03"}).status_code
+        == 400
+    )
+    assert client.get(f"{API}/attendance/report", {"from": "2025-02-03", "to": "2025-02-09"}).status_code == 400
+
+
+def test_the_report_needs_permission_and_stays_inside_the_company(acme, globex, plant_world):
+    make_user(acme, "nobody", roles=())
+    plant = str(plant_world["plant"].id)
+    params = {"plant": plant, "from": "2025-01-06", "to": "2025-01-12"}
+    assert logged_in_client(acme, "nobody").get(f"{API}/attendance/report", params).status_code == 403
+    make_user(globex)
+    assert logged_in_client(globex).get(f"{API}/attendance/report", params).status_code == 404

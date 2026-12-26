@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
@@ -133,6 +133,59 @@ class PersonAttendanceView(APIView):
             return Response(BAD_RANGE, status=400)
         rows = AttendanceDay.objects.filter(person=person, date__range=window).select_related("shift").order_by("date")
         return Response({"person": _person_json(person), "days": [_day_json(r) for r in rows]})
+
+
+class ReportView(APIView):
+    """Per-person totals for a plant over a date range: what the Reports tab shows."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "attendance.view"}
+
+    def get(self, request):
+        window = _range(request.query_params)
+        try:
+            plant_id = serializers.UUIDField().run_validation(request.query_params.get("plant"))
+        except serializers.ValidationError:
+            plant_id = None
+        if window is None or plant_id is None:
+            return Response(BAD_RANGE, status=400)
+        plant = get_object_or_404(Plant, pk=plant_id)
+        people = {
+            j.person_id: j.person for j in roster.jobs_between(*window, plant_id=plant.id).select_related("person")
+        }
+        counts: dict = {}
+        for r in (
+            AttendanceDay.objects.filter(date__range=window, person_id__in=people)
+            .values("person_id", "status")
+            .annotate(n=Count("id"))
+        ):
+            counts.setdefault(r["person_id"], {})[r["status"]] = r["n"]
+        lates = {
+            r["person_id"]: r
+            for r in AttendanceDay.objects.filter(date__range=window, person_id__in=people)
+            .values("person_id")
+            .annotate(minutes=Sum("late_minutes"), days=Count("id", filter=Q(late_minutes__gt=0)))
+        }
+        totals = {name: 0 for name in STATUSES} | {"staff": len(people), "marked": 0, "late_days": 0, "late_minutes": 0}
+        rows = []
+        for person in sorted(people.values(), key=lambda p: p.employee_code):
+            mine = counts.get(person.id, {})
+            late = lates.get(person.id, {"minutes": 0, "days": 0})
+            row = {name: mine.get(name, 0) for name in STATUSES}
+            row |= {"marked": sum(mine.values()), "late_days": late["days"], "late_minutes": late["minutes"] or 0}
+            for key in [*STATUSES, "marked", "late_days", "late_minutes"]:
+                totals[key] += row[key]
+            rows.append({"person": _person_json(person)} | row)
+        return Response(
+            {
+                "plant": {"id": str(plant.id), "name": plant.name},
+                "from": window[0],
+                "to": window[1],
+                "days": (window[1] - window[0]).days + 1,
+                "totals": totals,
+                "rows": rows,
+            }
+        )
 
 
 class OvertimeView(APIView):
