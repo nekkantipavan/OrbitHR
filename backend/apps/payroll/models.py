@@ -87,8 +87,10 @@ class StatutoryRule(TenantModel):
         PT = "pt"
         OT = "ot"
         LWF = "lwf"
+        BONUS = "bonus"
+        GRATUITY = "gratuity"
 
-    kind = models.CharField(max_length=4, choices=Kind.choices)
+    kind = models.CharField(max_length=10, choices=Kind.choices)
     state = models.CharField(
         max_length=60, blank=True, help_text="Professional Tax and Labour Welfare Fund: the plant's state."
     )

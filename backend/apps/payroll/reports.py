@@ -1,0 +1,111 @@
+"""Read-only payroll reports: bonus for a financial year, gratuity owed, and what changed since last month.
+
+Rates, ceilings and qualifying periods are dated rules the company enters (`bonus`, `gratuity`), never code.
+"""
+
+from datetime import date
+from decimal import Decimal
+
+from django.db.models import Q
+
+from apps.people.models import Employment, Person
+
+from .models import PayrollRun, Payslip
+from .services import ZERO, PayrollRuleError, month_days, rule_for, rupee, salary_on
+
+
+def _wage_codes(assignment) -> set[str]:
+    """The components that make up basic and dearness pay: those marked as PF wage."""
+    return {x.component.code for x in assignment.lines.all() if x.component.kind == "earning" and x.component.pf_wage}
+
+
+def _monthly_wage(assignment) -> Decimal:
+    codes = _wage_codes(assignment)
+    return sum((x.amount for x in assignment.lines.all() if x.component.code in codes), ZERO)
+
+
+def bonus(plant, year: int) -> dict:
+    """Financial year `year` is April `year` to March `year + 1`. Only approved payslips count."""
+    rule = rule_for("bonus", date(year + 1, 3, 1))
+    if rule is None:
+        raise PayrollRuleError("Enter a Bonus rule in Payroll settings first.")
+    r = {k: Decimal(str(v)) for k, v in rule.rules.items()}
+    slips = (
+        Payslip.objects.filter(run__plant=plant, run__status=PayrollRun.Status.APPROVED)
+        .filter(Q(run__year=year, run__month__gte=4) | Q(run__year=year + 1, run__month__lte=3))
+        .select_related("person", "run")
+        .prefetch_related("lines")
+        .order_by("person__employee_code")
+    )
+    people: dict = {}
+    for slip in slips:
+        row = people.setdefault(slip.person_id, {"person": slip.person, "days": ZERO, "wage": ZERO})
+        row["days"] += slip.paid_days
+        assignment = salary_on(slip.person, date.fromisoformat(slip.snapshot["salary_from"]))
+        if assignment is None or _monthly_wage(assignment) > r["eligibility_wage"]:
+            continue
+        codes = _wage_codes(assignment)
+        earned = sum((x.amount for x in slip.lines.all() if x.code in codes), ZERO)
+        ceiling = rupee(r["calculation_ceiling"] * slip.paid_days / slip.days_in_month)
+        row["wage"] += min(earned, ceiling)
+    rows = []
+    for row in people.values():
+        if row["days"] < r["min_days"] or row["wage"] <= 0:
+            continue
+        rows.append(row | {"bonus": rupee(row["wage"] * r["rate"] / 100)})
+    return {"rows": rows, "total": sum((x["bonus"] for x in rows), ZERO)}
+
+
+def _service(start: date, on: date) -> tuple[int, int]:
+    """Completed years and the months left over."""
+    months = (on.year - start.year) * 12 + on.month - start.month - (on.day < start.day)
+    return divmod(max(months, 0), 12)
+
+
+def gratuity(plant, on: date) -> dict:
+    """What would be owed to each person at this plant if they left on `on`."""
+    rule = rule_for("gratuity", on)
+    if rule is None:
+        raise PayrollRuleError("Enter a Gratuity rule in Payroll settings first.")
+    r = {k: Decimal(str(v)) for k, v in rule.rules.items()}
+    at_plant = (
+        Employment.objects.filter(plant=plant, valid_from__lte=on)
+        .filter(Q(valid_to__isnull=True) | Q(valid_to__gt=on))
+        .values("person_id")
+    )
+    rows = []
+    for person in Person.objects.filter(id__in=at_plant).exclude(status="exited").order_by("employee_code"):
+        start = person.joined_on or (
+            Employment.objects.filter(person=person).order_by("valid_from").values_list("valid_from", flat=True).first()
+        )
+        years, months = _service(start, on)
+        eligible = years >= r["min_years"]
+        counted = years + (1 if eligible and months >= 6 else 0)
+        assignment = salary_on(person, on)
+        wage = _monthly_wage(assignment) if assignment else ZERO
+        amount = ZERO
+        if eligible:
+            amount = min(rupee(wage * r["days_per_year"] * counted / r["month_days"]), r["cap"])
+        rows.append(
+            {"person": person, "joined": start, "years": counted, "eligible": eligible, "wage": wage, "amount": amount}
+        )
+    return {"rows": rows, "total": sum((x["amount"] for x in rows), ZERO)}
+
+
+def variance(run: PayrollRun) -> dict:
+    """Whose net pay differs from the previous month's run for the same plant, including joiners and leavers."""
+    start, _ = month_days(run.year, run.month)
+    year, month = (start.year - 1, 12) if start.month == 1 else (start.year, start.month - 1)
+    before_run = PayrollRun.objects.filter(plant=run.plant, year=year, month=month).first()
+    if before_run is None:
+        return {"previous": None, "rows": []}
+    now = {s.person_id: s for s in run.payslips.select_related("person")}
+    before = {s.person_id: s for s in before_run.payslips.select_related("person")}
+    rows = []
+    for person_id in now.keys() | before.keys():
+        new, old = now.get(person_id), before.get(person_id)
+        was, is_now = old.net if old else ZERO, new.net if new else ZERO
+        if was != is_now or new is None or old is None:
+            rows.append({"person": (new or old).person, "before": was, "now": is_now, "change": is_now - was})
+    rows.sort(key=lambda x: x["person"].employee_code)
+    return {"previous": {"year": year, "month": month}, "rows": rows}

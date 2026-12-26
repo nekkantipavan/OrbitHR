@@ -6,7 +6,7 @@ import { buttonClass, Field, FormError, inputClass, Panel } from "../components/
 import { PageHeader } from "../components/ui";
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
-const RULE_NAME = { pf: "Provident Fund", esi: "ESI", pt: "Professional Tax", ot: "Overtime", lwf: "Labour Welfare Fund" } as const;
+const RULE_NAME = { pf: "Provident Fund", esi: "ESI", pt: "Professional Tax", ot: "Overtime", lwf: "Labour Welfare Fund", bonus: "Bonus", gratuity: "Gratuity" } as const;
 
 export function PayrollSettings() {
   const { data: me } = useMe();
@@ -188,6 +188,19 @@ const LWF_FIELDS = [
   ["wage_ceiling", "Only up to gross pay of (optional)"],
 ] as const;
 
+const BONUS_FIELDS = [
+  ["rate", "Bonus rate (%)"],
+  ["eligibility_wage", "Eligible up to monthly wage of"],
+  ["calculation_ceiling", "Worked out on at most (a month)"],
+  ["min_days", "Days worked to qualify"],
+] as const;
+const GRATUITY_FIELDS = [
+  ["days_per_year", "Days of wage per year of service"],
+  ["month_days", "Working days in a month"],
+  ["min_years", "Years of service to qualify"],
+  ["cap", "Most that is paid"],
+] as const;
+
 const OT_FIELDS = [
   ["multiplier", "Pay multiple (2 means double)"],
   ["days_divisor", "Days a month for the hourly wage"],
@@ -196,13 +209,13 @@ const OT_FIELDS = [
 
 function AddRule() {
   const add = useAddRule();
-  const [kind, setKind] = useState<"pf" | "esi" | "pt" | "ot" | "lwf">("pf");
+  const [kind, setKind] = useState<keyof typeof RULE_NAME>("pf");
   const [months, setMonths] = useState("");
   const [state, setState] = useState("");
   const [from, setFrom] = useState("");
   const [nums, setNums] = useState<Record<string, string>>({});
   const [slabs, setSlabs] = useState("");
-  const fields = kind === "pf" ? PF_FIELDS : kind === "esi" ? ESI_FIELDS : kind === "ot" ? OT_FIELDS : kind === "lwf" ? LWF_FIELDS : [];
+  const fields = kind === "pf" ? PF_FIELDS : kind === "esi" ? ESI_FIELDS : kind === "ot" ? OT_FIELDS : kind === "lwf" ? LWF_FIELDS : kind === "bonus" ? BONUS_FIELDS : kind === "gratuity" ? GRATUITY_FIELDS : [];
   function submit(e: FormEvent) {
     e.preventDefault();
     // the Labour Welfare Fund's wage limit is optional too (the other rules' wage ceilings are not)
@@ -227,12 +240,14 @@ function AddRule() {
   return (
     <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-4" noValidate>
       <Field label="Rule">
-        <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as "pf" | "esi" | "pt" | "ot" | "lwf")}>
+        <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as keyof typeof RULE_NAME)}>
           <option value="pf">Provident Fund</option>
           <option value="esi">ESI</option>
           <option value="pt">Professional Tax</option>
           <option value="ot">Overtime</option>
           <option value="lwf">Labour Welfare Fund</option>
+          <option value="bonus">Bonus</option>
+          <option value="gratuity">Gratuity</option>
         </select>
       </Field>
       <Field label="Effective from (first of a month)">

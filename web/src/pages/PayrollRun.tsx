@@ -1,7 +1,7 @@
 import { Banknote, Calculator, Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useApproveRun, useBankAdvice, useBuildRun, useMe, usePayrollRun, useReturnFiles } from "../api/hooks";
+import { useApproveRun, useBankAdvice, useBuildRun, useMe, usePayrollRun, useReturnFiles , useVariance } from "../api/hooks";
 import { buttonClass, FormError, ghostButtonClass, Panel } from "../components/Form";
 import { PageHeader, Pill, StatCard, tdClass, thClass } from "../components/ui";
 import { monthName, rupees } from "../lib/money";
@@ -15,6 +15,7 @@ export function PayrollRunPage() {
   const run = usePayrollRun(id);
   const returns = useReturnFiles(id, run.data?.status === "approved" && can("people.sensitive.view"));
   const bank = useBankAdvice(id, run.data?.status === "approved" && can("people.sensitive.view"));
+  const variance = useVariance(id, Boolean(run.data?.generated_at));
   const build = useBuildRun(id);
   const approve = useApproveRun(id);
   const [allow, setAllow] = useState(false);
@@ -85,6 +86,37 @@ export function PayrollRunPage() {
           )}
           {!!s.unresolved && <p>{s.unresolved} people have unsettled days counted as unpaid.</p>}
         </section>
+      )}
+
+      {variance.data?.previous && (
+        <Panel title={`Changes since ${monthName(variance.data.previous.month, variance.data.previous.year)}`}>
+          {variance.data.rows.length === 0 ? (
+            <p className="text-sm text-ink-soft">Everyone's net pay is the same.</p>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="bg-wash">
+                <tr>
+                  <th className={thClass}>Employee</th>
+                  <th className={thClass}>Before</th>
+                  <th className={thClass}>Now</th>
+                  <th className={thClass}>Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                {variance.data.rows.map((x) => (
+                  <tr key={x.employee_code} className="border-t border-line">
+                    <td className={tdClass}>
+                      {x.employee_code} {x.name}
+                    </td>
+                    <td className={tdClass}>{rupees(x.before)}</td>
+                    <td className={tdClass}>{rupees(x.now)}</td>
+                    <td className={tdClass}>{rupees(x.change)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Panel>
       )}
 
       {r.status === "approved" && bank.data && (

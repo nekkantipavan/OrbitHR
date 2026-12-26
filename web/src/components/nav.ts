@@ -36,7 +36,13 @@ export const NAV: NavGroup[] = [
       { to: "/attendance/overtime", label: "Overtime", needs: "attendance.view", icon: Timer },
     ],
   },
-  { label: "Pay", items: [{ to: "/payroll", label: "Payroll", needs: "payroll.view", icon: Banknote }] },
+  {
+    label: "Pay",
+    items: [
+      { to: "/payroll", label: "Payroll", needs: "payroll.view", icon: Banknote },
+      { to: "/payroll/reports", label: "Payroll reports", needs: "payroll.view", icon: Banknote },
+    ],
+  },
   {
     label: "Settings",
     items: [
@@ -63,6 +69,7 @@ const LEAF: Record<string, string> = {
   corrections: "Corrections",
   calendar: "Calendar",
   report: "Reports",
+  reports: "Reports",
   overtime: "Overtime",
   payslips: "Payslip",
   shifts: "Shifts",

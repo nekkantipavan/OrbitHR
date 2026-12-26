@@ -10,6 +10,7 @@ import { Corrections } from "./pages/Corrections";
 import { EmployeeDetail } from "./pages/EmployeeDetail";
 import { Employees } from "./pages/Employees";
 import { Payroll } from "./pages/Payroll";
+import { PayrollReports } from "./pages/PayrollReports";
 import { PayrollRunPage } from "./pages/PayrollRun";
 import { AccessSettings } from "./pages/AccessSettings";
 import { PayrollSettings } from "./pages/PayrollSettings";
@@ -49,6 +50,7 @@ export function App() {
           <Route path="/settings/leave" element={<LeaveSettings />} />
           <Route path="/payroll" element={<Payroll />} />
           <Route path="/payroll/payslips/:id" element={<PayslipPage />} />
+          <Route path="/payroll/reports" element={<PayrollReports />} />
           <Route path="/payroll/:id" element={<PayrollRunPage />} />
           <Route path="/settings/payroll" element={<PayrollSettings />} />
           <Route path="/settings/access" element={<AccessSettings />} />

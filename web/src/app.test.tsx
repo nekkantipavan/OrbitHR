@@ -1195,6 +1195,21 @@ describe("payroll", () => {
     await waitFor(() => expect(posts).toEqual([{ amount: "8000", instalment: "2000", starts_on: "2025-03-01", note: "" }]));
   });
 
+  it("shows bonus and gratuity for a plant", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["payroll.view", "org.view"]) };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (url.includes("/payroll-reports/bonus")) return { body: { total: "583.00", rows: [{ employee_code: "EMP-1", name: "Asha Rao", days: "31.0", wage: "7000.00", bonus: "583.00" }] } };
+      if (url.includes("/payroll-reports/gratuity")) return { body: { total: "0.00", rows: [{ employee_code: "EMP-1", name: "Asha Rao", joined: "2024-01-01", years: 1, eligible: false, wage: "12000.00", amount: "0.00" }] } };
+      return { status: 404 };
+    });
+    renderApp("/payroll/reports");
+    const user = userEvent.setup();
+    expect(await screen.findByText("₹583.00", { selector: "td" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Gratuity" }));
+    expect(await screen.findByText("Not yet eligible")).toBeInTheDocument();
+  });
+
   it("adds a Labour Welfare Fund rule with its months and state", async () => {
     const posts: unknown[] = [];
     mockApi((url, init) => {

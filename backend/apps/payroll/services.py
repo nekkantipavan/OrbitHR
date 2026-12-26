@@ -232,6 +232,8 @@ REQUIRED = {
     "pf": ("wage_ceiling", "employee_rate", "employer_rate", "eps_rate"),
     "esi": ("wage_threshold", "employee_rate", "employer_rate"),
     "ot": ("multiplier", "days_divisor", "hours_per_day"),
+    "bonus": ("rate", "eligibility_wage", "calculation_ceiling", "min_days"),
+    "gratuity": ("days_per_year", "month_days", "min_years", "cap"),
 }
 
 
@@ -243,7 +245,11 @@ def _number(rules: dict, key: str) -> Decimal:
         value = Decimal(str(rules[key]))
     except (KeyError, InvalidOperation) as exc:
         raise PayrollRuleError(f"The rule needs a number for {key}.") from exc
-    if value < 0 or ("rate" in key and value > 100) or (key in ("days_divisor", "hours_per_day") and value == 0):
+    if (
+        value < 0
+        or ("rate" in key and value > 100)
+        or (key in ("days_divisor", "hours_per_day", "month_days") and value == 0)
+    ):
         raise PayrollRuleError(f"{key} is out of range.")
     return value
 

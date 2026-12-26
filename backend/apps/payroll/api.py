@@ -4,7 +4,8 @@ from decimal import Decimal
 from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
-from rest_framework import mixins, status, viewsets
+from django.utils import timezone
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -13,9 +14,10 @@ from apps.accounts.permissions import PermissionByAction, PermissionByMethod
 from apps.accounts.scope import in_plants, require_company_wide, require_plant
 from apps.accounts.services import permissions_for
 from apps.core import audit
+from apps.org.models import Plant
 from apps.people.selectors import get_visible_person
 
-from . import pdf, services
+from . import pdf, reports, services
 from .models import Loan, PayComponent, PayrollRun, Payslip, SalaryAssignment, StatutoryRule
 from .serializers import (
     LoanInput,
@@ -432,3 +434,75 @@ class LoanCancel(APIView):
         loan.save(update_fields=["status", "updated_at"])
         _audit(request, "payroll.loan.cancel", "payroll.loan", loan.id, {"person": person.employee_code})
         return Response(loan_json(loan, services.recovered(person).get(str(loan.id), Decimal("0"))))
+
+
+def _who(row) -> dict:
+    return {"employee_code": row["person"].employee_code, "name": row["person"].full_name}
+
+
+def _report_plant(request) -> Plant:
+    try:
+        plant_id = serializers.UUIDField().run_validation(request.query_params.get("plant"))
+    except serializers.ValidationError:
+        raise RuleBroken("Choose a plant.") from None
+    require_plant(request.user, plant_id)
+    return get_object_or_404(Plant, pk=plant_id)
+
+
+class BonusReport(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request):
+        plant = _report_plant(request)
+        try:
+            year = serializers.IntegerField(min_value=2000, max_value=2100).run_validation(
+                request.query_params.get("year")
+            )
+        except serializers.ValidationError:
+            raise RuleBroken("Give the year the financial year starts in.") from None
+        data = _rules(reports.bonus, plant, year)
+        rows = [
+            _who(r) | {"days": f"{r['days']:.1f}", "wage": f"{r['wage']:.2f}", "bonus": f"{r['bonus']:.2f}"}
+            for r in data["rows"]
+        ]
+        return Response({"rows": rows, "total": f"{data['total']:.2f}"})
+
+
+class GratuityReport(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request):
+        plant = _report_plant(request)
+        raw = request.query_params.get("on")
+        try:
+            on = serializers.DateField().run_validation(raw) if raw else timezone.localdate()
+        except serializers.ValidationError:
+            raise RuleBroken("Give the date as YYYY-MM-DD.") from None
+        data = _rules(reports.gratuity, plant, on)
+        rows = [
+            _who(r)
+            | {
+                "joined": r["joined"],
+                "years": int(r["years"]),
+                "eligible": r["eligible"],
+                "wage": f"{r['wage']:.2f}",
+                "amount": f"{r['amount']:.2f}",
+            }
+            for r in data["rows"]
+        ]
+        return Response({"on": on, "rows": rows, "total": f"{data['total']:.2f}"})
+
+
+class Variance(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        data = reports.variance(_run(request, pk))
+        rows = [
+            _who(r) | {"before": f"{r['before']:.2f}", "now": f"{r['now']:.2f}", "change": f"{r['change']:.2f}"}
+            for r in data["rows"]
+        ]
+        return Response({"previous": data["previous"], "rows": rows})

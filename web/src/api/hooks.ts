@@ -478,6 +478,16 @@ export function useCancelLoan(personId: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: ["loans", personId] }),
   });
 }
+export type Who = { employee_code: string; name: string };
+export type Variance = { previous: { year: number; month: number } | null; rows: (Who & { before: string; now: string; change: string })[] };
+export type BonusReport = { total: string; rows: (Who & { days: string; wage: string; bonus: string })[] };
+export type GratuityReport = { total: string; rows: (Who & { joined: string; years: number; eligible: boolean; wage: string; amount: string })[] };
+export function useVariance(runId: string, enabled: boolean) {
+  return useQuery({ queryKey: ["variance", runId], enabled, queryFn: () => api<Variance>(`/payroll-runs/${runId}/variance`) });
+}
+export function usePayrollReport<T>(path: string, enabled: boolean) {
+  return useQuery({ queryKey: ["payroll-report", path], enabled, retry: false, queryFn: () => api<T>(`/payroll-reports/${path}`) });
+}
 export function usePayrollRuns() {
   return useQuery({ queryKey: ["payroll-runs"], queryFn: () => api<PayrollRun[]>("/payroll-runs") });
 }
