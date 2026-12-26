@@ -175,6 +175,9 @@ REQUIRED = {
 }
 
 
+OPTIONAL = {"pf": ("eps_wage_ceiling", "edli_wage_ceiling")}
+
+
 def _number(rules: dict, key: str) -> Decimal:
     try:
         value = Decimal(str(rules[key]))
@@ -221,7 +224,7 @@ def add_rule(*, kind: str, state: str, effective_from: date, rules: dict) -> Sta
     if kind == "pt":
         _check_slabs(rules)
     else:
-        for key in REQUIRED[kind]:
+        for key in REQUIRED[kind] + tuple(k for k in OPTIONAL.get(kind, ()) if k in rules):
             _number(rules, key)
     if StatutoryRule.objects.filter(kind=kind, state=state, effective_from=effective_from).exists():
         raise PayrollRuleError("There is already a version starting on that date.")
@@ -344,7 +347,10 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
         wage = min(pf_wage, Decimal(str(r["wage_ceiling"])))
         ee = rupee(wage * Decimal(str(r["employee_rate"])) / 100)
         er = rupee(wage * Decimal(str(r["employer_rate"])) / 100)
-        eps = min(rupee(wage * Decimal(str(r["eps_rate"])) / 100), er)
+        # the pension and insurance wages can have lower ceilings than the contribution itself
+        eps_wage = min(wage, Decimal(str(r.get("eps_wage_ceiling", r["wage_ceiling"]))))
+        edli_wage = min(wage, Decimal(str(r.get("edli_wage_ceiling", r["wage_ceiling"]))))
+        eps = min(rupee(eps_wage * Decimal(str(r["eps_rate"])) / 100), er)
         deductions += ee
         employer += er
         lines.append(
@@ -355,6 +361,8 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
         )
         pf_info = {
             "wage": str(wage),
+            "eps_wage": str(eps_wage),
+            "edli_wage": str(edli_wage),
             "employee": str(ee),
             "employer": str(er),
             "pension_part": str(eps),
@@ -565,11 +573,11 @@ def return_files(run: PayrollRun) -> dict:
                 pf.append(
                     {
                         "uan": uan,
-                        "name": slip.person.first_name,
+                        "name": slip.person.full_name,
                         "gross": slip.gross,
                         "epf_wage": wage,
-                        "eps_wage": wage,
-                        "edli_wage": wage,
+                        "eps_wage": Decimal(info.get("eps_wage", wage)),
+                        "edli_wage": Decimal(info.get("edli_wage", wage)),
                         "epf_ee": Decimal(info["employee"]),
                         "eps_er": Decimal(info["pension_part"]),
                         "diff_er": Decimal(info["provident_part"]),
@@ -584,7 +592,7 @@ def return_files(run: PayrollRun) -> dict:
                 esi.append(
                     {
                         "number": number,
-                        "name": slip.person.first_name,
+                        "name": slip.person.full_name,
                         "days": int(slip.paid_days.to_integral_value(rounding=ROUND_CEILING)),
                         "wages": Decimal(slip.snapshot.get("esi_wage") or slip.gross),
                     }

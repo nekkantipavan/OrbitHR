@@ -170,7 +170,11 @@ const PF_FIELDS = [
   ["employee_rate", "Employee rate (%)"],
   ["employer_rate", "Employer rate (%)"],
   ["eps_rate", "Pension share rate (%)"],
+  ["eps_wage_ceiling", "Pension wage ceiling (optional)"],
+  ["edli_wage_ceiling", "EDLI wage ceiling (optional)"],
 ] as const;
+// left out of the rule when empty, so the server uses the main wage ceiling
+const OPTIONAL = new Set(["eps_wage_ceiling", "edli_wage_ceiling"]);
 const ESI_FIELDS = [
   ["wage_threshold", "Wage threshold"],
   ["employee_rate", "Employee rate (%)"],
@@ -193,7 +197,7 @@ function AddRule() {
   const fields = kind === "pf" ? PF_FIELDS : kind === "esi" ? ESI_FIELDS : kind === "ot" ? OT_FIELDS : [];
   function submit(e: FormEvent) {
     e.preventDefault();
-    const rules = kind === "pt" ? { slabs: parseSlabs(slabs) } : Object.fromEntries(fields.map(([k]) => [k, nums[k] ?? ""]));
+    const rules = kind === "pt" ? { slabs: parseSlabs(slabs) } : Object.fromEntries(fields.filter(([k]) => !OPTIONAL.has(k) || nums[k]?.trim()).map(([k]) => [k, nums[k] ?? ""]));
     add.mutate(
       { kind, state: kind === "pt" ? state : "", effective_from: from, rules },
       {

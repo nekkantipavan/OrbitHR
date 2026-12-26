@@ -322,3 +322,20 @@ def test_pf_and_esi_return_files_for_an_approved_run(acme, world):
     assert rows[1] == "5000123456,Asha,31,12000,,"
     with tenant_context(acme.id):
         assert AuditLog.objects.filter(action="payroll.return_file.download").count() == 2
+
+
+def test_pension_wage_has_its_own_ceiling_when_the_company_enters_one(acme, world):
+    hr = logged_in_client(acme)
+    basic = component(hr).json()["id"]
+    rules = {**PF, "wage_ceiling": 50000, "eps_wage_ceiling": 15000, "edli_wage_ceiling": 15000}
+    body = {"kind": "pf", "effective_from": "2020-01-01", "rules": rules}
+    assert hr.post(f"{API}/statutory-rules", body, format="json").status_code == 201
+    set_salary(hr, world["person"], basic, "30000")
+    with tenant_context(acme.id):
+        present_all_january(world["person"])
+    run_id = new_run(hr, world).json()["id"]
+    hr.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json")
+    slip_id = hr.get(f"{API}/payroll-runs/{run_id}").json()["payslips"][0]["id"]
+    pf = hr.get(f"{API}/payslips/{slip_id}").json()["snapshot"]["pf"]
+    assert (pf["wage"], pf["eps_wage"], pf["edli_wage"]) == ("30000", "15000", "15000")
+    assert (pf["employer"], pf["pension_part"], pf["provident_part"]) == ("3600", "1250", "2350")

@@ -70,6 +70,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | PF rules can set their own pension and EDLI wage ceilings; return files carry the full name. Change Log row still to be copied into the Build Plan | Pension share was overstated if the PF ceiling was set above the pension ceiling |
 | 26 Dec 2026 | User and role administration: `/users`, `/roles` (create, change, delete custom), `/permissions`, password reset, switch off with immediate effect, last-administrator guard, audit; web Users and roles page under Settings | Next step in the plan; until now logins could only be made from the command line |
 | 26 Dec 2026 | PF (ECR) and ESI return files: preview, `pf-ecr.txt`, `esi-return.csv` for approved runs; payslip snapshot keeps the ESI wage; panel on the run page | Fourth of the remaining payroll parts; generic layouts as the owner asked |
 | 26 Dec 2026 | Bank transfer file: approved runs give a preview (count, total, people skipped with reason) and a generic CSV, audited, behind payroll.view plus people.sensitive.view; panel with download on the run page | Third of the remaining payroll parts |
