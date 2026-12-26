@@ -87,3 +87,53 @@ class Employment(TenantModel):
                 ],
             ),
         ]
+
+
+class PersonContact(TenantModel):
+    """A phone, email, address or emergency contact for a person."""
+
+    class Kind(models.TextChoices):
+        MOBILE = "mobile"
+        EMAIL = "email"
+        ADDRESS_CURRENT = "address_current"
+        ADDRESS_PERMANENT = "address_permanent"
+        EMERGENCY = "emergency"
+
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="contacts")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    value = models.TextField(help_text="Number, email address or address text.")
+    contact_name = models.CharField(max_length=120, blank=True, help_text="Emergency contacts only.")
+    relation = models.CharField(max_length=60, blank=True)
+    is_primary = models.BooleanField(default=False)
+
+
+class PersonStatutory(TenantModel):
+    """Government identifiers used for payroll compliance. One row per person."""
+
+    person = models.OneToOneField(Person, on_delete=models.CASCADE, related_name="statutory")
+    pan = models.CharField(max_length=10, blank=True)
+    uan = models.CharField(max_length=12, blank=True)
+    pf_number = models.CharField(max_length=30, blank=True)
+    esi_number = models.CharField(max_length=17, blank=True)
+
+    class Meta:
+        verbose_name_plural = "person statutory details"
+
+
+class PersonBankAccount(TenantModel):
+    """Where salary is paid. The API never returns the full account number."""
+
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="bank_accounts")
+    holder_name = models.CharField(max_length=120)
+    bank_name = models.CharField(max_length=120)
+    account_number = models.CharField(max_length=18)
+    ifsc = models.CharField(max_length=11)
+    is_primary = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["person", "account_number"], name="uniq_account_per_person"),
+            models.UniqueConstraint(
+                fields=["person"], condition=models.Q(is_primary=True), name="one_primary_account_per_person"
+            ),
+        ]

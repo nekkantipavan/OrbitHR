@@ -4,7 +4,7 @@ How the whole platform is put together. `PROJECT.md` says where we are; this fil
 system looks like and how each part fits. Every section is marked **Built** (exists in the code and is tested)
 or **Planned** (a design decision, nothing built yet). Update the marker when the work lands.
 
-Last updated: 26 Dec 2026 (roles, permissions and audit log built)
+Last updated: 26 Dec 2026 (employee record: contacts, statutory, bank built)
 
 ## 1. System overview
 
@@ -12,7 +12,7 @@ Last updated: 26 Dec 2026 (roles, permissions and audit log built)
 | --- | --- | --- |
 | Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, command palette |
 | Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, org, people |
-| Database | PostgreSQL 16 | Built: 14 tables with row-level security |
+| Database | PostgreSQL 16 | Built: 17 tables with row-level security |
 | Device gateway | Go (`gateway/`) | Built: accepts and validates punches; does not store them yet |
 | Plant agent | Go (`agent/`) | Planned: runs inside a plant, talks to devices on the local network and buffers punches when the internet is down |
 | Queue and cache | Redis | Planned: punch stream, background jobs, caching |
@@ -57,7 +57,7 @@ Shared code is in `backend/common/`: UUIDv7 ids, tenant helpers, the `BaseModel`
 
 ## 5. Database: what exists today (Built)
 
-Fourteen tables: the ten below, plus the access and audit tables in section 5.1.
+Seventeen tables: the ten below, the access and audit tables in 5.1 and the employee record tables in 5.2.
 
 Every table has `id` (UUIDv7), `created_at`, `updated_at`. Every table except `core_tenant` also has `tenant_id`.
 
@@ -101,7 +101,19 @@ Why employment is separate from the person: a promotion, transfer or shift chang
 | `accounts_userrole` | Which user holds which role | One row per user and role |
 | `core_auditlog` | Who (`actor_id`), what (`action`, `object_type`, `object_id`), the details (`changes`), when | The database refuses UPDATE and DELETE on it, for everyone |
 
-Permissions are a fixed list in code (`people.view`, `people.manage`, `org.view`, `access.manage`, `audit.view`). A viewset names the permission each action needs; an action with no entry is refused. Not yet built: limiting a role to one plant or department, and screens and API calls to create custom roles and assign them (today roles are granted by code and by `create_tenant`).
+Permissions are a fixed list in code (`people.view`, `people.manage`, `people.sensitive.view`, `people.sensitive.manage`, `org.view`, `access.manage`, `audit.view`). After a release adds permissions, run `python manage.py sync_roles` to update every company's built-in roles. A viewset names the permission each action needs; an action with no entry is refused. Not yet built: limiting a role to one plant or department, and screens and API calls to create custom roles and assign them (today roles are granted by code and by `create_tenant`).
+
+### 5.2 Employee record (Built, except documents)
+
+| Table | Holds | Key rules |
+| --- | --- | --- |
+| `people_personcontact` | Mobile, email, current and permanent address, emergency contact (with name and relation) | Mobile must be a valid Indian number, stored as 10 digits (+91 and spaces dropped). Emergency contact needs a name. One primary per kind |
+| `people_personstatutory` | PAN, UAN, PF number, ESI number; one row per person | PAN format `AAAPL1234C`, UAN 12 digits, ESI 10 or 17 digits. Stored in capitals |
+| `people_personbankaccount` | Holder, bank, account number, IFSC, primary flag | The API accepts the full number but only ever returns it masked (`XXXXXXXX3456`). One primary account per person; the same account cannot be added twice |
+
+Contacts need `people.view` to read and `people.manage` to change. Statutory numbers and bank accounts need `people.sensitive.view` and `people.sensitive.manage`, which the viewer role does not have. The audit log records which statutory fields changed but never their values, and only the last four digits of an account.
+
+**Not yet protected well enough for real data:** account numbers and identity numbers are stored as plain text in the database. Field-level encryption with a managed key is required before any real employee data goes in. Aadhaar is deliberately not stored. Documents (files such as offer letters, ID proofs) need file storage and come next.
 
 **Known shortcut:** `default_shift` is a text field limited to SS, MS and GS, and the web app has those three built in. It will be replaced by the shift master in section 6.
 
@@ -112,9 +124,8 @@ Column lists are intentionally short. Full column design happens when each modul
 ### 6.1 Access and audit (core built, see 5.1)
 - Still planned: roles limited to a plant or department, custom roles, user administration screens and API, audit entries for every sensitive table (today: person create, job change, role grant and revoke).
 
-### 6.2 Employee record
-- `people_contact` (phones, addresses, emergency contacts), `people_document` (type, file reference, expiry), `people_bankaccount`, `people_statutory` (PF number, UAN, ESI number, PAN; Aadhaar only if the pilot requires it, stored encrypted).
-- `people_family`, `people_education`, `people_experience` as needed.
+### 6.2 Employee record (contacts, statutory, bank built, see 5.2)
+- Still planned: `people_document` (type, file reference, expiry, needs file storage), field-level encryption, Aadhaar only if the pilot requires it (encrypted), `people_family`, `people_education`, `people_experience` as needed.
 
 ### 6.3 Shifts and attendance
 - `attendance_shift`: per company; code, name, start time, end time, ends-next-day flag, grace minutes, break minutes, colour. Replaces the hardcoded SS, MS and GS.
@@ -153,7 +164,7 @@ Expenses, appraisal, hiring and onboarding, documents and letters, exit and full
 - Base path `/api/v1/`. JSON. Session cookie with CSRF token on every write.
 - Lists are paginated at 50 (`count`, `next`, `previous`, `results`) except small reference lists.
 - Errors: 400 with field messages for bad input, 401 for failed sign-in (the same message whether the company, user or password was wrong), 403 when not signed in or not allowed.
-- Every endpoint checks a named permission. `/auth/me` returns the user's permissions. `/roles` (needs `access.manage`) and `/audit-log` (needs `audit.view`, filter by `object_id` or `action`) exist.
+- Every endpoint checks a named permission. `/auth/me` returns the user's permissions. `/people/{id}/contacts`, `/people/{id}/statutory` and `/people/{id}/bank-accounts` exist (permissions in 5.2). `/roles` (needs `access.manage`) and `/audit-log` (needs `audit.view`, filter by `object_id` or `action`) exist.
 - Planned: an audit entry for every write in every module.
 
 ## 9. Security and privacy

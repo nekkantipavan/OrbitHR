@@ -110,3 +110,15 @@ def test_deactivated_role_assignment_removes_access(acme):
     with tenant_context(acme.id):
         access.revoke_role(user, "hr_admin")
     assert client.get("/api/v1/people").status_code == 403
+
+
+def test_sync_roles_adds_new_permissions_to_existing_companies(acme):
+    from django.core.management import call_command
+
+    with tenant_context(acme.id):
+        access.ensure_system_roles()
+        Role.objects.get(code="hr_admin").grants.filter(permission="audit.view").delete()
+        assert "audit.view" not in access.permissions_of_role("hr_admin")
+    call_command("sync_roles")
+    with tenant_context(acme.id):
+        assert "audit.view" in access.permissions_of_role("hr_admin")

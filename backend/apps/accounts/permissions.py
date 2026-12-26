@@ -17,3 +17,16 @@ class PermissionByAction(BasePermission):
             return False
         needed = getattr(view, "permission_map", {}).get(getattr(view, "action", None))
         return needed is not None and needed in permissions_for(request.user)
+
+
+class PermissionByMethod(BasePermission):
+    """Same idea as PermissionByAction, for plain API views keyed by HTTP method.
+
+    method_permissions = {"GET": "people.sensitive.view", "PUT": "people.sensitive.manage"}
+    """
+
+    def has_permission(self, request, view):
+        if not (request.user and request.user.is_authenticated):
+            return False
+        needed = getattr(view, "method_permissions", {}).get(request.method)
+        return needed is not None and needed in permissions_for(request.user)

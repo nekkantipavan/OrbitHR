@@ -1,0 +1,115 @@
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from rest_framework import generics, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.permissions import PermissionByMethod
+from apps.core import audit
+
+from .models import Person, PersonBankAccount, PersonContact, PersonStatutory
+from .record_serializers import BankAccountSerializer, ContactSerializer, StatutorySerializer, mask
+
+
+class PersonScoped:
+    """Finds the person from the URL. Row-level security makes another company's person a 404."""
+
+    permission_classes = [PermissionByMethod]
+
+    def person(self):
+        return get_object_or_404(Person, pk=self.kwargs["person_id"])
+
+
+class ContactList(PersonScoped, generics.ListCreateAPIView):
+    serializer_class = ContactSerializer
+    pagination_class = None
+    method_permissions = {"GET": "people.view", "POST": "people.manage"}
+
+    def get_queryset(self):
+        return PersonContact.objects.filter(person=self.person()).order_by("kind", "created_at")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        person = self.person()
+        kind = serializer.validated_data["kind"]
+        if serializer.validated_data.get("is_primary"):
+            PersonContact.objects.filter(person=person, kind=kind).update(is_primary=False)
+        contact = serializer.save(person=person)
+        audit.record(
+            actor=self.request.user,
+            action="people.contact.add",
+            object_type="people.person",
+            object_id=person.id,
+            changes={"kind": contact.kind},
+        )
+
+
+class ContactDetail(PersonScoped, generics.DestroyAPIView):
+    method_permissions = {"DELETE": "people.manage"}
+
+    def get_queryset(self):
+        return PersonContact.objects.filter(person=self.person())
+
+    @transaction.atomic
+    def perform_destroy(self, contact):
+        audit.record(
+            actor=self.request.user,
+            action="people.contact.remove",
+            object_type="people.person",
+            object_id=contact.person_id,
+            changes={"kind": contact.kind},
+        )
+        contact.delete()
+
+
+class StatutoryDetail(PersonScoped, APIView):
+    method_permissions = {"GET": "people.sensitive.view", "PUT": "people.sensitive.manage"}
+
+    def get(self, request, person_id):
+        row = PersonStatutory.objects.filter(person=self.person()).first()
+        return Response(StatutorySerializer(row or PersonStatutory()).data)
+
+    @transaction.atomic
+    def put(self, request, person_id):
+        person = self.person()
+        row, _ = PersonStatutory.objects.get_or_create(person=person, defaults={"tenant_id": person.tenant_id})
+        serializer = StatutorySerializer(row, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        # Log which fields changed, never their values: these are identity numbers.
+        changed = sorted(f for f, v in serializer.validated_data.items() if getattr(row, f) != v)
+        serializer.save()
+        if changed:
+            audit.record(
+                actor=request.user,
+                action="people.statutory.update",
+                object_type="people.person",
+                object_id=person.id,
+                changes={"fields": changed},
+            )
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class BankAccountList(PersonScoped, generics.ListCreateAPIView):
+    serializer_class = BankAccountSerializer
+    pagination_class = None
+    method_permissions = {"GET": "people.sensitive.view", "POST": "people.sensitive.manage"}
+
+    def get_queryset(self):
+        return PersonBankAccount.objects.filter(person=self.person()).order_by("created_at")
+
+    def get_serializer_context(self):
+        return super().get_serializer_context() | {"person": self.person()}
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        person = self.person()
+        if serializer.validated_data.get("is_primary"):
+            PersonBankAccount.objects.filter(person=person, is_primary=True).update(is_primary=False)
+        account = serializer.save(person=person)
+        audit.record(
+            actor=self.request.user,
+            action="people.bank.add",
+            object_type="people.person",
+            object_id=person.id,
+            changes={"bank": account.bank_name, "account": mask(account.account_number)[-4:]},
+        )
