@@ -89,3 +89,7 @@ USE_TZ = True
 
 # Uploaded papers. Private: there is deliberately no MEDIA_URL and no route that serves this folder.
 MEDIA_ROOT = os.environ.get("ORBIT_FILES_DIR", str(BASE_DIR / "private_files"))
+
+# Keys for encrypted columns, newest first (comma separated). Make one with:
+#   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+FIELD_ENCRYPTION_KEYS = [k.strip() for k in os.environ.get("ORBIT_FIELD_KEYS", "").split(",") if k.strip()]

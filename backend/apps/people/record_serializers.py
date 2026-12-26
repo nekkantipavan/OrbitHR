@@ -101,6 +101,7 @@ class BankAccountSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         person = self.context["person"]
-        if PersonBankAccount.objects.filter(person=person, account_number=data["account_number"]).exists():
+        # The column is encrypted, so the database cannot compare it: compare the few accounts a person has here.
+        if any(a.account_number == data["account_number"] for a in PersonBankAccount.objects.filter(person=person)):
             raise serializers.ValidationError({"account_number": "This account is already on file."})
         return data

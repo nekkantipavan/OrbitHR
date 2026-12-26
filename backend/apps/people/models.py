@@ -7,6 +7,7 @@ from django.db import models
 from django.db.models import F, Func
 
 from apps.org import models as org
+from common.fields import EncryptedCharField
 from common.models import TenantModel
 
 
@@ -114,10 +115,10 @@ class PersonStatutory(TenantModel):
     """Government identifiers used for payroll compliance. One row per person."""
 
     person = models.OneToOneField(Person, on_delete=models.CASCADE, related_name="statutory")
-    pan = models.CharField(max_length=10, blank=True)
-    uan = models.CharField(max_length=12, blank=True)
-    pf_number = models.CharField(max_length=30, blank=True)
-    esi_number = models.CharField(max_length=17, blank=True)
+    pan = EncryptedCharField(max_length=10, blank=True)
+    uan = EncryptedCharField(max_length=12, blank=True)
+    pf_number = EncryptedCharField(max_length=30, blank=True)
+    esi_number = EncryptedCharField(max_length=17, blank=True)
 
     class Meta:
         verbose_name_plural = "person statutory details"
@@ -129,13 +130,12 @@ class PersonBankAccount(TenantModel):
     person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="bank_accounts")
     holder_name = models.CharField(max_length=120)
     bank_name = models.CharField(max_length=120)
-    account_number = models.CharField(max_length=18)
+    account_number = EncryptedCharField(max_length=18)
     ifsc = models.CharField(max_length=11)
     is_primary = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["person", "account_number"], name="uniq_account_per_person"),
             models.UniqueConstraint(
                 fields=["person"], condition=models.Q(is_primary=True), name="one_primary_account_per_person"
             ),

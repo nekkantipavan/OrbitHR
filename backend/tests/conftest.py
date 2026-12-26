@@ -9,6 +9,19 @@ from common.tenancy import tenant_context
 PASSWORD = "correct-horse-battery"
 
 
+@pytest.fixture(autouse=True)
+def field_encryption_key(settings):
+    """Django switches DEBUG off in tests, so give every test its own key, as a real server has."""
+    from cryptography.fernet import Fernet
+
+    from common import crypto
+
+    settings.FIELD_ENCRYPTION_KEYS = [Fernet.generate_key().decode()]
+    crypto.reset()
+    yield
+    crypto.reset()
+
+
 @pytest.fixture
 def acme(db):
     return Tenant.objects.create(code="acme", name="Acme Industries")

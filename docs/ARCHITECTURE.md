@@ -116,7 +116,9 @@ Documents use the same permissions as statutory numbers, because an ID proof is 
 
 Contacts need `people.view` to read and `people.manage` to change. Statutory numbers and bank accounts need `people.sensitive.view` and `people.sensitive.manage`, which the viewer role does not have. The audit log records which statutory fields changed but never their values, and only the last four digits of an account.
 
-**Not yet protected well enough for real data:** account numbers and identity numbers are stored as plain text in the database. Field-level encryption with a managed key is required before any real employee data goes in. Aadhaar is deliberately not stored. Uploaded files are not yet virus-scanned or encrypted at rest; the server will use S3-compatible storage with encryption turned on.
+**Encryption:** PAN, UAN, PF number, ESI number and bank account numbers are encrypted before they reach the database (`common/fields.py`, Fernet from the `cryptography` package). The database holds text starting `enc:v1:`; the app reads and writes normal values. Keys are in the `ORBIT_FIELD_KEYS` setting, newest first. To rotate: put a new key first, run `python manage.py reencrypt_fields`, then remove the old key. Because the stored value is random, these columns cannot be searched, sorted or made unique in the database; the "same account twice" rule is checked in code. Lose the keys and these values are gone, so back them up apart from the database. Aadhaar is deliberately not stored.
+
+**Not yet protected well enough for real data:** uploaded files are not virus-scanned or encrypted at rest (the server will use S3-compatible storage with encryption on), and keys come from an environment variable rather than a managed key store (KMS).
 
 **Known shortcut:** `default_shift` is a text field limited to SS, MS and GS, and the web app has those three built in. It will be replaced by the shift master in section 6.
 

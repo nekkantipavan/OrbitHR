@@ -1,7 +1,7 @@
 # OrbitHR: project state
 
 **Read this file before making any change. Update it in the same commit as the change.**
-Last updated: 26 Dec 2026 (after employee documents)
+Last updated: 26 Dec 2026 (after field encryption)
 Full structure of the platform and its database: `docs/ARCHITECTURE.md` (read it before touching models or adding a module).
 
 ## Goal
@@ -25,14 +25,14 @@ transport, students, teaching) are out. India only.
 | Go punch gateway (`POST /v1/punches`) | Done, logs punches only (no stream yet) |
 | React shell: sign-in, employee list, employee detail, command palette | Done |
 | CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
-| Employee record API: contacts, statutory IDs (PAN, UAN, PF, ESI), bank accounts (masked), with validation, permissions and audit | Done, API and web detail page. Documents (PDF, PNG, JPG up to 5 MB) stored in a private folder on disk (`ORBIT_FILES_DIR`), downloaded only through a permission check; 106 backend tests, 15 web tests. Not yet: S3/MinIO storage for the server, field encryption, virus scanning |
+| Employee record API: contacts, statutory IDs (PAN, UAN, PF, ESI), bank accounts (masked), with validation, permissions and audit | Done, API and web detail page. Documents (PDF, PNG, JPG up to 5 MB) stored in a private folder on disk (`ORBIT_FILES_DIR`), downloaded only through a permission check; PAN, UAN, PF, ESI and bank account numbers are now encrypted in the database (Fernet, keys in `ORBIT_FIELD_KEYS`, rotation with `reencrypt_fields`); 115 backend tests, 15 web tests. Not yet: S3/MinIO storage and encryption at rest for files, virus scanning, a managed key store (KMS) for the server |
 | Roles, permissions (closed by default) and append-only audit log | Done, 58 backend tests, 10 web tests. Not yet built: plant/department scoping, screens to manage roles and users |
 
 ## Ongoing
 Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
 
 ## Upcoming, in order
-1. Employee record: field encryption (before any real data), then editing a person's basic details and changing their job from the web.
+1. Employee record: editing a person's basic details and changing their job from the web.
 2. Shift master, rotation pattern and weekly roster. Shifts are company settings (code, times, ends-next-day flag), not hardcoded. This replaces the hardcoded SS, MS and GS in the backend and web app. Pilot company starts with SS, MS and GS created as data.
 3. Attendance: consume gateway punches through a Redis stream, daily attendance, regularisation, overtime.
 4. Leave and holidays.
@@ -65,6 +65,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Field encryption: `EncryptedCharField` for PAN, UAN, PF, ESI and bank account numbers; keys from `ORBIT_FIELD_KEYS` with rotation (`reencrypt_fields`); migration encrypts existing rows; duplicate-account check moved from a database constraint into code | Required before any real employee data |
 | 26 Dec 2026 | Employee documents: `people_persondocument` table (row-level security), upload, list, download and delete API; files checked by real content (not just the name), 5 MB limit, random stored names in a per-company folder, no public URL; web Documents panel | Next step in the plan |
 | 26 Dec 2026 | Employee detail page in the web app (job, contacts, statutory numbers, bank accounts; sensitive sections only for users with the permission); `grant_role` command; web app no longer retries refused (4xx) requests | Found by running the real app: an existing demo admin had no role after RBAC, and a 403 hung on Loading |
 | 26 Dec 2026 | Employee record backend: contacts, statutory IDs, bank accounts; two new permissions (`people.sensitive.view` and `.manage`); `sync_roles` command; 3 tables; full account number never returned by the API | Next step in the plan |

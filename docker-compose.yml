@@ -27,6 +27,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
+      ORBIT_FIELD_KEYS: ${ORBIT_FIELD_KEYS:-}
     depends_on:
       db: {condition: service_healthy}
     ports: ["127.0.0.1:8000:8000"]
