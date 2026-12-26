@@ -5,6 +5,7 @@ Multi-tenant HRMS for manufacturing companies in India. Django core, Go device g
 ## Layout
 - `backend/` Django modular monolith (`core`, `accounts`, `org`, `people`)
 - `gateway/` Go service that receives attendance punches from devices
+- `PROJECT.md` goal, status, upcoming work and history (read first)
 - `web/` React + TypeScript + Tailwind app: sign-in, employee list, command palette (Ctrl K)
 - `docs/adr/` architecture decisions
 

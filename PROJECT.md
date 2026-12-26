@@ -1,0 +1,71 @@
+# OrbitHR: project state
+
+**Read this file before making any change. Update it in the same commit as the change.**
+Last updated: 26 Dec 2026
+
+## Goal
+A multi-tenant HRMS for manufacturing companies in India, sold to any company. It is a clone of a
+college HRMS in concept and modules, with a better interface. Campus modules (exams, hostel, library,
+transport, students, teaching) are out. India only.
+
+- Pilot customer exists. Plan for about 500 employees; it may be larger.
+- Shifts: SS (Sun), MS (Moon), GS (General). Same timings at every plant. SS and MS rotate weekly.
+- After HRMS: CLMS (contract labour management). Asset Management is deferred with no date. Shared masters,
+  entity links, an event bus and an allocation pattern must keep both easy to add.
+- Stack: Django core (`backend/`), Go device gateway and plant agent (`gateway/`, `agent/`), React + TypeScript + Tailwind (`web/`), PostgreSQL 16, Redis.
+- Full plans live in the owner's claude.ai Project "HRMS-draft1": Product Plan and PRD (0.2), and the Build Plan with its Change Log (section 14).
+
+## Status
+| Area | State |
+| --- | --- |
+| Tenants, login by company code, row-level security | Done, 38 backend tests |
+| Org structure (plants, departments, designations, grades, cost centres) | Done, read-only API |
+| People and dated employment history | Done, list/create/change-job API |
+| Go punch gateway (`POST /v1/punches`) | Done, logs punches only (no stream yet) |
+| React shell: sign-in, employee list, command palette | Done, 9 tests |
+| CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
+| Roles and permissions, audit trail | **Next** |
+
+## Ongoing
+Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
+
+## Upcoming, in order
+1. Roles and permissions (RBAC) and an audit trail, since every later module needs them.
+2. Employee record: profile, job history, documents, emergency contacts, bank and statutory details (PF, ESI, UAN, PAN).
+3. Shift master and weekly roster (SS, MS, GS). Needs the shift timings below.
+4. Attendance: consume gateway punches through a Redis stream, daily attendance, regularisation, overtime.
+5. Leave and holidays.
+6. Payroll and statutory compliance.
+7. Remaining Build Plan phases, then CLMS.
+
+## Open questions (do not guess)
+- Start and end times for SS, MS and GS. Not given yet.
+- Do General-shift staff ever rotate to SS or MS? Code assumes no.
+- Pilot plants, go-live date, devices in use, payroll structure details.
+
+## Decisions that shape the code
+- Tenant isolation is done by PostgreSQL row-level security, not by app filters (ADR 0002). The app's DB role must not be a superuser or BYPASSRLS.
+- The Django app is `core`, not `platform` (it shadows a standard library module).
+- Base columns are only id, tenant, created_at, updated_at. Add is_deleted, version, custom_fields, created_by when first needed.
+- Primary keys are UUIDv7 from `common/uuid7.py`.
+- Employment is effective-dated; the database rejects overlapping periods.
+- Module direction is `core -> org -> people/accounts`, enforced by `lint-imports`.
+
+## Rules for any agent
+- Commits are authored by the owner. No `Co-authored-by`, no Claude attribution.
+- Never commit to `main`; use a branch and a pull request. Never commit secrets or `.env` files.
+- Test first. Run `make test` and `make lint` before each commit.
+- After each change: update the Status, Ongoing, Upcoming and History sections here, and add a row to the Change Log in the Build Plan doc (an agent that cannot reach the doc notes it under History so the owner can copy it).
+
+## History
+Newest first. One line per change: date, what, why.
+
+| Date | Change | Why |
+| --- | --- | --- |
+| 26 Dec 2026 | Added this file and `CLAUDE.md` | One place for goal, status and rules, so any agent has context |
+| 26 Dec 2026 | React app shell: sign-in, employee list with shift chips, Ctrl K palette; web job in CI | Phase 0 deliverable |
+| 26 Dec 2026 | Commits re-authored as the owner (GitHub noreply address) | Owner is the sole contributor |
+| 26 Dec 2026 | Go punch gateway with device tokens and repeatable punch ids | Phase 0 deliverable |
+| 26 Dec 2026 | Backend: tenants, login, org, people, row-level security, 38 tests, import contracts | Phase 0 and first Phase 1 slice |
+| 26 Dec 2026 | Repo scaffold: CI, Compose, Dockerfiles, ADRs, README | Phase 0 |
+| 21 Dec 2026 | Product Plan, PRD and Build Plan written; stack and phases chosen | Owner request |
