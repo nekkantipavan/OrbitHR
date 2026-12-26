@@ -502,6 +502,22 @@ export function useChangePassword() {
     mutationFn: (body: { current_password: string; new_password: string }) => api<void>("/auth/password", { method: "POST", body }),
   });
 }
+export type Settlement = {
+  on: string;
+  gratuity: { years: number; eligible: boolean; amount: string } | null;
+  loans_outstanding: string;
+  leave_left: { code: string; name: string; days: string }[];
+};
+export function useExitPerson(personId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { last_working_day: string }) => api<unknown>(`/people/${personId}/exit`, { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries(),
+  });
+}
+export function useSettlement(personId: string, enabled: boolean) {
+  return useQuery({ queryKey: ["settlement", personId], enabled, queryFn: () => api<Settlement>(`/people/${personId}/settlement`) });
+}
 export function usePayrollRuns() {
   return useQuery({ queryKey: ["payroll-runs"], queryFn: () => api<PayrollRun[]>("/payroll-runs") });
 }

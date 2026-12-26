@@ -506,3 +506,28 @@ class Variance(APIView):
             for r in data["rows"]
         ]
         return Response({"previous": data["previous"], "rows": rows})
+
+
+class Settlement(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, person_id):
+        person = get_visible_person(request.user, person_id)
+        try:
+            raw = request.query_params.get("on")
+            on = serializers.DateField().run_validation(raw) if raw else person.exited_on or timezone.localdate()
+        except serializers.ValidationError:
+            raise RuleBroken("Give the date as YYYY-MM-DD.") from None
+        data = reports.settlement(person, on)
+        owed = data["gratuity"]
+        return Response(
+            {
+                "on": on,
+                "gratuity": None
+                if owed is None
+                else {"years": int(owed["years"]), "eligible": owed["eligible"], "amount": f"{owed['amount']:.2f}"},
+                "loans_outstanding": f"{data['loans']:.2f}",
+                "leave_left": [x | {"days": f"{x['days']:.1f}"} for x in data["leave"]],
+            }
+        )

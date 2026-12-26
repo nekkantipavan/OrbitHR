@@ -175,6 +175,8 @@ Not yet: see 6.4.
 
 `GET /org-chart?plant=` (`people.view`, plant-scoped) gives today's departments with their people. `POST /auth/password` changes your own password (current one required; other sessions are signed out).
 
+`POST /people/<id>/exit` closes the open job the day after the last working day and marks the person exited, or on notice if the day is still to come. `GET /people/<id>/settlement` (`payroll.view`) shows gratuity, loans owed and leave left.
+
 ## 6. Database: what is planned (Planned)
 
 Column lists are intentionally short. Full column design happens when each module is built, test first. All tables below are tenant tables with row-level security.

@@ -26,5 +26,6 @@ urlpatterns = [
     path("payroll-runs/<uuid:pk>/variance", api.Variance.as_view()),
     path("payroll-reports/bonus", api.BonusReport.as_view()),
     path("payroll-reports/gratuity", api.GratuityReport.as_view()),
+    path("people/<uuid:person_id>/settlement", api.Settlement.as_view()),
     *router.urls,
 ]

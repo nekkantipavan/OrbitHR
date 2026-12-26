@@ -18,6 +18,10 @@ from .models import Employment
 from .serializers import ChangeEmploymentSerializer, PersonSerializer
 
 
+class ExitInput(serializers.Serializer):
+    last_working_day = serializers.DateField()
+
+
 class PersonViewSet(
     mixins.CreateModelMixin,
     mixins.ListModelMixin,
@@ -33,6 +37,7 @@ class PersonViewSet(
         "create": "people.manage",
         "partial_update": "people.manage",  # a full PUT is deliberately not listed, so it is refused
         "change_employment": "people.manage",
+        "exit": "people.manage",
     }
 
     def get_queryset(self):
@@ -73,6 +78,27 @@ class PersonViewSet(
                     )
         except IntegrityError as error:
             raise ValidationError({"employee_code": "This employee code is already in use."}) from error
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def exit(self, request, pk=None):
+        person = self.get_object()
+        data = ExitInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        try:
+            services.end_employment(
+                person, last_working_day=data.validated_data["last_working_day"], today=timezone.localdate()
+            )
+        except services.EmploymentError as error:
+            return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        audit.record(
+            actor=request.user,
+            action="people.employment.end",
+            object_type="people.person",
+            object_id=person.id,
+            changes={"last_working_day": person.exited_on.isoformat()},
+        )
+        return Response(PersonSerializer(selectors.people_with_current_job().get(pk=person.pk)).data)
 
     @action(detail=True, methods=["post"], url_path="employment")
     def change_employment(self, request, pk=None):

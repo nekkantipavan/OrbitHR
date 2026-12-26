@@ -1272,6 +1272,26 @@ describe("payroll", () => {
     expect(await screen.findByRole("link", { name: "Asha Rao" })).toHaveAttribute("href", "/employees/p1");
   });
 
+  it("records an exit only after a second press", async () => {
+    const posts: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["people.view", "people.manage"]) };
+      if (url.endsWith("/people/p1/exit")) {
+        posts.push(JSON.parse(String(init?.body)));
+        return { body: {} };
+      }
+      if (url.endsWith("/people/p1")) return { body: person() };
+      return { body: [] };
+    });
+    renderApp("/employees/p1");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Last working day"), "2025-01-15");
+    await user.click(screen.getByRole("button", { name: "Record exit" }));
+    expect(posts).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Confirm exit" }));
+    await waitFor(() => expect(posts).toEqual([{ last_working_day: "2025-01-15" }]));
+  });
+
   it("adds a Labour Welfare Fund rule with its months and state", async () => {
     const posts: unknown[] = [];
     mockApi((url, init) => {

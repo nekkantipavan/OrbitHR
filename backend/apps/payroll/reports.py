@@ -8,10 +8,12 @@ from decimal import Decimal
 
 from django.db.models import Q
 
+from apps.leave import services as leave_services
+from apps.leave.models import LeaveType
 from apps.people.models import Employment, Person
 
-from .models import PayrollRun, Payslip
-from .services import ZERO, PayrollRuleError, month_days, rule_for, rupee, salary_on
+from .models import Loan, PayrollRun, Payslip
+from .services import ZERO, PayrollRuleError, month_days, recovered, rule_for, rupee, salary_on
 
 
 def _wage_codes(assignment) -> set[str]:
@@ -62,6 +64,21 @@ def _service(start: date, on: date) -> tuple[int, int]:
     return divmod(max(months, 0), 12)
 
 
+def _gratuity_for(person, on: date, r: dict) -> dict:
+    start = person.joined_on or (
+        Employment.objects.filter(person=person).order_by("valid_from").values_list("valid_from", flat=True).first()
+    )
+    years, months = _service(start, on) if start else (0, 0)
+    eligible = years >= r["min_years"]
+    counted = years + (1 if eligible and months >= 6 else 0)
+    assignment = salary_on(person, on)
+    wage = _monthly_wage(assignment) if assignment else ZERO
+    amount = ZERO
+    if eligible:
+        amount = min(rupee(wage * r["days_per_year"] * counted / r["month_days"]), r["cap"])
+    return {"person": person, "joined": start, "years": counted, "eligible": eligible, "wage": wage, "amount": amount}
+
+
 def gratuity(plant, on: date) -> dict:
     """What would be owed to each person at this plant if they left on `on`."""
     rule = rule_for("gratuity", on)
@@ -75,20 +92,7 @@ def gratuity(plant, on: date) -> dict:
     )
     rows = []
     for person in Person.objects.filter(id__in=at_plant).exclude(status="exited").order_by("employee_code"):
-        start = person.joined_on or (
-            Employment.objects.filter(person=person).order_by("valid_from").values_list("valid_from", flat=True).first()
-        )
-        years, months = _service(start, on)
-        eligible = years >= r["min_years"]
-        counted = years + (1 if eligible and months >= 6 else 0)
-        assignment = salary_on(person, on)
-        wage = _monthly_wage(assignment) if assignment else ZERO
-        amount = ZERO
-        if eligible:
-            amount = min(rupee(wage * r["days_per_year"] * counted / r["month_days"]), r["cap"])
-        rows.append(
-            {"person": person, "joined": start, "years": counted, "eligible": eligible, "wage": wage, "amount": amount}
-        )
+        rows.append(_gratuity_for(person, on, r))
     return {"rows": rows, "total": sum((x["amount"] for x in rows), ZERO)}
 
 
@@ -109,3 +113,25 @@ def variance(run: PayrollRun) -> dict:
             rows.append({"person": (new or old).person, "before": was, "now": is_now, "change": is_now - was})
     rows.sort(key=lambda x: x["person"].employee_code)
     return {"previous": {"year": year, "month": month}, "rows": rows}
+
+
+def settlement(person, on: date) -> dict:
+    """What to settle with someone leaving on `on`: gratuity, loans still owed and leave not taken. The figures
+    are shown for HR to decide on; nothing is paid from here."""
+    gratuity_owed = None
+    rule = rule_for("gratuity", on)
+    if rule is not None:
+        gratuity_owed = _gratuity_for(person, on, {k: Decimal(str(v)) for k, v in rule.rules.items()})
+    repaid = recovered(person)
+    loans = sum(
+        (
+            max(x.amount - repaid.get(str(x.id), ZERO), ZERO)
+            for x in Loan.objects.filter(person=person, status=Loan.Status.ACTIVE)
+        ),
+        ZERO,
+    )
+    leave = []
+    for leave_type in LeaveType.objects.filter(is_active=True, annual_days__isnull=False).order_by("code"):
+        left = leave_services.balance(person, leave_type, on.year)["remaining"]
+        leave.append({"code": leave_type.code, "name": leave_type.name, "days": left})
+    return {"gratuity": gratuity_owed, "loans": loans, "leave": leave}
