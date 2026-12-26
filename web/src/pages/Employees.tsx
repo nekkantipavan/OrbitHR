@@ -1,11 +1,17 @@
 import { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { usePeople } from "../api/hooks";
 import type { Person } from "../api/types";
 import { ShiftChip } from "../components/ShiftChip";
+import { Avatar, PageHeader, Pagination, Pill, SearchBox, tdClass, thClass } from "../components/ui";
 
-const STATUS: Record<Person["status"], string> = { active: "Active", notice: "On notice", exited: "Exited" };
+const STATUS: Record<Person["status"], { label: string; tone: "good" | "warn" | "soft" }> = {
+  active: { label: "Active", tone: "good" },
+  notice: { label: "On notice", tone: "warn" },
+  exited: { label: "Exited", tone: "soft" },
+};
 
 function useDebounced<T>(value: T, ms: number) {
   const [debounced, setDebounced] = useState(value);
@@ -34,53 +40,57 @@ export function Employees() {
   };
 
   const rows = data?.results ?? [];
-  const pages = data ? Math.max(1, Math.ceil(data.count / 50)) : 1;
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-xl font-bold tracking-tight">Employees</h1>
-        <label className="w-full max-w-xs text-sm font-medium sm:w-auto">
-          <span className="sr-only">Search employees</span>
-          <input
-            type="search"
-            value={text}
-            onChange={(e) => onSearch(e.target.value)}
-            placeholder="Name or employee code"
-            className="w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-sm sm:w-72"
-          />
-        </label>
-      </div>
+      <PageHeader
+        title="People"
+        count={data?.count}
+        subtitle="Open a person for profile, documents, leave, attendance and pay."
+        onRefresh={() => refetch()}
+      />
+      <SearchBox label="Search employees" placeholder="Search by name or employee code" value={text} onChange={onSearch} />
 
-      <div className="mt-4 overflow-x-auto rounded-panel border border-line bg-surface">
-        <table className="w-full min-w-[44rem] text-left text-sm">
-          <thead className="border-b border-line text-xs text-ink-soft">
+      <div className="mt-5 overflow-x-auto rounded-panel border border-line bg-surface">
+        <table className="w-full min-w-[52rem] text-left text-sm">
+          <thead className="bg-wash">
             <tr>
-              <th className="px-4 py-2.5 font-medium">Code</th>
-              <th className="px-4 py-2.5 font-medium">Name</th>
-              <th className="px-4 py-2.5 font-medium">Designation</th>
-              <th className="px-4 py-2.5 font-medium">Plant and department</th>
-              <th className="px-4 py-2.5 font-medium">Shift</th>
-              <th className="px-4 py-2.5 font-medium">Status</th>
+              <th className={thClass}>Name</th>
+              <th className={thClass}>ID</th>
+              <th className={thClass}>Plant</th>
+              <th className={thClass}>Department</th>
+              <th className={thClass}>Designation</th>
+              <th className={thClass}>Shift</th>
+              <th className={thClass}>Status</th>
+              <th className={thClass}>
+                <span className="sr-only">Open</span>
+              </th>
             </tr>
           </thead>
           <tbody aria-busy={isFetching}>
             {rows.map((p) => (
-              <tr key={p.id} className="border-b border-line last:border-0 hover:bg-paper/60">
-                <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-ink-soft">{p.employee_code}</td>
-                <td className="whitespace-nowrap px-4 py-2.5 font-medium">
-                  <Link to={`/employees/${p.id}`} className="text-action hover:underline">
+              <tr key={p.id} className="border-t border-line hover:bg-wash/70">
+                <td className={`${tdClass} whitespace-nowrap`}>
+                  <Link to={`/employees/${p.id}`} className="flex items-center gap-3 font-semibold hover:underline">
+                    <Avatar name={p.full_name} />
                     {p.full_name}
                   </Link>
                 </td>
-                <td className="px-4 py-2.5">{p.current_job?.designation ?? "—"}</td>
-                <td className="px-4 py-2.5">
-                  {p.current_job ? [p.current_job.plant, p.current_job.department].filter(Boolean).join(" · ") : "—"}
-                </td>
-                <td className="px-4 py-2.5">
+                <td className={`${tdClass} whitespace-nowrap tabular-nums text-ink-soft`}>{p.employee_code}</td>
+                <td className={tdClass}>{p.current_job?.plant ?? "—"}</td>
+                <td className={tdClass}>{p.current_job?.department ?? "—"}</td>
+                <td className={tdClass}>{p.current_job?.designation ?? "—"}</td>
+                <td className={tdClass}>
                   <ShiftChip shift={p.current_job?.shift} />
                 </td>
-                <td className="px-4 py-2.5">{STATUS[p.status]}</td>
+                <td className={tdClass}>
+                  <Pill tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Pill>
+                </td>
+                <td className={`${tdClass} text-right`}>
+                  <Link to={`/employees/${p.id}`} aria-label={`Open ${p.full_name}`} className="inline-grid size-9 place-items-center rounded-full border border-line hover:bg-wash">
+                    <ChevronRight size={16} aria-hidden />
+                  </Link>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -95,7 +105,7 @@ export function Employees() {
         {isError && !(error instanceof ApiError && error.status === 403) && (
           <div role="alert" className="px-4 py-8 text-sm">
             <p className="text-danger">Could not load employees. {error.message}</p>
-            <button type="button" onClick={() => refetch()} className="mt-2 text-action underline">
+            <button type="button" onClick={() => refetch()} className="mt-2 underline">
               Try again
             </button>
           </div>
@@ -107,24 +117,7 @@ export function Employees() {
         )}
       </div>
 
-      {data && data.count > 0 && (
-        <div className="mt-3 flex items-center justify-between text-sm text-ink-soft">
-          <span>
-            {data.count} {data.count === 1 ? "employee" : "employees"}
-          </span>
-          <div className="flex items-center gap-2">
-            <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded-control border border-line-strong bg-surface px-3 py-1 disabled:opacity-40">
-              Previous
-            </button>
-            <span>
-              Page {page} of {pages}
-            </span>
-            <button type="button" disabled={!data.next} onClick={() => setPage((p) => p + 1)} className="rounded-control border border-line-strong bg-surface px-3 py-1 disabled:opacity-40">
-              Next
-            </button>
-          </div>
-        </div>
-      )}
+      {data && data.count > 0 && <Pagination page={page} pageSize={50} total={data.count} onPage={setPage} />}
     </div>
   );
 }

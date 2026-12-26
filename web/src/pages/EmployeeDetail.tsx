@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { CalendarDays } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
   useAddBadge,
@@ -30,6 +31,7 @@ import {
 import type { Contact, Person } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { ShiftChip } from "../components/ShiftChip";
+import { Avatar, Pill, Tabs } from "../components/ui";
 import { rupees } from "../lib/money";
 
 const KIND: Record<Contact["kind"], string> = {
@@ -42,74 +44,121 @@ const KIND: Record<Contact["kind"], string> = {
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
 
+type TabKey = "profile" | "records" | "documents" | "leave" | "attendance" | "payroll";
+const STATUS_TONE = { active: "good", notice: "warn", exited: "soft" } as const;
+const STATUS_TEXT = { active: "Active", notice: "On notice", exited: "Exited" } as const;
+
 export function EmployeeDetail() {
   const { id = "" } = useParams();
   const { data: me } = useMe();
   const person = usePerson(id);
+  const [params, setParams] = useSearchParams();
   const can = (permission: string) => me?.permissions.includes(permission) ?? false;
 
   if (person.isPending) return <p className="text-sm text-ink-soft">Loading employee</p>;
   if (person.isError || !person.data)
     return (
       <p role="alert" className="text-sm">
-        Could not load this employee. <Link to="/employees" className="text-action underline">Back to employees</Link>
+        Could not load this employee. <Link to="/employees" className="underline">Back to employees</Link>
       </p>
     );
 
   const p = person.data;
   const job = p.current_job;
+  const tabs: { key: TabKey; label: string }[] = [
+    { key: "profile", label: "Profile" },
+    ...(can("people.sensitive.view")
+      ? [
+          { key: "records" as TabKey, label: "Statutory and bank" },
+          { key: "documents" as TabKey, label: "Documents" },
+        ]
+      : []),
+    ...(can("leave.view") ? [{ key: "leave" as TabKey, label: "Leave" }] : []),
+    ...(can("attendance.view") ? [{ key: "attendance" as TabKey, label: "Attendance" }] : []),
+    ...(can("payroll.view") ? [{ key: "payroll" as TabKey, label: "Payroll" }] : []),
+  ];
+  const asked = params.get("tab") as TabKey | null;
+  const tab = tabs.some((t) => t.key === asked) ? (asked as TabKey) : "profile";
+  const subtitle = [p.employee_code, job?.designation, job?.department, job?.plant, p.joined_on ? `Joined ${p.joined_on}` : null].filter(Boolean).join(" · ");
+
   return (
-    <div className="max-w-3xl space-y-4">
-      <Link to="/employees" className="text-sm text-action hover:underline">
-        All employees
-      </Link>
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold tracking-tight">{p.full_name}</h1>
-        <span className="tabular-nums text-ink-soft">{p.employee_code}</span>
-        <ShiftChip shift={job?.shift} />
-      </header>
+    <div className="max-w-5xl">
+      <div className="mb-5 flex items-start gap-4">
+        <Avatar name={p.full_name} size="lg" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight">{p.full_name}</h1>
+            <Pill tone={STATUS_TONE[p.status]}>{STATUS_TEXT[p.status]}</Pill>
+            {job?.shift && <ShiftChip shift={job.shift} />}
+          </div>
+          <p className="mt-1 text-sm text-ink-soft">{subtitle}</p>
+        </div>
+      </div>
+      <Tabs tabs={tabs} active={tab} onChange={(key) => setParams(key === "profile" ? {} : { tab: key }, { replace: true })} />
 
-      <Panel title="Current job">
-        {job ? (
-          <dl className="grid grid-cols-[8rem_1fr] gap-y-1 text-sm">
-            <dt className="text-ink-soft">Designation</dt>
-            <dd>{job.designation}</dd>
-            <dt className="text-ink-soft">Plant</dt>
-            <dd>{job.plant}</dd>
-            <dt className="text-ink-soft">Department</dt>
-            <dd>{job.department ?? "Not set"}</dd>
-            <dt className="text-ink-soft">Shift</dt>
-            <dd>
-              {job.rotation_pattern ? (
-                <>
-                  Rotation: {job.rotation_pattern.name}
-                  {job.rotation_start && <span className="text-ink-soft">, from the week of {job.rotation_start}</span>}
-                </>
-              ) : job.shift ? (
-                <>
-                  {job.shift.code}, {job.shift.name}
-                </>
+      <div className="space-y-5">
+        {tab === "profile" && (
+          <>
+            <Panel title="Current job">
+              {job ? (
+                <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                  <Fact label="Employee ID" value={p.employee_code} />
+                  <Fact label="Designation" value={job.designation} />
+                  <Fact label="Plant" value={job.plant} />
+                  <Fact label="Department" value={job.department ?? "Not set"} />
+                  <Fact
+                    label="Shift"
+                    value={
+                      job.rotation_pattern ? (
+                        <>
+                          Rotation: {job.rotation_pattern.name}
+                          {job.rotation_start && <span className="text-ink-soft">, from the week of {job.rotation_start}</span>}
+                        </>
+                      ) : job.shift ? (
+                        `${job.shift.code}, ${job.shift.name}`
+                      ) : (
+                        "Not set"
+                      )
+                    }
+                  />
+                  <Fact label="Since" value={job.valid_from} />
+                </dl>
               ) : (
-                "Not set"
+                <p className="text-sm text-ink-soft">No job on record yet.</p>
               )}
-            </dd>
-            <dt className="text-ink-soft">Since</dt>
-            <dd>{job.valid_from}</dd>
-          </dl>
-        ) : (
-          <p className="text-sm text-ink-soft">No job on record yet.</p>
+            </Panel>
+            {can("people.manage") && <BasicDetailsPanel person={p} />}
+            {can("people.manage") && can("org.view") && <ChangeJobPanel person={p} canShifts={can("shifts.view")} />}
+            <ContactsPanel id={id} canManage={can("people.manage")} />
+          </>
         )}
-      </Panel>
+        {tab === "records" && (
+          <>
+            <StatutoryPanel id={id} canManage={can("people.sensitive.manage")} />
+            <BankPanel id={id} canManage={can("people.sensitive.manage")} />
+          </>
+        )}
+        {tab === "documents" && <DocumentsPanel id={id} canManage={can("people.sensitive.manage")} />}
+        {tab === "leave" && <LeaveBalancesPanel id={id} />}
+        {tab === "attendance" && (
+          <>
+            <Link to={`/attendance/calendar?person=${id}`} className="inline-flex items-center gap-2 rounded-full border border-line-strong px-4 py-2.5 text-sm font-medium hover:bg-wash">
+              <CalendarDays size={16} aria-hidden /> Open attendance calendar
+            </Link>
+            <BadgesPanel id={id} canManage={can("attendance.manage")} />
+          </>
+        )}
+        {tab === "payroll" && <SalaryPanel id={id} canManage={can("payroll.manage")} />}
+      </div>
+    </div>
+  );
+}
 
-      {can("people.manage") && <BasicDetailsPanel person={p} />}
-      {can("people.manage") && can("org.view") && <ChangeJobPanel person={p} canShifts={can("shifts.view")} />}
-      <ContactsPanel id={id} canManage={can("people.manage")} />
-      {can("people.sensitive.view") && <StatutoryPanel id={id} canManage={can("people.sensitive.manage")} />}
-      {can("people.sensitive.view") && <BankPanel id={id} canManage={can("people.sensitive.manage")} />}
-      {can("people.sensitive.view") && <DocumentsPanel id={id} canManage={can("people.sensitive.manage")} />}
-      {can("leave.view") && <LeaveBalancesPanel id={id} />}
-      {can("payroll.view") && <SalaryPanel id={id} canManage={can("payroll.manage")} />}
-      {can("attendance.view") && <BadgesPanel id={id} canManage={can("attendance.manage")} />}
+function Fact({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{label}</dt>
+      <dd className="mt-1 font-medium">{value}</dd>
     </div>
   );
 }

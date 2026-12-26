@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useCorrections, useDecideCorrection, useMe } from "../api/hooks";
 import type { Correction } from "../api/types";
 import { AttendanceTabs } from "../components/AttendanceTabs";
-import { buttonClass, FormError, inputClass } from "../components/Form";
+import { buttonClass, FormError, ghostButtonClass, inputClass } from "../components/Form";
+import { PageHeader, Select } from "../components/ui";
 import { clock } from "../lib/attendance";
 
 const STATES = [
@@ -25,21 +26,20 @@ export function Corrections() {
       </p>
     );
   return (
-    <div className="max-w-4xl space-y-4">
-      <h1 className="text-xl font-bold tracking-tight">Attendance corrections</h1>
+    <div>
+      <PageHeader title="Attendance" subtitle="Mark and review the day, see each person's month, and run reports by date range." onRefresh={() => list.refetch()} />
       <AttendanceTabs />
-      <label className="block text-sm font-medium">
-        Show
-        <select className={`${inputClass} max-w-64`} value={status} onChange={(e) => setStatus(e.target.value)}>
+      <div className="mb-4">
+        <Select aria-label="Show" value={status} onChange={(e) => setStatus(e.target.value)}>
           {STATES.map((s) => (
             <option key={s.value} value={s.value}>
               {s.label}
             </option>
           ))}
-        </select>
-      </label>
+        </Select>
+      </div>
       {list.data?.length === 0 && <p className="text-sm text-ink-soft">No corrections here.</p>}
-      <ul className="space-y-3">
+      <ul className="max-w-4xl space-y-3">
         {list.data?.map((c) => (
           <CorrectionCard key={c.id} item={c} canDecide={canDecide} mine={c.requested_by_id === me?.id} />
         ))}
@@ -52,7 +52,7 @@ function CorrectionCard({ item, canDecide, mine }: { item: Correction; canDecide
   const decide = useDecideCorrection();
   const [note, setNote] = useState("");
   return (
-    <li className="rounded-panel border border-line bg-surface p-4 text-sm">
+    <li className="rounded-panel border border-line bg-surface p-5 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <span className="font-semibold">{item.person.name}</span>{" "}
@@ -90,7 +90,7 @@ function CorrectionCard({ item, canDecide, mine }: { item: Correction; canDecide
               </button>
               <button
                 type="button"
-                className="rounded-control border border-line-strong px-3 py-2 text-sm font-semibold"
+                className={ghostButtonClass}
                 disabled={decide.isPending}
                 onClick={() => decide.mutate({ id: item.id, decision: "reject", note })}
               >
