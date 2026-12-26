@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { usePayslip } from "../api/hooks";
 import { Panel } from "../components/Form";
+import { PageHeader } from "../components/ui";
 import { monthName, rupees } from "../lib/money";
 
 export function PayslipPage() {
@@ -30,19 +31,18 @@ export function PayslipPage() {
     </ul>
   );
   return (
-    <div className="max-w-3xl space-y-4">
-      <Link to={`/payroll/${s.run.id}`} className="text-sm text-action underline">
-        Back to the run
-      </Link>
-      <h1 className="text-xl font-bold tracking-tight">
-        Payslip for {s.person.name}, {monthName(s.run.month, s.run.year)}
-      </h1>
-      <p className="text-sm text-ink-soft">
-        {s.person.employee_code}, {s.run.plant.name}. Paid {s.paid_days} of {s.days_in_month} days
-        {s.lop_days !== "0.0" ? `, ${s.lop_days} unpaid` : ""}.
-      </p>
+    <div className="max-w-3xl space-y-5">
+      <div>
+        <Link to={`/payroll/${s.run.id}`} className="text-sm text-ink-soft hover:text-ink hover:underline">
+          Back to the run
+        </Link>
+        <PageHeader
+          title={`Payslip for ${s.person.name}, ${monthName(s.run.month, s.run.year)}`}
+          subtitle={`${s.person.employee_code}, ${s.run.plant.name}. Paid ${s.paid_days} of ${s.days_in_month} days${s.lop_days !== "0.0" ? `, ${s.lop_days} unpaid` : ""}.`}
+        />
+      </div>
       {(warnings.length > 0 || unresolved.length > 0) && (
-        <section role="status" className="rounded-panel border border-line bg-surface p-4 text-sm">
+        <section role="status" className="rounded-panel border border-line bg-tint-sand p-5 text-sm">
           {warnings.map((w) => (
             <p key={w}>{w}</p>
           ))}
@@ -57,7 +57,7 @@ export function PayslipPage() {
         {part("deduction").length === 0 ? <p className="text-sm text-ink-soft">None.</p> : <Table rows={part("deduction")} />}
         <p className="mt-2 text-right text-sm font-semibold tabular-nums">Total deductions {rupees(s.deductions)}</p>
       </Panel>
-      <p className="text-right text-lg font-bold tabular-nums">Net pay {rupees(s.net)}</p>
+      <p className="rounded-panel bg-tint-mint px-6 py-4 text-right text-xl font-semibold tabular-nums">Net pay {rupees(s.net)}</p>
       {part("employer").length > 0 && (
         <Panel title="Paid by the employer on top">
           <Table rows={part("employer")} />

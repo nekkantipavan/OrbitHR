@@ -5,6 +5,7 @@ import type { AttendancePolicy, Device } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { usePlantChoice } from "../components/PlantSelect";
 import { clock, dateClock } from "../lib/attendance";
+import { PageHeader } from "../components/ui";
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
 
@@ -19,8 +20,8 @@ export function AttendanceSettings() {
       </p>
     );
   return (
-    <div className="max-w-3xl space-y-4">
-      <h1 className="text-xl font-bold tracking-tight">Attendance settings</h1>
+    <div className="max-w-4xl space-y-5">
+      <PageHeader title="Attendance settings" subtitle="Grace and working-hour rules, punch devices and badges." />
       {policy.data && <PolicyPanel policy={policy.data} canManage={canManage} />}
       <DevicesPanel canManage={canManage} />
       <UnmatchedPanel />

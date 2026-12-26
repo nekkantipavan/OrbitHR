@@ -1,7 +1,9 @@
+import { Banknote, Calculator, Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useApproveRun, useBuildRun, useMe, usePayrollRun } from "../api/hooks";
 import { buttonClass, FormError, Panel } from "../components/Form";
+import { PageHeader, Pill, StatCard, tdClass, thClass } from "../components/ui";
 import { monthName, rupees } from "../lib/money";
 
 const RULE_NAME: Record<string, string> = { pf: "Provident Fund", esi: "ESI", pt: "Professional Tax" };
@@ -27,16 +29,25 @@ export function PayrollRunPage() {
   const s = r.summary;
 
   return (
-    <div className="max-w-4xl space-y-4">
-      <Link to="/payroll" className="text-sm text-action underline">
-        All payroll runs
-      </Link>
-      <h1 className="text-xl font-bold tracking-tight">
-        {monthName(r.month, r.year)}, {r.plant.name}
-      </h1>
-      <p className="text-sm text-ink-soft">
-        {r.status === "approved" ? "Approved. This run is final." : "Draft. Build it, check it, then someone else approves it."}
-      </p>
+    <div className="space-y-5">
+      <div>
+        <Link to="/payroll" className="text-sm text-ink-soft hover:text-ink hover:underline">
+          All payroll runs
+        </Link>
+        <PageHeader
+          title={`${monthName(r.month, r.year)}, ${r.plant.name}`}
+          subtitle={r.status === "approved" ? "Approved. This run is final." : "Draft. Build it, check it, then someone else approves it."}
+          actions={<Pill tone={r.status === "approved" ? "good" : "warn"}>{r.status === "approved" ? "Approved" : "Draft"}</Pill>}
+        />
+      </div>
+
+      {r.payslips.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <StatCard index={1} icon={Users} title="Payslips" hint="People paid in this run" tint="blue" value={r.payslips.length} unit="people" />
+          <StatCard index={2} icon={Banknote} title="Total gross" hint="Before deductions" tint="mint" value={s.gross ? rupees(s.gross) : "–"} />
+          <StatCard index={3} icon={Calculator} title="Total net pay" hint="What is paid out" tint="lilac" value={s.net ? rupees(s.net) : "–"} />
+        </div>
+      )}
 
       {r.status === "draft" && can("payroll.manage") && (
         <Panel title="Build payslips">
@@ -55,8 +66,8 @@ export function PayrollRunPage() {
         </Panel>
       )}
 
-      {(s.no_salary?.length || s.missing_rules?.length || s.unresolved) && (
-        <section role="status" className="rounded-panel border border-line bg-surface p-4 text-sm">
+      {!!(s.no_salary?.length || s.missing_rules?.length || s.unresolved) && (
+        <section role="status" className="rounded-panel border border-line bg-tint-sand p-5 text-sm">
           {!!s.no_salary?.length && <p>No salary is set for: {s.no_salary.join(", ")}. They have no payslip.</p>}
           {!!s.missing_rules?.length && (
             <p>No rule is in force this month for: {s.missing_rules.map((k) => RULE_NAME[k] ?? k).join(", ")}.</p>
@@ -70,29 +81,29 @@ export function PayrollRunPage() {
           <p className="text-sm text-ink-soft">Nothing built yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm tabular-nums">
-              <thead className="text-ink-soft">
+            <table className="w-full min-w-[40rem] text-left text-sm tabular-nums">
+              <thead className="bg-wash">
                 <tr>
-                  <th className="py-2 pr-3 font-medium">Employee</th>
-                  <th className="px-3 font-medium">Paid days</th>
-                  <th className="px-3 text-right font-medium">Gross</th>
-                  <th className="px-3 text-right font-medium">Deductions</th>
-                  <th className="px-3 text-right font-medium">Net pay</th>
-                  <th />
+                  <th className={thClass}>Employee</th>
+                  <th className={thClass}>Paid days</th>
+                  <th className={`${thClass} text-right`}>Gross</th>
+                  <th className={`${thClass} text-right`}>Deductions</th>
+                  <th className={`${thClass} text-right`}>Net pay</th>
+                  <th className={thClass} />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody>
                 {r.payslips.map((p) => (
-                  <tr key={p.id}>
-                    <td className="py-2 pr-3">
-                      {p.person.name} <span className="text-ink-soft">{p.person.employee_code}</span>
+                  <tr key={p.id} className="border-t border-line hover:bg-wash/70">
+                    <td className={tdClass}>
+                      <span className="font-semibold">{p.person.name}</span> <span className="text-ink-soft">{p.person.employee_code}</span>
                     </td>
-                    <td className="px-3">{p.paid_days}</td>
-                    <td className="px-3 text-right">{rupees(p.gross)}</td>
-                    <td className="px-3 text-right">{rupees(p.deductions)}</td>
-                    <td className="px-3 text-right font-medium">{rupees(p.net)}</td>
-                    <td className="pl-3">
-                      <Link to={`/payroll/payslips/${p.id}`} className="text-action underline">
+                    <td className={tdClass}>{p.paid_days}</td>
+                    <td className={`${tdClass} text-right`}>{rupees(p.gross)}</td>
+                    <td className={`${tdClass} text-right`}>{rupees(p.deductions)}</td>
+                    <td className={`${tdClass} text-right font-semibold`}>{rupees(p.net)}</td>
+                    <td className={`${tdClass} text-right`}>
+                      <Link to={`/payroll/payslips/${p.id}`} className="underline">
                         Payslip {p.person.employee_code}
                       </Link>
                     </td>

@@ -4,6 +4,7 @@ import { useMe, usePatterns, useSavePattern, useSaveShift, useShifts } from "../
 import type { RotationPattern, Shift } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { ShiftChip } from "../components/ShiftChip";
+import { PageHeader } from "../components/ui";
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : "");
@@ -23,11 +24,10 @@ export function Shifts() {
 
   return (
     <div className="max-w-3xl space-y-4">
-      <h1 className="text-xl font-bold tracking-tight">Shifts</h1>
-      <p className="text-sm text-ink-soft">
-        Each company defines its own shifts and rotations here. Times can be added later; a shift that ends at or before
-        its start runs past midnight.
-      </p>
+      <PageHeader
+        title="Shifts"
+        subtitle="Each company defines its own shifts and rotations here. Times can be added later; a shift that ends at or before its start runs past midnight."
+      />
       <ShiftsPanel shifts={shifts.data ?? []} canManage={canManage} />
       <PatternsPanel patterns={patterns.data ?? []} shifts={shifts.data ?? []} canManage={canManage} />
     </div>

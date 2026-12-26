@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import { useAddRule, useMe, usePayComponents, useSavePayComponent, useStatutoryRules } from "../api/hooks";
 import type { PayComponent, StatutoryRuleRow } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
+import { PageHeader } from "../components/ui";
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
 const RULE_NAME = { pf: "Provident Fund", esi: "ESI", pt: "Professional Tax" } as const;
@@ -19,8 +20,8 @@ export function PayrollSettings() {
       </p>
     );
   return (
-    <div className="max-w-3xl space-y-4">
-      <h1 className="text-xl font-bold tracking-tight">Payroll settings</h1>
+    <div className="max-w-4xl space-y-5">
+      <PageHeader title="Payroll settings" subtitle="Pay components and dated statutory rules. Each company enters its own figures." />
       <ComponentsPanel items={components.data ?? []} canManage={canManage} />
       <RulesPanel items={rules.data ?? []} canManage={canManage} />
     </div>

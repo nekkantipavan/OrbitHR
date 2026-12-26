@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useMe, useOrgLists, useRoster, useSetOverride } from "../api/hooks";
 import type { RosterCell } from "../api/types";
-import { inputClass } from "../components/Form";
+import { inputClass, ghostButtonClass } from "../components/Form";
 import { ShiftChip } from "../components/ShiftChip";
 import { addDays, DAY_NAMES, isoDate, weekStart } from "../lib/shift";
+import { PageHeader } from "../components/ui";
 
 const OFF = "__off__";
 const SCHEDULED = "__scheduled__";
@@ -32,7 +33,7 @@ export function Roster() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold tracking-tight">Roster</h1>
+      <PageHeader title="Roster" subtitle="Who works which shift, week by week. Change one day for one person here." />
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm font-medium">
           Plant
@@ -45,16 +46,16 @@ export function Roster() {
           </select>
         </label>
         <div className="flex items-center gap-2 text-sm">
-          <button type="button" className="rounded-control border border-line-strong px-3 py-2" onClick={() => setWeek(addDays(week, -7))}>
+          <button type="button" className={ghostButtonClass} onClick={() => setWeek(addDays(week, -7))}>
             Previous week
           </button>
           <span className="tabular-nums font-medium" aria-live="polite">
             Week of {week}
           </span>
-          <button type="button" className="rounded-control border border-line-strong px-3 py-2" onClick={() => setWeek(addDays(week, 7))}>
+          <button type="button" className={ghostButtonClass} onClick={() => setWeek(addDays(week, 7))}>
             Next week
           </button>
-          <button type="button" className="px-2 py-2 text-action underline" onClick={() => setWeek(weekStart(isoDate(new Date())))}>
+          <button type="button" className="px-2 py-2 text-sm font-medium underline" onClick={() => setWeek(weekStart(isoDate(new Date())))}>
             This week
           </button>
         </div>

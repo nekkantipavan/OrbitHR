@@ -65,13 +65,14 @@ it("shows the server's message when sign-in fails", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Invalid company, username or password.");
 });
 
-it("signs in and lands on the employee list with shifts shown", async () => {
+it("signs in, lands on the dashboard, and the people list shows shifts", async () => {
   document.cookie = "csrftoken=abc";
   let signedIn = false;
   mockApi((url, init) => {
     if (url.endsWith("/auth/login")) return ((signedIn = true), { body: me });
     if (url.endsWith("/auth/me")) return signedIn ? { body: me } : { status: 403 };
     if (url.includes("/people")) return { body: { count: 1, next: null, previous: null, results: [person()] } };
+    if (url.includes("/plants") || url.includes("/leave-requests") || url.includes("/payroll-runs")) return { body: [] };
     throw new Error(`unexpected ${init?.method} ${url}`);
   });
   renderApp("/login");
@@ -80,7 +81,9 @@ it("signs in and lands on the employee list with shifts shown", async () => {
   await user.type(screen.getByLabelText(/username/i), "hr");
   await user.type(screen.getByLabelText(/password/i), "secret-pass-1");
   await user.click(screen.getByRole("button", { name: /^sign in$/i }));
-  expect(await screen.findByRole("heading", { name: "Employees" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+  await user.click(screen.getByRole("link", { name: "People" }));
+  expect(await screen.findByRole("heading", { name: "People" })).toBeInTheDocument();
   expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
   expect(screen.getByTitle("Moon shift")).toHaveTextContent("MS");
 });
@@ -166,7 +169,7 @@ describe("employee detail", () => {
         return { status: 404 };
       }),
     );
-    renderApp("/employees/p1");
+    renderApp("/employees/p1?tab=records");
     const user = userEvent.setup();
     const pan = await screen.findByLabelText("PAN");
     await user.type(pan, "BAD");
@@ -195,7 +198,7 @@ describe("employee detail", () => {
         return { status: 404 };
       }),
     );
-    renderApp("/employees/p1");
+    renderApp("/employees/p1?tab=records");
     expect(await screen.findByText("XXXXXXXX3456")).toBeInTheDocument();
     expect(screen.queryByText("123456783456")).not.toBeInTheDocument();
     const user = userEvent.setup();
@@ -225,7 +228,7 @@ describe("employee detail", () => {
         return { status: 404 };
       }),
     );
-    renderApp("/employees/p1");
+    renderApp("/employees/p1?tab=documents");
     const link = await screen.findByRole("link", { name: "Offer letter" });
     expect(link).toHaveAttribute("href", "/api/v1/people/p1/documents/d1/download");
     expect(screen.getByText(/Expired 2020-01-01/)).toBeInTheDocument();
@@ -686,7 +689,7 @@ describe("attendance", () => {
       if (url.includes("/contacts")) return { body: [] };
       return { status: 404 };
     });
-    renderApp("/employees/p1");
+    renderApp("/employees/p1?tab=attendance");
     const user = userEvent.setup();
     expect(await screen.findByText("B-E1")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Badge or card number"), "B-NEW");
@@ -736,6 +739,7 @@ describe("leave", () => {
     renderApp("/leave");
     const user = userEvent.setup();
     await screen.findByText("No leave requests here.");
+    await user.click(screen.getByRole("button", { name: "New leave request" }));
     await user.selectOptions(await screen.findByLabelText("Employee"), "p1");
     await user.selectOptions(screen.getByLabelText("Leave type"), "t1");
     expect(screen.queryByRole("option", { name: "Old type" })).not.toBeInTheDocument();
@@ -759,6 +763,7 @@ describe("leave", () => {
     });
     renderApp("/leave");
     const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: /Approvals/ }));
     expect(await screen.findByText(/Casual, 2025-01-06 to 2025-01-08, 3.0 days/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Note (optional)"), "Enjoy");
     await user.click(screen.getByRole("button", { name: "Approve" }));
@@ -782,9 +787,11 @@ describe("leave", () => {
     });
     renderApp("/leave");
     const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: /Approvals/ }));
     expect(await screen.findByText(/someone else has to decide it/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Cancel request for EMP-1, 2025-01-06" }));
+    await user.click(screen.getByRole("tab", { name: "Applied" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel request for EMP-1, 2025-01-06" }));
     await waitFor(() => expect(cancels).toHaveLength(1));
   });
 
@@ -801,7 +808,7 @@ describe("leave", () => {
     expect(screen.queryByRole("button", { name: /^Cancel request/ })).not.toBeInTheDocument();
   });
 
-  it("adds a leave type with no limit and a holiday for every plant", async () => {
+  it("adds a leave type with no limit", async () => {
     const posts: { url: string; body: unknown }[] = [];
     mockApi((url, init) => {
       if (url.endsWith("/auth/me")) return { body: meWith(["leave.view", "leave.manage", "org.view"]) };
@@ -811,15 +818,11 @@ describe("leave", () => {
         return { status: 201, body: {} };
       }
       if (url.endsWith("/leave-types")) return { body: [type()] };
-      if (url.includes("/holidays"))
-        return { body: [{ id: "h1", date: `${new Date().getFullYear()}-01-26`, name: "Republic Day", plant: null, plant_name: null }] };
       return { status: 404 };
     });
     renderApp("/settings/leave");
     const user = userEvent.setup();
-    expect(await screen.findByText("Republic Day")).toBeInTheDocument();
-    expect(screen.getByText("All plants", { selector: "span" })).toBeInTheDocument();
-    expect(screen.getByText(/12.0 days a year/)).toBeInTheDocument();
+    expect(await screen.findByText(/12.0 days a year/)).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Type code"), "LOP");
     await user.type(screen.getByLabelText("Type name"), "Loss of pay");
@@ -827,12 +830,82 @@ describe("leave", () => {
     await user.click(screen.getByRole("button", { name: "Add leave type" }));
     await waitFor(() => expect(posts.some((p) => p.url.endsWith("/leave-types"))).toBe(true));
     expect(posts.find((p) => p.url.endsWith("/leave-types"))?.body).toEqual({ code: "LOP", name: "Loss of pay", annual_days: null, is_paid: false });
+  });
 
-    await user.type(screen.getByLabelText("Holiday date"), "2025-08-15");
-    await user.type(screen.getByLabelText("Holiday name"), "Independence Day");
+  it("shows the month's holidays on a calendar and adds one for every plant", async () => {
+    const today = new Date();
+    const thisMonthDay = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-15`;
+    const posts: { url: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["leave.view", "leave.manage", "org.view"]) };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (init?.method === "POST") {
+        posts.push({ url, body: JSON.parse(String(init.body)) });
+        return { status: 201, body: {} };
+      }
+      if (url.includes("/holidays")) return { body: [{ id: "h1", date: thisMonthDay, name: "Founders Day", plant: null, plant_name: null }] };
+      return { status: 404 };
+    });
+    renderApp("/holidays");
+    const user = userEvent.setup();
+    expect(await screen.findByText("Founders Day", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Holidays this month" })).toHaveTextContent("Founders Day");
+    expect(screen.getByRole("gridcell", { name: thisMonthDay })).toHaveTextContent("Founders Day");
+    expect(screen.getByText(/All plants/)).toBeInTheDocument();
+
     await user.click(screen.getByRole("button", { name: "Add holiday" }));
+    await user.type(screen.getByLabelText("Holiday name"), "Independence Day");
+    await user.clear(screen.getByLabelText("Holiday date"));
+    await user.type(screen.getByLabelText("Holiday date"), "2025-08-15");
+    await user.click(screen.getByRole("button", { name: "Save holiday" }));
     await waitFor(() => expect(posts.some((p) => p.url.endsWith("/holidays"))).toBe(true));
     expect(posts.find((p) => p.url.endsWith("/holidays"))?.body).toEqual({ date: "2025-08-15", name: "Independence Day", plant: null });
+  });
+
+  it("shows the attendance report totals per person for a plant", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "org.view"]) };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (url.includes("/attendance/report"))
+        return {
+          body: {
+            plant: { id: "pl1", name: "Main Plant" },
+            from: "2026-12-01",
+            to: "2026-12-31",
+            days: 31,
+            totals: { present: 20, absent: 2, staff: 1, marked: 22, late_days: 3, late_minutes: 45 },
+            rows: [
+              { person: { id: "p1", employee_code: "EMP-0001", name: "Asha Rao" }, present: 20, half_day: 0, absent: 2, off: 0, missing_punch: 0, leave: 0, holiday: 0, marked: 22, late_days: 3, late_minutes: 45 },
+            ],
+          },
+        };
+      return { status: 404 };
+    });
+    renderApp("/attendance/report");
+    expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Reports" })).toBeInTheDocument();
+  });
+
+  it("asks to choose an employee before showing a month on the attendance calendar", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "people.view"]) };
+      if (url.includes("/people")) return { body: { count: 0, results: [] } };
+      return { status: 404 };
+    });
+    renderApp("/attendance/calendar");
+    expect(await screen.findByText("Choose an employee", { selector: "h2, h3, p" })).toBeInTheDocument();
+  });
+
+  it("shows holidays read-only to someone who may only view", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["leave.view"]) };
+      if (url.endsWith("/plants")) return { body: [] };
+      if (url.includes("/holidays")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/holidays");
+    expect(await screen.findByText("No holidays this month")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add holiday" })).not.toBeInTheDocument();
   });
 
   it("shows leave settings read-only to someone who may only view", async () => {
@@ -864,7 +937,7 @@ describe("leave", () => {
       if (url.includes("/contacts")) return { body: [] };
       return { status: 404 };
     });
-    renderApp("/employees/p1");
+    renderApp("/employees/p1?tab=leave");
     expect(await screen.findByText(/9.0 left of 12.0, 2.0 taken, 1.0 waiting/)).toBeInTheDocument();
     expect(screen.getByText(/No yearly limit, 0.0 taken/)).toBeInTheDocument();
   });
@@ -1047,7 +1120,7 @@ describe("payroll", () => {
       if (url.endsWith("/people/p1")) return { body: person() };
       return { body: [] };
     });
-    renderApp("/employees/p1");
+    renderApp("/employees/p1?tab=payroll");
     const user = userEvent.setup();
     expect(await screen.findByText(/From 2024-01-01, current: ₹16,000.00 a month/)).toBeInTheDocument();
     expect(screen.getByText(/no ESI/)).toBeInTheDocument();
@@ -1067,7 +1140,7 @@ describe("payroll", () => {
       return { status: 403 };
     });
     renderApp("/employees");
-    await screen.findByRole("heading", { name: /employees/i });
+    await screen.findByRole("heading", { name: "People" });
     expect(screen.queryByRole("link", { name: "Payroll" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Payroll settings" })).not.toBeInTheDocument();
   });
