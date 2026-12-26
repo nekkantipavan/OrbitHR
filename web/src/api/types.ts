@@ -194,3 +194,69 @@ export interface LeaveBalance {
   pending: string;
   remaining: string | null;
 }
+
+export type PayComponent = {
+  id: string;
+  code: string;
+  name: string;
+  kind: "earning" | "deduction";
+  pf_wage: boolean;
+  esi_wage: boolean;
+  prorate: boolean;
+  sort_order: number;
+  is_active: boolean;
+};
+
+export type StatutoryRuleRow = {
+  id: string;
+  kind: "pf" | "esi" | "pt";
+  state: string;
+  effective_from: string;
+  rules: Record<string, unknown>;
+};
+
+export type SalaryRow = {
+  id: string;
+  valid_from: string;
+  valid_to: string | null;
+  pf_applicable: boolean;
+  esi_applicable: boolean;
+  pt_applicable: boolean;
+  monthly_gross: string;
+  lines: { component: { id: string; code: string; name: string; kind: "earning" | "deduction" }; amount: string }[];
+};
+
+export type PayrollRun = {
+  id: string;
+  year: number;
+  month: number;
+  plant: { id: string; name: string };
+  status: "draft" | "approved";
+  created_by_id: string;
+  generated_by_id: string | null;
+  generated_at: string | null;
+  approved_by_id: string | null;
+  approved_at: string | null;
+  summary: { payslips?: number; no_salary?: string[]; unresolved?: number; gross?: string; net?: string; missing_rules?: string[] };
+};
+
+export type PayslipRow = {
+  id: string;
+  person: { id: string; employee_code: string; name: string };
+  paid_days: string;
+  lop_days: string;
+  gross: string;
+  deductions: string;
+  net: string;
+  employer_cost: string;
+  warnings: number;
+};
+
+export type PayrollRunDetail = PayrollRun & { payslips: PayslipRow[] };
+
+export type PayslipDetail = PayslipRow & {
+  run: PayrollRun;
+  days_in_month: number;
+  snapshot: { warnings?: string[]; unresolved_days?: string[]; rules?: Record<string, string> };
+  lines: { code: string; name: string; kind: "earning" | "deduction" | "employer"; amount: string; basis: string }[];
+};

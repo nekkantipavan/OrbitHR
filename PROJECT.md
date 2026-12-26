@@ -1,7 +1,7 @@
 # OrbitHR: project state
 
 **Read this file before making any change. Update it in the same commit as the change.**
-Last updated: 26 Dec 2026 (after leave and holidays)
+Last updated: 26 Dec 2026 (after payroll, first part)
 Full structure of the platform and its database: `docs/ARCHITECTURE.md` (read it before touching models or adding a module).
 
 ## Goal
@@ -23,6 +23,7 @@ transport, students, teaching) are out. India only.
 | Org structure (plants, departments, designations, grades, cost centres) | Done, read-only API |
 | People and dated employment history | Done: list, create, edit basic details and change job, in the API and the web detail page. Not yet: ending employment (exit), correcting past job periods |
 | Go punch gateway (`POST /v1/punches`) | Done: device tokens carry the company (`company/device:token`); punches go to the Redis stream `punches` (tested against a real Redis; 503 when Redis is down so devices retry); without `REDIS_ADDR` it only logs, for local work |
+| Payroll, first part | Done, API and web: pay components, dated salaries per person, dated statutory rules as company data (Provident Fund, ESI, Professional Tax by state), monthly runs per plant built from attendance and leave, payslips with a snapshot of how each figure was reached, prepared by one person and approved by another, payslip screen, settings screen, salary panel on the employee page. 262 backend tests, 50 web tests. No rates are in the code, so a company must enter its rule versions before PF, ESI or Professional Tax appear. Not yet: overtime pay, arrears, Labour Welfare Fund, TDS, bonus, gratuity, loans, bank and return files, payslip PDF, variance report, full and final settlement |
 | Leave and holidays | Done, API and web: company-defined leave types with a yearly limit, holidays for all plants or one, requests entered by HR for an employee, approval by a second person, balances, a working-day preview, cancelling; approved leave and holidays show on the attendance day. 236 backend tests, 43 web tests. Not yet: accrual and carry forward, leave policies by grade, comp-off, holidays by state, employees applying for themselves, half-day leave shown differently from full-day on attendance |
 | Attendance | Done, API and web: punches read from the stream by `consume_punches` (repeat-safe, bad entries to a dead-letter stream), daily attendance with late, early out, overtime, missing punch, corrections that need a second person to approve, overtime report, devices, badges, rules (grace, half and full day, overtime threshold) edited in the app; Run end to end with the real gateway binary, a real Redis and PostgreSQL (two punches plus a retry gave one present day). Leave and holidays now feed the status. Not yet: weekly offs by rule, grace and break minutes per shift, run in Docker or against a real device |
 | React shell: sign-in, employee list, employee detail, command palette | Done |
@@ -35,14 +36,15 @@ transport, students, teaching) are out. India only.
 Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
 
 ## Upcoming, in order
-1. Payroll and statutory compliance.
+1. Payroll, remaining parts: overtime pay, payslip PDF, bank transfer file, ECR and ESI return files, Labour Welfare Fund, loans, bonus, gratuity, TDS, variance report.
 2. User and role administration screens, plant scoping, then remaining Build Plan phases, then CLMS.
 
 ## Open questions (do not guess)
 - Start and end times for SS, MS and GS: no longer blocking. They become data entered in the shift master; enter them for the pilot when known.
 - Do General-shift staff ever rotate to SS or MS? Becomes a rotation-pattern setting; the current code assumes no.
 - Leave rules at the pilot: which leave types and yearly days, whether weekly offs count inside a leave range, accrual and carry forward, which holidays. The current defaults are in `docs/ARCHITECTURE.md` 5.5 and are all editable data except the counting rule.
-- Pilot plants, go-live date, devices in use, payroll structure details.
+- Payroll at the pilot: which pay components and how salaries are split (basic, HRA and so on), the PF, ESI and Professional Tax figures for their states, whether weekly offs and holidays are paid, how overtime is paid, the pay cycle and cut-off day.
+- Pilot plants, go-live date, devices in use.
 
 ## Decisions that shape the code
 - Tenant isolation is done by PostgreSQL row-level security, not by app filters (ADR 0002). The app's DB role must not be a superuser or BYPASSRLS.
@@ -51,10 +53,11 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - Primary keys are UUIDv7 from `common/uuid7.py`.
 - Shifts are per-company settings (shift master), not code. SS, MS and GS exist only as starting rows a company can edit.
 - Leave is counted in working days (scheduled days less holidays) and the leave year is the calendar year, until the owner says otherwise (open question below).
+- Pay is rounded to the rupee. Statutory rates and slabs are dated rule versions entered as data, never code. A payroll run is prepared by one person and approved by another, and approved runs are frozen.
 - Punches are never edited; attendance days are derived from them and can be rebuilt at any time. A correction replaces a day's punches only after a second person approves it.
 - Domain and server are deferred until the app is about 30% built; demos use a temporary tunnel link with fake data.
 - Employment is effective-dated; the database rejects overlapping periods.
-- Module direction is `core -> accounts -> org -> shifts -> people -> rostering -> attendance`, enforced by `lint-imports`.
+- Module direction is `core -> accounts -> org -> shifts -> people -> rostering -> leave -> attendance -> payroll`, enforced by `lint-imports`.
 
 ## Rules for any agent
 - Commits are authored by the owner. No `Co-authored-by`, no Claude attribution.
@@ -67,6 +70,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Payroll, first part: new app `payroll` (7 tables, row-level security), pay components, dated salary assignments, dated statutory rules (PF, ESI, Professional Tax), monthly runs and payslips with proration, second-person approval, three new permissions; layer order now ends with payroll; web Payroll, run, payslip and Payroll settings pages and a Salary panel on the employee page | Next step in the plan; pay depends on attendance and leave, which are now built |
 | 26 Dec 2026 | Leave and holidays: new app `leave` (3 tables, row-level security), leave types, holidays, requests with second-person approval, balances and preview; attendance gains On leave and Holiday statuses and refreshes days when leave or holidays change (signal); four new permissions; layer order now includes leave between rostering and attendance; web Leave and Leave settings pages and a balances panel on the employee page | Next step in the plan; decides whether a day with no punches is Absent |
 | 26 Dec 2026 | Attendance: new app `attendance` (6 tables, row-level security); `consume_punches` worker reads the Redis stream and `compute_attendance` rebuilds a day; day rules (shift window with night shifts, grace, half and full day, overtime threshold); corrections with a second-person approval; overtime report; devices, badges and rules screens; four new permissions | Second of the two steps asked for |
 | 26 Dec 2026 | Gateway publishes punches to a Redis stream; device tokens now name the company; compose gets a `worker` service and CI a Redis service | First part of the attendance step |

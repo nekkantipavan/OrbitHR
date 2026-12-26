@@ -17,13 +17,19 @@ import type {
   OrgUnit,
   OvertimeReport,
   Page,
+  PayComponent,
+  PayrollRun,
+  PayrollRunDetail,
+  PayslipDetail,
   Person,
   PersonDocument,
   Plant,
   Roster,
   RotationPattern,
+  SalaryRow,
   Shift,
   Statutory,
+  StatutoryRuleRow,
   UnmatchedPunch,
 } from "./types";
 
@@ -406,4 +412,79 @@ export function useLeaveBalances(personId: string, enabled: boolean) {
     enabled,
     queryFn: () => api<LeaveBalance[]>(`/people/${personId}/leave-balances`),
   });
+}
+
+export function usePayComponents(enabled = true) {
+  return useQuery({ queryKey: ["pay-components"], enabled, queryFn: () => api<PayComponent[]>("/pay-components") });
+}
+export function useSavePayComponent(id?: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      id
+        ? api<PayComponent>(`/pay-components/${id}`, { method: "PATCH", body })
+        : api<PayComponent>("/pay-components", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["pay-components"] }),
+  });
+}
+export function useStatutoryRules() {
+  return useQuery({ queryKey: ["statutory-rules"], queryFn: () => api<StatutoryRuleRow[]>("/statutory-rules") });
+}
+export function useAddRule() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api<StatutoryRuleRow>("/statutory-rules", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["statutory-rules"] }),
+  });
+}
+export function useSalary(personId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["salary", personId],
+    enabled,
+    queryFn: () => api<SalaryRow[]>(`/people/${personId}/salary`),
+  });
+}
+export function useAssignSalary(personId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api<SalaryRow>(`/people/${personId}/salary`, { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["salary", personId] }),
+  });
+}
+export function usePayrollRuns() {
+  return useQuery({ queryKey: ["payroll-runs"], queryFn: () => api<PayrollRun[]>("/payroll-runs") });
+}
+export function useCreateRun() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { year: number; month: number; plant: string }) =>
+      api<PayrollRun>("/payroll-runs", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["payroll-runs"] }),
+  });
+}
+export function usePayrollRun(id: string) {
+  return useQuery({ queryKey: ["payroll-run", id], queryFn: () => api<PayrollRunDetail>(`/payroll-runs/${id}`) });
+}
+function refreshRun(client: ReturnType<typeof useQueryClient>, id: string) {
+  client.invalidateQueries({ queryKey: ["payroll-run", id] });
+  client.invalidateQueries({ queryKey: ["payroll-runs"] });
+  client.invalidateQueries({ queryKey: ["payslip"] });
+}
+export function useBuildRun(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (allow_unresolved: boolean) =>
+      api<PayrollRun>(`/payroll-runs/${id}/generate`, { method: "POST", body: { allow_unresolved } }),
+    onSuccess: () => refreshRun(client, id),
+  });
+}
+export function useApproveRun(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<PayrollRun>(`/payroll-runs/${id}/approve`, { method: "POST", body: {} }),
+    onSuccess: () => refreshRun(client, id),
+  });
+}
+export function usePayslip(id: string) {
+  return useQuery({ queryKey: ["payslip", id], queryFn: () => api<PayslipDetail>(`/payslips/${id}`) });
 }

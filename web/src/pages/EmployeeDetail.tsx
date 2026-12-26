@@ -5,6 +5,7 @@ import {
   useAddBadge,
   useAddBankAccount,
   useAddContact,
+  useAssignSalary,
   useBadges,
   useBankAccounts,
   useChangeJob,
@@ -14,9 +15,11 @@ import {
   useMe,
   useOrgLists,
   usePatterns,
+  usePayComponents,
   usePerson,
   useRemoveContact,
   useRemoveDocument,
+  useSalary,
   useShifts,
   useSaveStatutory,
   useStatutory,
@@ -27,6 +30,7 @@ import {
 import type { Contact, Person } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { ShiftChip } from "../components/ShiftChip";
+import { rupees } from "../lib/money";
 
 const KIND: Record<Contact["kind"], string> = {
   mobile: "Mobile",
@@ -104,6 +108,7 @@ export function EmployeeDetail() {
       {can("people.sensitive.view") && <BankPanel id={id} canManage={can("people.sensitive.manage")} />}
       {can("people.sensitive.view") && <DocumentsPanel id={id} canManage={can("people.sensitive.manage")} />}
       {can("leave.view") && <LeaveBalancesPanel id={id} />}
+      {can("payroll.view") && <SalaryPanel id={id} canManage={can("payroll.manage")} />}
       {can("attendance.view") && <BadgesPanel id={id} canManage={can("attendance.manage")} />}
     </div>
   );
@@ -650,6 +655,76 @@ function LeaveBalancesPanel({ id }: { id: string }) {
           </li>
         ))}
       </ul>
+    </Panel>
+  );
+}
+
+function SalaryPanel({ id, canManage }: { id: string; canManage: boolean }) {
+  const salary = useSalary(id, true);
+  const components = usePayComponents(canManage);
+  const assign = useAssignSalary(id);
+  const [from, setFrom] = useState("");
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [flags, setFlags] = useState({ pf_applicable: true, esi_applicable: true, pt_applicable: true });
+  const active = (components.data ?? []).filter((c) => c.is_active);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const lines = active.filter((c) => amounts[c.id]).map((c) => ({ component: c.id, amount: amounts[c.id] }));
+    assign.mutate({ valid_from: from, lines, ...flags }, { onSuccess: () => setAmounts({}) });
+  }
+
+  return (
+    <Panel title="Salary">
+      {salary.data?.length === 0 && <p className="text-sm text-ink-soft">No salary set yet.</p>}
+      <ul className="divide-y divide-line text-sm">
+        {salary.data?.map((a) => (
+          <li key={a.id} className="py-2">
+            <p className="font-medium">
+              From {a.valid_from}
+              {a.valid_to ? ` to ${a.valid_to}` : ", current"}: {rupees(a.monthly_gross)} a month
+            </p>
+            <p className="text-ink-soft tabular-nums">
+              {a.lines.map((l) => `${l.component.name} ${rupees(l.amount)}`).join(", ")}
+              {!a.pf_applicable && ", no Provident Fund"}
+              {!a.esi_applicable && ", no ESI"}
+              {!a.pt_applicable && ", no Professional Tax"}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {canManage && (
+        <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-3" noValidate>
+          <Field label="Salary from">
+            <input type="date" className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} />
+          </Field>
+          {active.map((c) => (
+            <Field key={c.id} label={`Amount for ${c.name}`}>
+              <input inputMode="decimal" className={inputClass} value={amounts[c.id] ?? ""} onChange={(e) => setAmounts({ ...amounts, [c.id]: e.target.value })} />
+            </Field>
+          ))}
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm sm:col-span-3">
+            {(
+              [
+                ["pf_applicable", "Provident Fund applies"],
+                ["esi_applicable", "ESI applies"],
+                ["pt_applicable", "Professional Tax applies"],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="flex items-center gap-2">
+                <input type="checkbox" checked={flags[key]} onChange={(e) => setFlags({ ...flags, [key]: e.target.checked })} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="sm:col-span-3">
+            <button type="submit" className={buttonClass} disabled={assign.isPending}>
+              Save salary
+            </button>
+            <FormError message={assign.error?.message} />
+          </div>
+        </form>
+      )}
     </Panel>
   );
 }

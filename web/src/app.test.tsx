@@ -869,3 +869,206 @@ describe("leave", () => {
     expect(screen.getByText(/No yearly limit, 0.0 taken/)).toBeInTheDocument();
   });
 });
+
+describe("payroll", () => {
+  const meWith = (permissions: string[]) => ({ ...me, permissions });
+  const plants = [{ id: "pl1", code: "P1", name: "Main Plant", state: "Telangana" }];
+  const slipRow = (over = {}) => ({
+    id: "s1",
+    person: { id: "p1", employee_code: "EMP-1", name: "Asha Rao" },
+    paid_days: "28.0", lop_days: "3.0", gross: "1445200.00", deductions: "1710.00", net: "1443490.00", employer_cost: "1960.00", warnings: 0,
+    ...over,
+  });
+  const run = (over = {}) => ({
+    id: "r1", year: 2025, month: 1, plant: { id: "pl1", name: "Main Plant" }, status: "draft",
+    created_by_id: "someone", generated_by_id: "someone", generated_at: "2025-02-01T10:00:00Z", approved_by_id: null, approved_at: null,
+    summary: { payslips: 1, gross: "1445200.00", net: "1443490.00", no_salary: [], unresolved: 0, missing_rules: [] },
+    ...over,
+  });
+
+  beforeEach(() => {
+    document.cookie = "csrftoken=abc";
+  });
+
+  it("creates a payroll run for a plant and month and lists runs with their state", async () => {
+    const posts: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["payroll.view", "payroll.manage", "org.view"]) };
+      if (url.endsWith("/plants")) return { body: plants };
+      if (url.endsWith("/payroll-runs") && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return { status: 201, body: run() };
+      }
+      if (url.endsWith("/payroll-runs")) return { body: [run({ generated_at: null, summary: {} }), run({ id: "r0", month: 12, year: 2024, status: "approved" })] };
+      return { status: 404 };
+    });
+    renderApp("/payroll");
+    const user = userEvent.setup();
+    expect(await screen.findByRole("link", { name: "January 2025, Main Plant" })).toBeInTheDocument();
+    expect(screen.getByText("Not built yet")).toBeInTheDocument();
+    expect(screen.getByText("Approved")).toBeInTheDocument();
+    await screen.findByRole("option", { name: "Main Plant" });
+    await user.clear(screen.getByLabelText("Month"));
+    await user.type(screen.getByLabelText("Month"), "2025-01");
+    await user.click(screen.getByRole("button", { name: "Create run" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({ year: 2025, month: 1, plant: "pl1" });
+  });
+
+  it("builds a run accepting unsettled days and shows the payslips in rupees", async () => {
+    const builds: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["payroll.view", "payroll.manage"]) };
+      if (url.endsWith("/payroll-runs/r1/generate")) {
+        builds.push(JSON.parse(String(init?.body)));
+        return { body: run() };
+      }
+      if (url.endsWith("/payroll-runs/r1")) return { body: { ...run({ summary: { payslips: 1, gross: "1445200.00", net: "1443490.00", no_salary: ["EMP-9"], unresolved: 1, missing_rules: ["pt"] } }), payslips: [slipRow()] } };
+      return { status: 404 };
+    });
+    renderApp("/payroll/r1");
+    const user = userEvent.setup();
+    expect(await screen.findByRole("heading", { name: "January 2025, Main Plant" })).toBeInTheDocument();
+    expect(screen.getByText("₹14,45,200.00", { selector: "td" })).toBeInTheDocument();
+    expect(screen.getByText(/No salary is set for: EMP-9/)).toBeInTheDocument();
+    expect(screen.getByText(/No rule is in force this month for: Professional Tax/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Accept unsettled days as unpaid"));
+    await user.click(screen.getByRole("button", { name: "Build again" }));
+    await waitFor(() => expect(builds).toHaveLength(1));
+    expect(builds[0]).toEqual({ allow_unresolved: true });
+    expect(screen.queryByRole("button", { name: "Approve run" })).not.toBeInTheDocument(); // no approve permission
+  });
+
+  it("offers approval to someone who did not prepare the run, and not to the person who did", async () => {
+    const approvals: string[] = [];
+    const make = (preparedBy: string) =>
+      mockApi((url, init) => {
+        if (url.endsWith("/auth/me")) return { body: meWith(["payroll.view", "payroll.approve"]) };
+        if (url.endsWith("/approve") && init?.method === "POST") {
+          approvals.push(url);
+          return { body: run({ status: "approved" }) };
+        }
+        if (url.endsWith("/payroll-runs/r1")) return { body: { ...run({ created_by_id: preparedBy, generated_by_id: preparedBy }), payslips: [slipRow()] } };
+        return { status: 404 };
+      });
+
+    make("u1"); // the signed-in user prepared it
+    const first = renderApp("/payroll/r1");
+    expect(await screen.findByText(/someone else has to approve it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve run" })).not.toBeInTheDocument();
+    first.unmount();
+
+    make("someone-else");
+    renderApp("/payroll/r1");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Approve run" }));
+    await waitFor(() => expect(approvals).toHaveLength(1));
+  });
+
+  it("shows a payslip with earnings, deductions, net pay and the warnings", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["payroll.view"]) };
+      if (url.endsWith("/payslips/s1"))
+        return {
+          body: {
+            ...slipRow({ gross: "16000.00", deductions: "1710.00", net: "14290.00" }),
+            run: run(), days_in_month: 31,
+            snapshot: { warnings: ["No Professional Tax rule for Telangana, so none was worked out."], unresolved_days: ["2025-01-10"], rules: {} },
+            lines: [
+              { code: "BASIC", name: "Basic", kind: "earning", amount: "12000.00", basis: "Fixed" },
+              { code: "PF_EE", name: "Provident Fund (employee)", kind: "deduction", amount: "1440.00", basis: "12% of 12000" },
+              { code: "PF_ER", name: "Provident Fund (employer)", kind: "employer", amount: "1440.00", basis: "" },
+            ],
+          },
+        };
+      return { status: 404 };
+    });
+    renderApp("/payroll/payslips/s1");
+    expect(await screen.findByRole("heading", { name: "Payslip for Asha Rao, January 2025" })).toBeInTheDocument();
+    expect(screen.getByText("Net pay ₹14,290.00")).toBeInTheDocument();
+    expect(screen.getByText("Gross ₹16,000.00")).toBeInTheDocument();
+    expect(screen.getByText("Provident Fund (employee)")).toBeInTheDocument();
+    expect(screen.getByText(/Paid by the employer on top/)).toBeInTheDocument();
+    expect(screen.getByText(/No Professional Tax rule for Telangana/)).toBeInTheDocument();
+    expect(screen.getByText(/Unsettled days counted as unpaid: 2025-01-10/)).toBeInTheDocument();
+  });
+
+  it("adds a pay component and a Professional Tax rule from the settings page", async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["payroll.view", "payroll.manage"]) };
+      if (init?.method === "POST") {
+        posts.push({ url, body: JSON.parse(String(init.body)) });
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/pay-components")) return { body: [{ id: "c1", code: "BASIC", name: "Basic", kind: "earning", pf_wage: true, esi_wage: true, prorate: true, sort_order: 100, is_active: true }] };
+      if (url.endsWith("/statutory-rules")) return { body: [{ id: "q1", kind: "pf", state: "", effective_from: "2020-01-01", rules: { wage_ceiling: 15000, employee_rate: "12" } }] };
+      return { status: 404 };
+    });
+    renderApp("/settings/payroll");
+    const user = userEvent.setup();
+    expect(await screen.findByText(/BASIC, Earning, PF wage, ESI wage/)).toBeInTheDocument();
+    expect(screen.getByText(/from 2020-01-01: wage ceiling 15000, employee rate 12/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Component code"), "canteen");
+    await user.type(screen.getByLabelText("Component name"), "Canteen");
+    await user.selectOptions(screen.getByLabelText("Kind"), "deduction");
+    await user.click(screen.getByLabelText("Reduced for unpaid days"));
+    await user.click(screen.getByRole("button", { name: "Add component" }));
+    await waitFor(() => expect(posts.some((p) => p.url.endsWith("/pay-components"))).toBe(true));
+    expect(posts.find((p) => p.url.endsWith("/pay-components"))?.body).toEqual({
+      code: "canteen", name: "Canteen", kind: "deduction", pf_wage: false, esi_wage: false, prorate: false,
+    });
+
+    await user.selectOptions(screen.getByLabelText("Rule"), "pt");
+    await user.type(screen.getByLabelText("Effective from (first of a month)"), "2025-04-01");
+    await user.type(screen.getByLabelText("State"), "Telangana");
+    await user.type(screen.getByLabelText(/^Slabs, one per line/), "0, 15000, 0{Enter}15000, , 200");
+    await user.click(screen.getByRole("button", { name: "Add rule version" }));
+    await waitFor(() => expect(posts.some((p) => p.url.endsWith("/statutory-rules"))).toBe(true));
+    expect(posts.find((p) => p.url.endsWith("/statutory-rules"))?.body).toEqual({
+      kind: "pt", state: "Telangana", effective_from: "2025-04-01",
+      rules: { slabs: [{ from: 0, to: 15000, amount: 0 }, { from: 15000, to: null, amount: 200 }] },
+    });
+  });
+
+  it("shows salary history on the employee page and saves a new salary", async () => {
+    const posts: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["people.view", "payroll.view", "payroll.manage"]) };
+      if (url.endsWith("/people/p1/salary") && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/people/p1/salary"))
+        return { body: [{ id: "a1", valid_from: "2024-01-01", valid_to: null, pf_applicable: true, esi_applicable: false, pt_applicable: true, monthly_gross: "16000.00",
+          lines: [{ component: { id: "c1", code: "BASIC", name: "Basic", kind: "earning" }, amount: "12000.00" }] }] };
+      if (url.endsWith("/pay-components")) return { body: [{ id: "c1", code: "BASIC", name: "Basic", kind: "earning", pf_wage: true, esi_wage: true, prorate: true, sort_order: 1, is_active: true }, { id: "c2", code: "OLD", name: "Old", kind: "earning", pf_wage: false, esi_wage: false, prorate: true, sort_order: 2, is_active: false }] };
+      if (url.endsWith("/people/p1")) return { body: person() };
+      return { body: [] };
+    });
+    renderApp("/employees/p1");
+    const user = userEvent.setup();
+    expect(await screen.findByText(/From 2024-01-01, current: ₹16,000.00 a month/)).toBeInTheDocument();
+    expect(screen.getByText(/no ESI/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Amount for Old")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Salary from"), "2025-04-01");
+    await user.type(screen.getByLabelText("Amount for Basic"), "13000");
+    await user.click(screen.getByLabelText("ESI applies"));
+    await user.click(screen.getByRole("button", { name: "Save salary" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({ valid_from: "2025-04-01", lines: [{ component: "c1", amount: "13000" }], pf_applicable: true, esi_applicable: false, pt_applicable: true });
+  });
+
+  it("hides payroll from people without the permission", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["people.view"]) };
+      if (url.includes("/people")) return { body: { count: 0, next: null, previous: null, results: [] } };
+      return { status: 403 };
+    });
+    renderApp("/employees");
+    await screen.findByRole("heading", { name: /employees/i });
+    expect(screen.queryByRole("link", { name: "Payroll" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Payroll settings" })).not.toBeInTheDocument();
+  });
+});

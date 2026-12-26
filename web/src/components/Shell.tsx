@@ -3,16 +3,18 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useLogout, useMe } from "../api/hooks";
 import { CommandPalette } from "./CommandPalette";
 
-const PLANNED = ["Payroll"];
+const PLANNED: string[] = [];
 
 const LINKS = [
   { to: "/employees", label: "Employees", needs: "people.view" },
   { to: "/roster", label: "Roster", needs: "roster.view" },
   { to: "/attendance", label: "Attendance", needs: "attendance.view" },
   { to: "/leave", label: "Leave", needs: "leave.view" },
+  { to: "/payroll", label: "Payroll", needs: "payroll.view" },
   { to: "/settings/shifts", label: "Shifts", needs: "shifts.view" },
   { to: "/settings/attendance", label: "Attendance settings", needs: "attendance.view" },
   { to: "/settings/leave", label: "Leave settings", needs: "leave.view" },
+  { to: "/settings/payroll", label: "Payroll settings", needs: "payroll.view" },
 ];
 
 export function Shell() {

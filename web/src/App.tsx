@@ -6,6 +6,10 @@ import { AttendanceSettings } from "./pages/AttendanceSettings";
 import { Corrections } from "./pages/Corrections";
 import { EmployeeDetail } from "./pages/EmployeeDetail";
 import { Employees } from "./pages/Employees";
+import { Payroll } from "./pages/Payroll";
+import { PayrollRunPage } from "./pages/PayrollRun";
+import { PayrollSettings } from "./pages/PayrollSettings";
+import { PayslipPage } from "./pages/Payslip";
 import { Leave } from "./pages/Leave";
 import { LeaveSettings } from "./pages/LeaveSettings";
 import { Login } from "./pages/Login";
@@ -34,6 +38,10 @@ export function App() {
           <Route path="/settings/attendance" element={<AttendanceSettings />} />
           <Route path="/leave" element={<Leave />} />
           <Route path="/settings/leave" element={<LeaveSettings />} />
+          <Route path="/payroll" element={<Payroll />} />
+          <Route path="/payroll/payslips/:id" element={<PayslipPage />} />
+          <Route path="/payroll/:id" element={<PayrollRunPage />} />
+          <Route path="/settings/payroll" element={<PayrollSettings />} />
           <Route path="/settings/shifts" element={<Shifts />} />
         </Route>
       </Route>
