@@ -270,3 +270,17 @@ def test_recomputing_a_day_is_repeatable(acme, world):
         services.compute_day(p, MON)
         assert AttendanceDay.objects.filter(person=p, date=MON).count() == 1
         assert services.local_date(at(MON, 23, 0)) == MON and timedelta(0) == timedelta(0)
+
+
+def test_a_punch_today_does_not_create_an_absent_row_for_tomorrow(acme, world, settings):
+    from django.utils import timezone
+
+    p = world["day"]
+    now = timezone.now().astimezone(IST)
+    with tenant_context(acme.id):
+        services.record_punch(
+            uid="live", device_code="gate-1", badge_id="B-DAY", method="rfid", punched_at=now, received_at=now
+        )
+        dates = set(AttendanceDay.objects.filter(person=p).values_list("date", flat=True))
+    assert now.date() in dates
+    assert now.date() + timedelta(days=1) not in dates

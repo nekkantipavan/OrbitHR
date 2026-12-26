@@ -92,7 +92,11 @@ def compute_day(person, day: date) -> AttendanceDay | None:
     shift = slot.shift
     grace = timedelta(minutes=policy.grace_minutes)
 
-    approved = Regularisation.objects.filter(person=person, date=day, status=Regularisation.Status.APPROVED).first()
+    approved = (
+        Regularisation.objects.filter(person=person, date=day, status=Regularisation.Status.APPROVED)
+        .order_by("-decided_at")
+        .first()
+    )
     if approved:
         first_in, last_out, count = approved.requested_in, approved.requested_out, 2
     else:
@@ -155,9 +159,11 @@ def compute_day(person, day: date) -> AttendanceDay | None:
 
 def recompute_around(person, moment: datetime) -> None:
     """A punch can belong to the day before, the day of or the day after its calendar date (night shifts)."""
-    centre = local_date(moment)
+    centre, today = local_date(moment), local_date(timezone.now())
     for offset in (-1, 0, 1):
-        compute_day(person, centre + timedelta(days=offset))
+        day = centre + timedelta(days=offset)
+        if day <= today:  # a day that has not happened yet is not "absent"
+            compute_day(person, day)
 
 
 @transaction.atomic

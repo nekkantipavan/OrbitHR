@@ -1,0 +1,21 @@
+from django.urls import path
+from rest_framework.routers import SimpleRouter
+
+from . import api
+
+router = SimpleRouter(trailing_slash=False)
+router.register("devices", api.DeviceViewSet, basename="device")
+
+urlpatterns = [
+    path("attendance", api.DailyView.as_view()),
+    path("attendance/process", api.ProcessView.as_view()),
+    path("attendance/overtime", api.OvertimeView.as_view()),
+    path("attendance/policy", api.PolicyView.as_view()),
+    path("attendance/unmatched-punches", api.UnmatchedPunchView.as_view()),
+    path("people/<uuid:person_id>/attendance", api.PersonAttendanceView.as_view()),
+    path("people/<uuid:person_id>/badges", api.BadgeList.as_view()),
+    path("badges/<uuid:pk>/deactivate", api.BadgeDeactivate.as_view()),
+    path("regularisations", api.RegularisationListCreate.as_view()),
+    path("regularisations/<uuid:pk>/decide", api.RegularisationDecide.as_view()),
+    *router.urls,
+]
