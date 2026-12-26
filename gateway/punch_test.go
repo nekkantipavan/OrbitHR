@@ -26,7 +26,7 @@ func (r *recordingPublisher) Publish(_ context.Context, p Punch) error {
 }
 
 func newServer(pub *recordingPublisher) http.Handler {
-	auth := TokenTable{"gate-1": "gate-1-secret-token", "gate-2": "gate-2-secret-token"}
+	auth := TokenTable{"acme/gate-1": "gate-1-secret-token", "acme/gate-2": "gate-2-secret-token", "globex/gate-1": "globex-1-secret-token"}
 	return (&Server{Auth: auth, Publisher: pub, Now: func() time.Time { return fixedNow }}).Handler()
 }
 
@@ -53,7 +53,7 @@ func TestAcceptsAValidPunch(t *testing.T) {
 		t.Fatalf("published %d punches, want 1", len(pub.got))
 	}
 	p := pub.got[0]
-	if p.DeviceID != "gate-1" || p.BadgeID != "B-1001" || p.Method != "rfid" {
+	if p.Tenant != "acme" || p.DeviceID != "gate-1" || p.BadgeID != "B-1001" || p.Method != "rfid" {
 		t.Errorf("unexpected punch %+v", p)
 	}
 	if !p.ReceivedAt.Equal(fixedNow) {
@@ -80,6 +80,19 @@ func TestResendingTheSamePunchGivesTheSameID(t *testing.T) {
 	}
 	if pub.got[0].ID == pub.got[2].ID {
 		t.Error("the same badge on another device is a different punch")
+	}
+}
+
+func TestTheCompanyComesFromTheTokenToo(t *testing.T) {
+	pub := &recordingPublisher{}
+	h := newServer(pub)
+	post(h, "Bearer gate-1-secret-token", goodBody)
+	post(h, "Bearer globex-1-secret-token", goodBody) // same device name, same badge, same time, other company
+	if pub.got[0].Tenant != "acme" || pub.got[1].Tenant != "globex" {
+		t.Fatalf("tenants = %q, %q", pub.got[0].Tenant, pub.got[1].Tenant)
+	}
+	if pub.got[0].ID == pub.got[1].ID {
+		t.Error("two companies' punches must never share an id")
 	}
 }
 
@@ -148,8 +161,16 @@ func TestParseTokenTable(t *testing.T) {
 	if _, err := ParseTokenTable(""); err == nil {
 		t.Error("an empty configuration must be refused")
 	}
-	table, err := ParseTokenTable("gate-1:0123456789abcdef, gate-2:fedcba9876543210")
+	for _, bad := range []string{"gate-1:0123456789abcdef", "/gate-1:0123456789abcdef", "acme/:0123456789abcdef"} {
+		if _, err := ParseTokenTable(bad); err == nil {
+			t.Errorf("%q must be refused: every device belongs to a company (company/device:token)", bad)
+		}
+	}
+	table, err := ParseTokenTable("acme/gate-1:0123456789abcdef, acme/gate-2:fedcba9876543210")
 	if err != nil || len(table) != 2 {
 		t.Fatalf("table = %v, err = %v", table, err)
+	}
+	if d, ok := table.DeviceFor("fedcba9876543210"); !ok || d.Tenant != "acme" || d.ID != "gate-2" {
+		t.Errorf("device = %+v, ok = %v", d, ok)
 	}
 }

@@ -22,7 +22,7 @@ transport, students, teaching) are out. India only.
 | Tenants, login by company code, row-level security | Done, 38 backend tests |
 | Org structure (plants, departments, designations, grades, cost centres) | Done, read-only API |
 | People and dated employment history | Done: list, create, edit basic details and change job, in the API and the web detail page. Not yet: ending employment (exit), correcting past job periods |
-| Go punch gateway (`POST /v1/punches`) | Done, logs punches only (no stream yet) |
+| Go punch gateway (`POST /v1/punches`) | Done: device tokens carry the company (`company/device:token`); punches go to the Redis stream `punches` (tested against a real Redis; 503 when Redis is down so devices retry); without `REDIS_ADDR` it only logs, for local work |
 | React shell: sign-in, employee list, employee detail, command palette | Done |
 | CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
 | Shift master, rotation patterns and weekly roster | Done, API and web (Shifts settings page, Roster page, job form uses the shift master). Shifts are company data; SS, MS and GS are only starting rows. Shift times are empty until entered. Not yet: rest rule at the MS to SS changeover, grace and break minutes |
@@ -64,6 +64,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Gateway publishes punches to a Redis stream; device tokens now name the company; compose gets a `worker` service and CI a Redis service | First part of the attendance step |
 | 26 Dec 2026 | Shifts and roster: new apps `shifts` (shift master, rotation patterns) and `rostering` (weekly roster, day overrides); `Employment.default_shift` replaced by a shift link or a rotation pattern, existing values converted by the migration; four new permissions; hardcoded SS, MS and GS removed from the web app; layer order now core, accounts, org, shifts, people, rostering | Next step in the plan; shift times are now data, which removed the blocker |
 | 26 Dec 2026 | Edit a person's basic details (`PATCH /people/<id>`, audited by field name only; status and a full replace are refused) and change job from the web (new Basic details and Change job panels) | Next step in the plan |
 | 26 Dec 2026 | Field encryption: `EncryptedCharField` for PAN, UAN, PF, ESI and bank account numbers; keys from `ORBIT_FIELD_KEYS` with rotation (`reencrypt_fields`); migration encrypts existing rows; duplicate-account check moved from a database constraint into code | Required before any real employee data |

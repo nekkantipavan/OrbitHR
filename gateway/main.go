@@ -12,8 +12,7 @@ import (
 	"time"
 )
 
-// logPublisher writes each punch as a JSON line. It stands in until punches are sent to
-// the Redis stream the Django workers read (Phase 2).
+// logPublisher writes each punch as a JSON line. It is only for local work without Redis: punches are not kept.
 type logPublisher struct{ log *slog.Logger }
 
 func (p logPublisher) Publish(_ context.Context, punch Punch) error {
@@ -38,9 +37,21 @@ func main() {
 		addr = ":8081"
 	}
 
+	var publisher Publisher = logPublisher{log}
+	if redisAddr := os.Getenv("REDIS_ADDR"); redisAddr != "" {
+		stream := os.Getenv("GATEWAY_STREAM")
+		if stream == "" {
+			stream = "punches"
+		}
+		publisher = &RedisPublisher{Addr: redisAddr, Password: os.Getenv("REDIS_PASSWORD"), Stream: stream}
+		log.Info("publishing punches to redis", slog.String("addr", redisAddr), slog.String("stream", stream))
+	} else {
+		log.Warn("REDIS_ADDR is not set: punches are only logged and will be lost")
+	}
+
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           (&Server{Auth: tokens, Publisher: logPublisher{log}, Now: time.Now}).Handler(),
+		Handler:           (&Server{Auth: tokens, Publisher: publisher, Now: time.Now}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,

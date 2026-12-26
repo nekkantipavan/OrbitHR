@@ -20,11 +20,15 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U orbit" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
     env:
       POSTGRES_HOST: localhost
       POSTGRES_USER: orbit
       POSTGRES_PASSWORD: orbit
       DJANGO_DEBUG: "1"
+      REDIS_URL: redis://localhost:6379/0
     defaults:
       run:
         working-directory: backend
