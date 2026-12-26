@@ -45,6 +45,7 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - Leave rules at the pilot: which leave types and yearly days, whether weekly offs count inside a leave range, accrual and carry forward, which holidays. The current defaults are in `docs/ARCHITECTURE.md` 5.5 and are all editable data except the counting rule.
 - Payroll at the pilot: which pay components and how salaries are split (basic, HRA and so on), the PF, ESI and Professional Tax figures for their states, whether weekly offs and holidays are paid, how overtime is paid, the pay cycle and cut-off day.
 - Pilot plants, go-live date, devices in use.
+- The newer screens (org chart to POSH) have not been checked in a real browser at desktop or phone widths.
 - Hiring, training, appraisal, letters, POSH: these are first versions built without a written specification. Confirm the fields, stages, rating scale, letter wording, and who sits on the POSH committee. An HR administrator can grant the committee role (it is audited); decide whether that is acceptable.
 - Not built: notifications, documents beyond employee files and letters, helpdesk, announcements, appraisal self-review, training certificates.
 - Expenses: categories, limits, whether a receipt is required, and whether claims are paid with salary (today they are only marked paid; receipts cannot be attached yet).
@@ -77,6 +78,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Phone-width and label fixes on the newer screens, from reading the code. Change Log row still to be copied into the Build Plan | No browser could be installed where the work was done |
 | 26 Dec 2026 | Basic versions of hiring, training, appraisal, letters, POSH complaints (new app `talent`) and headcount analytics; new permissions and a `posh_committee` role that HR administrators do not hold by default (run `sync_roles`); access tests updated for that rule. Change Log row still to be copied into the Build Plan | Reference areas; built from general practice, the pilot's needs are not known yet |
 | 26 Dec 2026 | Expense claims (new app `expenses`) and one approvals list (new app `inbox`); three `expenses.*` permissions, run `sync_roles` after updating. Change Log row still to be copied into the Build Plan | Reference areas |
 | 26 Dec 2026 | Exit: `POST /people/<id>/exit` and `GET /people/<id>/settlement`, panel on the employee profile. Change Log row still to be copied into the Build Plan | Reference area; payroll and returns already use the last working day |

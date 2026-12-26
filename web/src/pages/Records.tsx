@@ -217,8 +217,11 @@ export function Analytics() {
             <ul className="space-y-2 text-sm">
               {rows.map((r) => (
                 <li key={r.name} className="flex items-center gap-3">
-                  <span className="w-40 truncate">{r.name}</span>
-                  <span aria-hidden className="h-2 rounded-full bg-ink" style={{ width: `${(60 * r.count) / Math.max(d.headcount, 1)}%` }} />
+                  <span className="w-28 shrink-0 truncate capitalize sm:w-40">{r.name.replace("_", " ")}</span>
+                  {/* the bar fills what is left, so it never pushes past a phone's edge */}
+                  <span aria-hidden className="min-w-0 flex-1">
+                    <span className="block h-2 rounded-full bg-ink" style={{ width: `${(100 * r.count) / Math.max(d.headcount, 1)}%` }} />
+                  </span>
                   <span>{r.count}</span>
                 </li>
               ))}

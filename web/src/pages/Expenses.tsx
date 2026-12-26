@@ -31,7 +31,7 @@ export function Expenses() {
                 </span>
               </span>
               <span className="flex items-center gap-3">
-                <Pill tone={TONE[c.status]}>{c.status}</Pill>
+                <Pill tone={TONE[c.status]}>{c.status.charAt(0).toUpperCase() + c.status.slice(1)}</Pill>
                 {can("expenses.approve") && c.status === "pending" && c.requested_by_id !== me?.id && (
                   <>
                     <button type="button" className="underline" onClick={() => act.mutate({ id: c.id, action: "approve" })}>

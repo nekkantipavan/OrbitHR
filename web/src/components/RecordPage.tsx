@@ -58,7 +58,7 @@ export function RecordSection({ title, path, fields, line, change, canManage, hi
       <ul className="divide-y divide-line text-sm">
         {(list.data ?? []).map((row) => (
           <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-            <span>{line(row)}</span>
+            <span className="min-w-0 break-words">{line(row)}</span>
             {change && canManage && (
               <Select
                 aria-label={`${change.label} of ${line(row)}`}
@@ -67,7 +67,7 @@ export function RecordSection({ title, path, fields, line, change, canManage, hi
               >
                 {change.options.map((o) => (
                   <option key={o} value={o}>
-                    {o}
+                    {o.charAt(0).toUpperCase() + o.slice(1)}
                   </option>
                 ))}
               </Select>
