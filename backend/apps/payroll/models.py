@@ -78,7 +78,7 @@ class SalaryLine(TenantModel):
 
 
 class StatutoryRule(TenantModel):
-    """A dated version of a pay rule (PF, ESI, Professional Tax, Overtime). Rates and slabs change,
+    """A dated version of a pay rule (PF, ESI, Professional Tax, Overtime, Labour Welfare Fund). Rates and slabs change,
     so they are data a company can add a new version of, never code."""
 
     class Kind(models.TextChoices):
@@ -86,9 +86,12 @@ class StatutoryRule(TenantModel):
         ESI = "esi"
         PT = "pt"
         OT = "ot"
+        LWF = "lwf"
 
     kind = models.CharField(max_length=4, choices=Kind.choices)
-    state = models.CharField(max_length=60, blank=True, help_text="Professional Tax only: the plant's state.")
+    state = models.CharField(
+        max_length=60, blank=True, help_text="Professional Tax and Labour Welfare Fund: the plant's state."
+    )
     effective_from = models.DateField(help_text="First of a month.")
     rules = models.JSONField()
 
@@ -134,7 +137,9 @@ class Payslip(TenantModel):
     gross = models.DecimalField(max_digits=12, decimal_places=2)
     deductions = models.DecimalField(max_digits=12, decimal_places=2)
     net = models.DecimalField(max_digits=12, decimal_places=2)
-    employer_cost = models.DecimalField(max_digits=12, decimal_places=2, help_text="Employer PF and ESI.")
+    employer_cost = models.DecimalField(
+        max_digits=12, decimal_places=2, help_text="Employer PF, ESI and Labour Welfare Fund."
+    )
     snapshot = models.JSONField(default=dict, blank=True)
 
     class Meta:

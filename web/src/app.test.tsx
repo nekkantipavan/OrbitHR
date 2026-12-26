@@ -1172,6 +1172,33 @@ describe("payroll", () => {
     expect(screen.getByRole("link", { name: "Download bank file (CSV)" })).toHaveAttribute("href", "/api/v1/payroll-runs/r1/bank-advice.csv");
   });
 
+  it("adds a Labour Welfare Fund rule with its months and state", async () => {
+    const posts: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["payroll.view", "payroll.manage"]) };
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/pay-components") || url.endsWith("/statutory-rules")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/settings/payroll");
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("Rule"), "lwf");
+    await user.type(screen.getByLabelText("Effective from (first of a month)"), "2025-01-01");
+    await user.type(screen.getByLabelText("State"), "Telangana");
+    await user.type(screen.getByLabelText(/Months taken/), "6, 12");
+    await user.type(screen.getByLabelText("Employee amount"), "2");
+    await user.type(screen.getByLabelText("Employer amount"), "5");
+    await user.click(screen.getByRole("button", { name: "Add rule version" }));
+    await waitFor(() =>
+      expect(posts).toEqual([
+        { kind: "lwf", state: "Telangana", effective_from: "2025-01-01", rules: { employee_amount: "2", employer_amount: "5", months: [6, 12] } },
+      ]),
+    );
+  });
+
   it("adds a pay component and a Professional Tax rule from the settings page", async () => {
     const posts: { url: string; body: unknown }[] = [];
     mockApi((url, init) => {

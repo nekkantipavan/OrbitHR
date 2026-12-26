@@ -339,3 +339,42 @@ def test_pension_wage_has_its_own_ceiling_when_the_company_enters_one(acme, worl
     pf = hr.get(f"{API}/payslips/{slip_id}").json()["snapshot"]["pf"]
     assert (pf["wage"], pf["eps_wage"], pf["edli_wage"]) == ("30000", "15000", "15000")
     assert (pf["employer"], pf["pension_part"], pf["provident_part"]) == ("3600", "1250", "2350")
+
+
+def test_labour_welfare_fund_is_taken_only_in_the_months_the_state_rule_names(acme, world):
+    hr = logged_in_client(acme)
+    basic = component(hr).json()["id"]
+    body = {"kind": "lwf", "state": "Telangana", "effective_from": "2020-01-01"}
+    rules = {"months": [1, 12], "employee_amount": "20", "employer_amount": "40"}
+    assert hr.post(f"{API}/statutory-rules", {**body, "rules": rules}, format="json").status_code == 201
+    for bad in ({**rules, "months": []}, {**rules, "months": [13]}, {"months": [1]}):
+        later = {**body, "effective_from": "2024-01-01", "rules": bad}
+        assert hr.post(f"{API}/statutory-rules", later, format="json").status_code == 400, bad
+    assert hr.post(f"{API}/statutory-rules", {**body, "state": "", "rules": rules}, format="json").status_code == 400
+    set_salary(hr, world["person"], basic)
+    with tenant_context(acme.id):
+        present_all_january(world["person"])
+    run_id = new_run(hr, world).json()["id"]
+    hr.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json")
+    row = hr.get(f"{API}/payroll-runs/{run_id}").json()["payslips"][0]
+    assert (row["deductions"], row["net"], row["employer_cost"]) == ("20.00", "11980.00", "40.00")
+
+    # February is not one of the rule's months
+    body = {"year": 2025, "month": 2, "plant": str(world["plant"].id)}
+    february = hr.post(f"{API}/payroll-runs", body, format="json").json()["id"]
+    hr.post(f"{API}/payroll-runs/{february}/generate", {"allow_unresolved": True}, format="json")
+    assert hr.get(f"{API}/payroll-runs/{february}").json()["payslips"][0]["employer_cost"] == "0.00"
+
+
+def test_labour_welfare_fund_skips_wages_above_the_rules_ceiling(acme, world):
+    hr = logged_in_client(acme)
+    basic = component(hr).json()["id"]
+    rules = {"months": [1], "employee_amount": "20", "employer_amount": "40", "wage_ceiling": 10000}
+    body = {"kind": "lwf", "state": "Telangana", "effective_from": "2020-01-01", "rules": rules}
+    assert hr.post(f"{API}/statutory-rules", body, format="json").status_code == 201
+    set_salary(hr, world["person"], basic)
+    with tenant_context(acme.id):
+        present_all_january(world["person"])
+    run_id = new_run(hr, world).json()["id"]
+    hr.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json")
+    assert hr.get(f"{API}/payroll-runs/{run_id}").json()["payslips"][0]["employer_cost"] == "0.00"

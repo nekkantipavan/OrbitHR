@@ -18,7 +18,7 @@ data (`StatutoryRule`), never from code:
   rule nothing is paid and the payslip warns if there was overtime.
 
 Not built yet: arrears for a mid-month revision (the salary in force on the last day is used for
-the whole month), Labour Welfare Fund, TDS, bonus, gratuity, loans, bank and return files.
+the whole month), TDS, bonus, gratuity, loans, bank and return files.
 """
 
 from dataclasses import dataclass, field
@@ -210,19 +210,32 @@ def _check_slabs(rules: dict) -> None:
         raise PayrollRuleError("The last slab must have no upper limit.")
 
 
+STATE_KINDS = ("pt", "lwf")
+
+
+def _check_lwf(rules: dict) -> None:
+    months = rules.get("months")
+    if not isinstance(months, list) or not months or any(m not in range(1, 13) for m in months):
+        raise PayrollRuleError("Say in which months (1 to 12) the Labour Welfare Fund is taken.")
+    for key in ("employee_amount", "employer_amount", *(["wage_ceiling"] if "wage_ceiling" in rules else [])):
+        _number(rules, key)
+
+
 def add_rule(*, kind: str, state: str, effective_from: date, rules: dict) -> StatutoryRule:
     if kind not in StatutoryRule.Kind.values:
         raise PayrollRuleError("Unknown rule kind.")
     if effective_from.day != 1:
         raise PayrollRuleError("A rule version starts on the first day of a month.")
-    if kind == "pt" and not state.strip():
-        raise PayrollRuleError("Professional Tax rules are per state. Say which state.")
-    if kind != "pt" and state:
-        raise PayrollRuleError("Only Professional Tax rules have a state.")
+    if kind in STATE_KINDS and not state.strip():
+        raise PayrollRuleError("Professional Tax and Labour Welfare Fund rules are per state. Say which state.")
+    if kind not in STATE_KINDS and state:
+        raise PayrollRuleError("Only Professional Tax and Labour Welfare Fund rules have a state.")
     if not isinstance(rules, dict):
         raise PayrollRuleError("The rule must be an object.")
     if kind == "pt":
         _check_slabs(rules)
+    elif kind == "lwf":
+        _check_lwf(rules)
     else:
         for key in REQUIRED[kind] + tuple(k for k in OPTIONAL.get(kind, ()) if k in rules):
             _number(rules, key)
@@ -233,7 +246,7 @@ def add_rule(*, kind: str, state: str, effective_from: date, rules: dict) -> Sta
 
 def rule_for(kind: str, month_start: date, state: str = "") -> StatutoryRule | None:
     found = StatutoryRule.objects.filter(kind=kind, effective_from__lte=month_start)
-    found = found.filter(state__iexact=state) if kind == "pt" else found.filter(state="")
+    found = found.filter(state__iexact=state) if kind in STATE_KINDS else found.filter(state="")
     return found.order_by("-effective_from").first()
 
 
@@ -411,6 +424,21 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
                         )
                     break
 
+    # Labour Welfare Fund: a flat amount from both sides, only in the months the state's rule names. Not every
+    # state has one, so a missing rule is not warned about.
+    lwf = rules.get("lwf")
+    if lwf and gross > 0 and run.month in lwf.rules["months"]:
+        r = lwf.rules
+        ceiling = r.get("wage_ceiling")
+        if ceiling is None or gross <= Decimal(str(ceiling)):
+            ee, er = rupee(r["employee_amount"]), rupee(r["employer_amount"])
+            deductions += ee
+            employer += er
+            basis = f"{state} rule for this month"
+            lines.append(_line(slip, "LWF_EE", "Labour Welfare Fund (employee)", "deduction", ee, 630, basis))
+            lines.append(_line(slip, "LWF_ER", "Labour Welfare Fund (employer)", "employer", er, 720, basis))
+            snapshot_rules["lwf"] = lwf.effective_from.isoformat()
+
     slip.gross, slip.deductions, slip.net, slip.employer_cost = gross, deductions, gross - deductions, employer
     slip.snapshot = {
         "salary_from": assignment.valid_from.isoformat(),
@@ -446,6 +474,7 @@ def generate(run: PayrollRun, *, allow_unresolved: bool = False, generated_by=No
         "esi": rule_for("esi", start),
         "pt": rule_for("pt", start, run.plant.state),
         "ot": rule_for("ot", start),
+        "lwf": rule_for("lwf", start, run.plant.state),
     }
 
     work, no_salary, blocked = [], [], []
@@ -483,7 +512,7 @@ def generate(run: PayrollRun, *, allow_unresolved: bool = False, generated_by=No
         "unresolved": unresolved_people,
         "gross": str(total_gross),
         "net": str(total_net),
-        "missing_rules": [k for k, v in rules.items() if v is None and k != "ot"],
+        "missing_rules": [k for k, v in rules.items() if v is None and k not in ("ot", "lwf")],
     }
     run.generated_by_id = generated_by
     run.generated_at = timezone.now()

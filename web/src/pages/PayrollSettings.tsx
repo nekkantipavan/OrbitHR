@@ -6,7 +6,7 @@ import { buttonClass, Field, FormError, inputClass, Panel } from "../components/
 import { PageHeader } from "../components/ui";
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
-const RULE_NAME = { pf: "Provident Fund", esi: "ESI", pt: "Professional Tax", ot: "Overtime" } as const;
+const RULE_NAME = { pf: "Provident Fund", esi: "ESI", pt: "Professional Tax", ot: "Overtime", lwf: "Labour Welfare Fund" } as const;
 
 export function PayrollSettings() {
   const { data: me } = useMe();
@@ -175,10 +175,17 @@ const PF_FIELDS = [
 ] as const;
 // left out of the rule when empty, so the server uses the main wage ceiling
 const OPTIONAL = new Set(["eps_wage_ceiling", "edli_wage_ceiling"]);
+const byState = (kind: string) => kind === "pt" || kind === "lwf";
 const ESI_FIELDS = [
   ["wage_threshold", "Wage threshold"],
   ["employee_rate", "Employee rate (%)"],
   ["employer_rate", "Employer rate (%)"],
+] as const;
+
+const LWF_FIELDS = [
+  ["employee_amount", "Employee amount"],
+  ["employer_amount", "Employer amount"],
+  ["wage_ceiling", "Only up to gross pay of (optional)"],
 ] as const;
 
 const OT_FIELDS = [
@@ -189,17 +196,26 @@ const OT_FIELDS = [
 
 function AddRule() {
   const add = useAddRule();
-  const [kind, setKind] = useState<"pf" | "esi" | "pt" | "ot">("pf");
+  const [kind, setKind] = useState<"pf" | "esi" | "pt" | "ot" | "lwf">("pf");
+  const [months, setMonths] = useState("");
   const [state, setState] = useState("");
   const [from, setFrom] = useState("");
   const [nums, setNums] = useState<Record<string, string>>({});
   const [slabs, setSlabs] = useState("");
-  const fields = kind === "pf" ? PF_FIELDS : kind === "esi" ? ESI_FIELDS : kind === "ot" ? OT_FIELDS : [];
+  const fields = kind === "pf" ? PF_FIELDS : kind === "esi" ? ESI_FIELDS : kind === "ot" ? OT_FIELDS : kind === "lwf" ? LWF_FIELDS : [];
   function submit(e: FormEvent) {
     e.preventDefault();
-    const rules = kind === "pt" ? { slabs: parseSlabs(slabs) } : Object.fromEntries(fields.filter(([k]) => !OPTIONAL.has(k) || nums[k]?.trim()).map(([k]) => [k, nums[k] ?? ""]));
+    // the Labour Welfare Fund's wage limit is optional too (the other rules' wage ceilings are not)
+    const optional = (k: string) => OPTIONAL.has(k) || (kind === "lwf" && k === "wage_ceiling");
+    const numbers = Object.fromEntries(fields.filter(([k]) => !optional(k) || nums[k]?.trim()).map(([k]) => [k, nums[k] ?? ""]));
+    const rules =
+      kind === "pt"
+        ? { slabs: parseSlabs(slabs) }
+        : kind === "lwf"
+          ? { ...numbers, months: months.split(",").map((m) => Number(m.trim())).filter(Boolean) }
+          : numbers;
     add.mutate(
-      { kind, state: kind === "pt" ? state : "", effective_from: from, rules },
+      { kind, state: byState(kind) ? state : "", effective_from: from, rules },
       {
         onSuccess: () => {
           setNums({});
@@ -211,17 +227,23 @@ function AddRule() {
   return (
     <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-4" noValidate>
       <Field label="Rule">
-        <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as "pf" | "esi" | "pt" | "ot")}>
+        <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as "pf" | "esi" | "pt" | "ot" | "lwf")}>
           <option value="pf">Provident Fund</option>
           <option value="esi">ESI</option>
           <option value="pt">Professional Tax</option>
           <option value="ot">Overtime</option>
+          <option value="lwf">Labour Welfare Fund</option>
         </select>
       </Field>
       <Field label="Effective from (first of a month)">
         <input type="date" className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} />
       </Field>
-      {kind === "pt" && (
+      {kind === "lwf" && (
+        <Field label="Months taken (numbers, for example 6, 12)">
+          <input className={inputClass} value={months} onChange={(e) => setMonths(e.target.value)} />
+        </Field>
+      )}
+      {byState(kind) && (
         <Field label="State">
           <input className={inputClass} value={state} onChange={(e) => setState(e.target.value)} />
         </Field>

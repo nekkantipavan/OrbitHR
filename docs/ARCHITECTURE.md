@@ -203,6 +203,8 @@ Column lists are intentionally short. Full column design happens when each modul
 
 Rules (`apps/payroll/services.py`): paid days come from attendance (present 1, half day 0.5, weekly off and holiday 1, paid leave 1, unpaid leave and absent 0). A missing punch or a day with no record stops the run unless the person building it accepts those days as unpaid. Days before joining or after leaving are not counted, and a person moving plant is paid by each plant's run for the days spent there. An earning is the full monthly amount times paid days over the days in the month, rounded to the rupee; fixed amounts can be exempted. Provident Fund is worked on the PF wage capped at the rule's ceiling. ESI applies only while the full-month ESI wage is within the threshold, is worked on the earned wage and rounded up. Professional Tax is a slab on earned gross using the rule for the plant's state, and a missing rule gives no tax line and a warning on the payslip. The rule version in force on the first of the month is used and its date is kept in the payslip snapshot. A run is prepared by one person and approved by another. Salary amounts are never written to the audit trail. Permissions: `payroll.view`, `payroll.manage`, `payroll.approve`; the Viewer role has none of them. No rates are built into the code: each company enters its own rule versions.
 
+Labour Welfare Fund: a per-state `lwf` rule (`months`, `employee_amount`, `employer_amount`, optional `wage_ceiling` on gross) adds an employee deduction and an employer amount in those months only.
+
 Overtime pay: an `ot` rule (multiplier, days divisor, hours per day) pays the month's attendance overtime minutes at multiplier x (full-month PF-wage components / days / hours) per hour, as the `OT` earning line; it counts as ESI wage and gross but not PF wage. No rule means no pay, with a payslip warning only when overtime exists.
 
 Payslip PDFs (`apps/payroll/pdf.py`, reportlab): `GET /payslips/<id>/pdf` and `GET /payroll-runs/<id>/payslips.pdf` (one page per person), permission `payroll.view`, only once the run is approved. Drawn from the saved lines and snapshot, never recalculated; amounts as "Rs." with Indian digit grouping and net pay in words.
@@ -214,7 +216,7 @@ Return files: `GET /payroll-runs/<id>/return-files` (preview: counts and who is 
 Not yet: see 6.5.
 
 ### 6.5 Payroll and compliance (first part built, see 5.6)
-- Still planned: arrears for mid-month revisions, salary structures shared by grade, Labour Welfare Fund, TDS, bonus, gratuity, loans and advances, bank transfer file, ECR and ESI return files, challans, payslip PDF, variance report between months, full and final settlement.
+- Still planned: arrears for mid-month revisions, salary structures shared by grade, TDS, bonus, gratuity, loans and advances, bank transfer file, ECR and ESI return files, challans, payslip PDF, variance report between months, full and final settlement.
 - Rules live in data tables with effective dates, not in code, because rates and slabs change.
 
 ### 6.6 Other HR modules (order set in the Build Plan)
