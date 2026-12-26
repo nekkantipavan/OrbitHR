@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "apps.shifts",
     "apps.people",
     "apps.rostering",
+    "apps.leave",
     "apps.attendance",
 ]
 

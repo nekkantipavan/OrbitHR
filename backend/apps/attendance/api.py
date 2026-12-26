@@ -23,7 +23,7 @@ from .serializers import (
     regularisation_json,
 )
 
-STATUSES = ["present", "half_day", "absent", "off", "missing_punch"]
+STATUSES = ["present", "half_day", "absent", "off", "missing_punch", "leave", "holiday"]
 MAX_DAYS = 93
 
 

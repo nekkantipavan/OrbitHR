@@ -18,11 +18,15 @@ PERMISSIONS = {
     "attendance.manage": "Manage devices and badges, process days, change attendance rules",
     "attendance.regularise": "Request a correction to a day's attendance",
     "attendance.approve": "Approve or reject attendance corrections",
+    "leave.view": "View leave requests, balances, leave types and holidays",
+    "leave.request": "Enter or cancel a leave request for an employee",
+    "leave.approve": "Approve or reject leave requests",
+    "leave.manage": "Manage leave types and holidays",
     "access.manage": "See roles and decide who holds them",
     "audit.view": "View the audit trail",
 }
 
 SYSTEM_ROLES = {
     "hr_admin": ("HR administrator", sorted(PERMISSIONS)),
-    "viewer": ("Viewer", ["org.view", "people.view", "roster.view", "shifts.view", "attendance.view"]),
+    "viewer": ("Viewer", ["org.view", "people.view", "roster.view", "shifts.view", "attendance.view", "leave.view"]),
 }

@@ -1,0 +1,169 @@
+"""Leave rules. Leave is counted in working days: the days the person was scheduled to work, less holidays.
+
+A day off on the roster is not counted, and neither is a company holiday for the person's plant. A person with
+no schedule at all (no shift and no rotation) has every day counted, because nothing says which days are off.
+The leave year is the calendar year. There is no accrual or carry forward yet: each type has a yearly limit.
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import Q, Sum
+from django.dispatch import Signal
+from django.utils import timezone
+
+from apps.people.models import Person
+from apps.rostering import services as roster
+from apps.rostering.models import RosterOverride
+
+from .models import Holiday, LeaveRequest, LeaveType
+
+MAX_DAYS = 366
+
+# Sent when approved leave starts or stops covering days: person_id, start, end. Attendance listens.
+leave_changed = Signal()
+# Sent when a holiday is added, changed or removed: plant_id (None means every plant), date.
+holidays_changed = Signal()
+
+Status = LeaveRequest.Status
+
+
+class LeaveRuleError(ValueError):
+    """A request or decision breaks a leave rule. The message is written for the person using the app."""
+
+
+def holiday_on(plant_id, day: date) -> Holiday | None:
+    return Holiday.objects.filter(date=day).filter(Q(plant__isnull=True) | Q(plant_id=plant_id)).first()
+
+
+def approved_leave_on(person, day: date) -> LeaveRequest | None:
+    return (
+        LeaveRequest.objects.filter(person=person, status=Status.APPROVED, start_date__lte=day, end_date__gte=day)
+        .select_related("leave_type")
+        .first()
+    )
+
+
+def _count(person, start: date, end: date) -> tuple[Decimal, bool]:
+    """(working days, whether the person had a job on any day of the range)."""
+    jobs = list(roster.jobs_between(start, end, person=person))
+    overrides = {o.date: o for o in RosterOverride.objects.filter(person=person, date__range=(start, end))}
+    holidays = list(Holiday.objects.filter(date__range=(start, end)))
+    days, had_job = Decimal("0"), False
+    for offset in range((end - start).days + 1):
+        day = start + timedelta(days=offset)
+        job = roster.job_on(jobs, day)
+        if job is None:
+            continue
+        had_job = True
+        slot = roster.Slot(overrides[day].shift, roster.OVERRIDE) if day in overrides else roster.scheduled(job, day)
+        if slot.shift is None and slot.source is not None:
+            continue  # a planned day off
+        if any(h.date == day and (h.plant_id is None or h.plant_id == job.plant_id) for h in holidays):
+            continue
+        days += 1
+    return days, had_job
+
+
+def count_days(person, start: date, end: date, half_day: bool) -> Decimal:
+    days, _ = _count(person, start, end)
+    return Decimal("0.5") if half_day and days else days
+
+
+def balance(person, leave_type: LeaveType, year: int) -> dict:
+    def total(status):
+        return LeaveRequest.objects.filter(
+            person=person, leave_type=leave_type, status=status, start_date__year=year
+        ).aggregate(t=Sum("days"))["t"] or Decimal("0.0")
+
+    used, pending = total(Status.APPROVED), total(Status.PENDING)
+    quota = leave_type.annual_days
+    return {
+        "quota": quota,
+        "used": used,
+        "pending": pending,
+        "remaining": None if quota is None else quota - used - pending,
+    }
+
+
+@transaction.atomic
+def request_leave(*, person, leave_type, start, end, half_day, reason, requested_by) -> LeaveRequest:
+    if end < start:
+        raise LeaveRuleError("The first day must not be after the last day.")
+    if (end - start).days >= MAX_DAYS:
+        raise LeaveRuleError("A request can cover at most a year.")
+    if start.year != end.year:
+        raise LeaveRuleError("A request cannot run across two calendar years. Make one request for each year.")
+    if half_day and start != end:
+        raise LeaveRuleError("A half day must be for one day only.")
+    if not leave_type.is_active:
+        raise LeaveRuleError("This leave type is not in use.")
+    days, had_job = _count(person, start, end)
+    if not had_job:
+        raise LeaveRuleError("This person has no job on those dates.")
+    if days == 0:
+        raise LeaveRuleError("Those dates have no working days: they are days off or holidays.")
+    if half_day:
+        days = Decimal("0.5")
+    clash = LeaveRequest.objects.filter(
+        person=person, status__in=[Status.PENDING, Status.APPROVED], start_date__lte=end, end_date__gte=start
+    )
+    if clash.exists():
+        raise LeaveRuleError("This person already has leave requested for some of these days.")
+    left = balance(person, leave_type, start.year)["remaining"]
+    if left is not None and days > left:
+        raise LeaveRuleError(f"Not enough leave balance: {left} days left in {start.year}.")
+    return LeaveRequest.objects.create(
+        person=person,
+        leave_type=leave_type,
+        start_date=start,
+        end_date=end,
+        half_day=half_day,
+        days=days,
+        reason=reason.strip(),
+        requested_by_id=requested_by,
+    )
+
+
+def _announce(req: LeaveRequest) -> None:
+    leave_changed.send(sender=LeaveRequest, person_id=req.person_id, start=req.start_date, end=req.end_date)
+
+
+@transaction.atomic
+def decide(req: LeaveRequest, *, decided_by, approve: bool, note: str) -> LeaveRequest:
+    if req.status != Status.PENDING:
+        raise LeaveRuleError("This request has already been decided or cancelled.")
+    if req.requested_by_id == decided_by:
+        raise LeaveRuleError("A request you raised has to be decided by someone else.")
+    req.status = Status.APPROVED if approve else Status.REJECTED
+    req.decided_by_id = decided_by
+    req.decided_at = timezone.now()
+    req.decision_note = note[:300]
+    req.save()
+    if approve:
+        _announce(req)
+    return req
+
+
+@transaction.atomic
+def cancel(req: LeaveRequest) -> LeaveRequest:
+    if req.status not in (Status.PENDING, Status.APPROVED):
+        raise LeaveRuleError(f"This request is {req.status} and cannot be cancelled.")
+    was_approved = req.status == Status.APPROVED
+    req.status = Status.CANCELLED
+    req.save()
+    if was_approved:
+        _announce(req)
+    return req
+
+
+def announce_holiday(plant_id, day: date) -> None:
+    holidays_changed.send(sender=Holiday, plant_id=plant_id, date=day)
+
+
+def people_for_holiday(plant_id, day: date):
+    """People employed that day, at the plant if one is given."""
+    filters = {"plant_id": plant_id} if plant_id else {}
+    ids = roster.jobs_between(day, day, **filters).values_list("person_id", flat=True)
+    return Person.objects.filter(id__in=ids)

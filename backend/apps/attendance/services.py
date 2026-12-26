@@ -13,6 +13,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.leave import services as leave_services
 from apps.rostering import services as roster
 
 from .models import AttendanceDay, AttendancePolicy, Badge, Device, Punch, Regularisation
@@ -84,7 +85,7 @@ def _minutes(delta: timedelta) -> int:
 @transaction.atomic
 def compute_day(person, day: date) -> AttendanceDay | None:
     """Works out and stores one person's day. Returns None (and stores nothing) if they had no job that day, or if
-    the day is today or later and nothing has been punched yet."""
+    the day is today or later and nothing has been punched yet (approved leave and holidays still show)."""
     has_job, slot = roster.plan_on(person, day)
     if not has_job:
         AttendanceDay.objects.filter(person=person, date=day).delete()
@@ -111,13 +112,22 @@ def compute_day(person, day: date) -> AttendanceDay | None:
         first_in = times[0] if times else None
         last_out = times[-1] if count >= 2 else None
 
-    if count == 0 and approved is None and day >= local_date(timezone.now()):
+    idle = None  # why nobody punched: approved leave or a holiday (a planned day off stays Off)
+    if count == 0 and approved is None and not (shift is None and slot.source is not None):
+        if leave_services.approved_leave_on(person, day):
+            idle = Status.LEAVE
+        else:
+            job = roster.job_on(list(roster.jobs_between(day, day, person=person)), day)
+            if leave_services.holiday_on(job.plant_id, day):
+                idle = Status.HOLIDAY
+
+    if count == 0 and approved is None and idle is None and day >= local_date(timezone.now()):
         AttendanceDay.objects.filter(person=person, date=day).delete()  # today is not over: nobody is absent yet
         return None
 
     worked = late = early = overtime = 0
     if count == 0:
-        status = Status.ABSENT if shift is not None else Status.OFF
+        status = idle or (Status.ABSENT if shift is not None else Status.OFF)
     elif count == 1 or last_out is None:
         status = Status.MISSING_PUNCH
     else:

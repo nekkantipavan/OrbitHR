@@ -72,6 +72,7 @@ def test_grant_role_gives_an_existing_user_access():
     )
     assert client.get("/api/v1/auth/me").json()["permissions"] == [
         "attendance.view",
+        "leave.view",
         "org.view",
         "people.view",
         "roster.view",

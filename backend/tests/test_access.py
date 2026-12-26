@@ -24,7 +24,7 @@ def test_hr_admin_holds_every_permission_and_viewer_only_views(acme):
         admin = access.permissions_of_role("hr_admin")
         viewer = access.permissions_of_role("viewer")
     assert admin == set(PERMISSIONS)
-    assert viewer == {"people.view", "org.view", "shifts.view", "roster.view", "attendance.view"}
+    assert viewer == {"people.view", "org.view", "shifts.view", "roster.view", "attendance.view", "leave.view"}
 
 
 def test_each_company_has_its_own_roles(acme, globex):
@@ -61,7 +61,7 @@ def test_user_with_no_role_can_sign_in_but_reach_nothing(acme):
 def test_me_lists_the_users_permissions(acme):
     make_user(acme, roles=("viewer",))
     permissions = logged_in_client(acme).get("/api/v1/auth/me").json()["permissions"]
-    assert permissions == ["attendance.view", "org.view", "people.view", "roster.view", "shifts.view"]
+    assert permissions == ["attendance.view", "leave.view", "org.view", "people.view", "roster.view", "shifts.view"]
 
 
 def test_viewer_can_read_but_not_change(acme):
@@ -94,6 +94,7 @@ def test_roles_endpoint_needs_access_manage_and_lists_permissions(acme):
     by_code = {r["code"]: r for r in roles}
     assert by_code["viewer"]["permissions"] == [
         "attendance.view",
+        "leave.view",
         "org.view",
         "people.view",
         "roster.view",

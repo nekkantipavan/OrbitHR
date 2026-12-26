@@ -81,6 +81,8 @@ class AttendanceDay(TenantModel):
         ABSENT = "absent"
         OFF = "off"
         MISSING_PUNCH = "missing_punch"
+        LEAVE = "leave"
+        HOLIDAY = "holiday"
 
     person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="attendance_days")
     date = models.DateField()

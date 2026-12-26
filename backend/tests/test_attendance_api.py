@@ -67,6 +67,8 @@ def test_the_daily_list_shows_everyone_at_the_plant_with_their_day(acme, plant_w
         "absent": 0,
         "off": 0,
         "missing_punch": 1,
+        "leave": 0,
+        "holiday": 0,
         "not_processed": 0,
     }
 
