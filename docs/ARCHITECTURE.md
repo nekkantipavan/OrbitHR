@@ -10,7 +10,7 @@ Last updated: 26 Dec 2026 (employee record: contacts, statutory, bank built)
 
 | Part | Technology | State |
 | --- | --- | --- |
-| Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, employee detail (job, contacts, statutory, bank, documents, badges), shifts, roster, attendance (daily, corrections, overtime, settings), leave (requests, approvals, types, holidays, balances), payroll (runs, payslips, components, statutory rules, salary on the employee page), command palette |
+| Web app | React, TypeScript, Tailwind (`web/`) | Built: dashboard, sign-in, people list, employee detail (job, contacts, statutory, bank, documents, badges), shifts, roster, attendance (daily, corrections, overtime, settings), leave (requests, approvals, types, holidays, balances), payroll (runs, payslips, components, statutory rules, salary on the employee page), command palette |
 | Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, roles, org, people, shifts, roster, leave, attendance, payroll |
 | Database | PostgreSQL 16 | Built: 38 tables, 37 with row-level security (all but `core_tenant`) |
 | Device gateway | Go (`gateway/`) | Built: accepts and validates punches and publishes them to the Redis stream (503 to the device when Redis is down, so it retries) |
@@ -54,6 +54,10 @@ An app never imports one above it. Cross-app access goes through ids, service fu
 modules (and later CLMS and Asset Management) can be added without rewiring what exists.
 
 Shared code is in `backend/common/`: UUIDv7 ids, tenant helpers, the `BaseModel` and `TenantModel` base classes and the row-level-security helper.
+
+### 4.1 Web design system (Built)
+
+The web app follows one design language, taken from the reference HRMS screens: white page, Inter, a grouped sidebar (Overview, People, Time, Pay, Settings) with a dark pill for the open item, a top bar with breadcrumbs, search (Ctrl K) and the account menu, 24px panels, pill buttons and inputs, tinted numbered stat cards, status pills, tabs with an underline, tables with a grey header band, and month calendars (Monday first). Tokens are in `web/src/index.css`. Shared pieces: `components/ui.tsx` (PageHeader, StatCard, Pill, Avatar, SearchBox, EmptyState, Tabs, TabLinks, Pagination, Select, StatusPill, table classes), `components/Form.tsx` (inputs, buttons, Panel), `components/MonthCalendar.tsx`, `components/nav.ts` (menu and breadcrumbs). New pages use these; do not hand-roll headings, buttons or tables. Routes added by the polish: `/dashboard`, `/holidays`, `/attendance/calendar`, `/attendance/report`; employee detail uses `?tab=`.
 
 ## 5. Database: what exists today (Built)
 
@@ -146,6 +150,8 @@ Not yet: a minimum-rest rule at the MS to SS changeover, grace and break minutes
 How a day is worked out (`apps/attendance/services.py`): the day's punches are those between 4 hours before its shift starts and 6 hours after it ends, cut halfway between neighbouring shifts so every punch belongs to exactly one day (a night shift's morning punch belongs to the day it started). A day without shift times uses the calendar day. First punch is in, last is out. No punch is Absent on a scheduled day and Off otherwise; one punch is Missing punch; worked time at or above the full-day minutes is Present, at or above the half-day minutes Half day, else Absent. Late and left-early are counted beyond the grace period and need shift times. Overtime is time beyond the shift length (beyond the full-day minutes when the shift has no times, all of it on a day off) and counts only once it reaches the threshold. An approved correction replaces the punches. With no punches, a day covered by approved leave is On leave and a holiday for the person's plant is Holiday, even for today and future days; a planned day off stays Off. Days that have not happened yet are not worked out, and today stays unmarked (not Absent) until the first punch arrives.
 
 Flow: gateway, Redis stream `punches`, `consume_punches` (consumer group; a bad entry goes to `punches:dead` with the reason, a database failure is left pending and retried), `record_punch`, affected days recomputed. `compute_attendance --date` and the "Work out this day" button rebuild a day. Permissions: `attendance.view`, `.manage`, `.regularise`, `.approve`.
+
+Read endpoints beyond the day list: `GET /people/<id>/attendance?from=&to=` (one person's days, feeds the month calendar) and `GET /attendance/report?plant=&from=&to=` (per-person status counts, marked days and late totals for a date range, permission `attendance.view`).
 
 Leave and holidays feed the status (see 5.5). Not yet: weekly offs by rule, late-coming penalties, plant scoping, mobile or biometric enrolment.
 
