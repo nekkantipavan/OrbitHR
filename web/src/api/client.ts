@@ -1,5 +1,9 @@
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    public fields: Record<string, string> = {},
+  ) {
     super(message);
   }
 }
@@ -28,7 +32,12 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   });
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError(response.status, messageFrom(data) || `Request failed (${response.status})`);
+  if (!response.ok) {
+    const fields = fieldErrors(data);
+    const first = Object.entries(fields)[0];
+    const message = messageFrom(data) || (first ? `${label(first[0])}: ${first[1]}` : `Request failed (${response.status})`);
+    throw new ApiError(response.status, message, fields);
+  }
   return data as T;
 }
 
@@ -38,4 +47,22 @@ function messageFrom(data: unknown): string {
     if (typeof detail === "string") return detail;
   }
   return "";
+}
+
+function label(field: string): string {
+  const text = field.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Django REST Framework reports validation as {field: ["message", ...]}. */
+function fieldErrors(data: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (data && typeof data === "object") {
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+      if (key === "detail") continue;
+      const text = Array.isArray(value) ? String(value[0] ?? "") : typeof value === "string" ? value : "";
+      if (text) out[key] = text;
+    }
+  }
+  return out;
 }

@@ -124,3 +124,109 @@ describe("employee list", () => {
     await waitFor(() => expect(calls.some((c) => c.url.includes("search=rao"))).toBe(true));
   });
 });
+
+describe("employee detail", () => {
+  const detail = person();
+  const baseHandler =
+    (permissions: string[], extra: Handler = () => ({ status: 404 })): Handler =>
+    (url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions } };
+      if (url.endsWith("/people/p1")) return { body: detail };
+      if (url.endsWith("/people/p1/contacts") && (init?.method ?? "GET") === "GET") return { body: [] };
+      return extra(url, init);
+    };
+
+  beforeEach(() => {
+    document.cookie = "csrftoken=abc";
+  });
+
+  it("hides statutory and bank sections from a user without the sensitive permission", async () => {
+    mockApi(baseHandler(["people.view"]));
+    renderApp("/employees/p1");
+    expect(await screen.findByRole("heading", { name: "Asha Rao" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Contacts" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Statutory numbers" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Bank accounts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add contact" })).not.toBeInTheDocument();
+  });
+
+  it("saves statutory numbers and shows the server's validation message", async () => {
+    const puts: unknown[] = [];
+    mockApi(
+      baseHandler(["people.view", "people.sensitive.view", "people.sensitive.manage"], (url, init) => {
+        if (url.endsWith("/statutory") && init?.method === "PUT") {
+          const body = JSON.parse(String(init.body));
+          puts.push(body);
+          return body.pan === "BAD"
+            ? { status: 400, body: { pan: ["A PAN is 5 letters, 4 digits and 1 letter, like AAAPL1234C."] } }
+            : { body: { pan: body.pan, uan: "", pf_number: "", esi_number: "" } };
+        }
+        if (url.endsWith("/statutory")) return { body: { pan: "", uan: "", pf_number: "", esi_number: "" } };
+        if (url.endsWith("/bank-accounts")) return { body: [] };
+        return { status: 404 };
+      }),
+    );
+    renderApp("/employees/p1");
+    const user = userEvent.setup();
+    const pan = await screen.findByLabelText("PAN");
+    await user.type(pan, "BAD");
+    await user.click(screen.getByRole("button", { name: "Save numbers" }));
+    expect(await screen.findByText(/5 letters, 4 digits/)).toBeInTheDocument();
+    await user.clear(pan);
+    await user.type(pan, "AAAPL1234C");
+    await user.click(screen.getByRole("button", { name: "Save numbers" }));
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts[1]).toEqual({ pan: "AAAPL1234C" });
+  });
+
+  it("shows bank accounts masked and sends the full number only when adding", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockApi(
+      baseHandler(["people.view", "people.sensitive.view", "people.sensitive.manage"], (url, init) => {
+        if (url.endsWith("/statutory")) return { body: { pan: "", uan: "", pf_number: "", esi_number: "" } };
+        if (url.endsWith("/bank-accounts") && init?.method === "POST") {
+          posts.push(JSON.parse(String(init.body)));
+          return { status: 201, body: {} };
+        }
+        if (url.endsWith("/bank-accounts"))
+          return {
+            body: [{ id: "b1", holder_name: "Asha Rao", bank_name: "State Bank of India", account_number_masked: "XXXXXXXX3456", ifsc: "SBIN0001234", is_primary: true }],
+          };
+        return { status: 404 };
+      }),
+    );
+    renderApp("/employees/p1");
+    expect(await screen.findByText("XXXXXXXX3456")).toBeInTheDocument();
+    expect(screen.queryByText("123456783456")).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Account holder"), "Asha Rao");
+    await user.type(screen.getByLabelText("Bank name"), "SBI");
+    await user.type(screen.getByLabelText("Account number"), "123456783456");
+    await user.type(screen.getByLabelText("IFSC"), "SBIN0001234");
+    await user.click(screen.getByRole("button", { name: "Add bank account" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0].account_number).toBe("123456783456");
+  });
+
+  it("adds an emergency contact only after asking for a name", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockApi(
+      baseHandler(["people.view", "people.manage"], (url, init) => {
+        if (url.endsWith("/contacts") && init?.method === "POST") {
+          posts.push(JSON.parse(String(init.body)));
+          return { status: 201, body: {} };
+        }
+        return { status: 404 };
+      }),
+    );
+    renderApp("/employees/p1");
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("Type"), "emergency");
+    expect(screen.getByLabelText("Contact name")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Phone number"), "9876543210");
+    await user.type(screen.getByLabelText("Contact name"), "Ravi");
+    await user.click(screen.getByRole("button", { name: "Add contact" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatchObject({ kind: "emergency", contact_name: "Ravi", value: "9876543210" });
+  });
+});

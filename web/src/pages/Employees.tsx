@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { usePeople } from "../api/hooks";
 import type { Person } from "../api/types";
@@ -68,7 +68,11 @@ export function Employees() {
             {rows.map((p) => (
               <tr key={p.id} className="border-b border-line last:border-0 hover:bg-paper/60">
                 <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-ink-soft">{p.employee_code}</td>
-                <td className="whitespace-nowrap px-4 py-2.5 font-medium">{p.full_name}</td>
+                <td className="whitespace-nowrap px-4 py-2.5 font-medium">
+                  <Link to={`/employees/${p.id}`} className="text-action hover:underline">
+                    {p.full_name}
+                  </Link>
+                </td>
                 <td className="px-4 py-2.5">{p.current_job?.designation ?? "—"}</td>
                 <td className="px-4 py-2.5">
                   {p.current_job ? [p.current_job.plant, p.current_job.department].filter(Boolean).join(" · ") : "—"}

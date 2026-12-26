@@ -10,7 +10,7 @@ Last updated: 26 Dec 2026 (employee record: contacts, statutory, bank built)
 
 | Part | Technology | State |
 | --- | --- | --- |
-| Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, command palette |
+| Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, employee detail (job, contacts, statutory, bank), command palette |
 | Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, org, people |
 | Database | PostgreSQL 16 | Built: 17 tables with row-level security |
 | Device gateway | Go (`gateway/`) | Built: accepts and validates punches; does not store them yet |
@@ -101,9 +101,9 @@ Why employment is separate from the person: a promotion, transfer or shift chang
 | `accounts_userrole` | Which user holds which role | One row per user and role |
 | `core_auditlog` | Who (`actor_id`), what (`action`, `object_type`, `object_id`), the details (`changes`), when | The database refuses UPDATE and DELETE on it, for everyone |
 
-Permissions are a fixed list in code (`people.view`, `people.manage`, `people.sensitive.view`, `people.sensitive.manage`, `org.view`, `access.manage`, `audit.view`). After a release adds permissions, run `python manage.py sync_roles` to update every company's built-in roles. A viewset names the permission each action needs; an action with no entry is refused. Not yet built: limiting a role to one plant or department, and screens and API calls to create custom roles and assign them (today roles are granted by code and by `create_tenant`).
+Permissions are a fixed list in code (`people.view`, `people.manage`, `people.sensitive.view`, `people.sensitive.manage`, `org.view`, `access.manage`, `audit.view`). After a release adds permissions, run `python manage.py sync_roles` to update every company's built-in roles. Until user administration screens exist, `python manage.py grant_role <company> <username> <role>` (with `--revoke` to remove) assigns roles. A viewset names the permission each action needs; an action with no entry is refused. Not yet built: limiting a role to one plant or department, and screens and API calls to create custom roles and assign them (today roles are granted by code and by `create_tenant`).
 
-### 5.2 Employee record (Built, except documents)
+### 5.2 Employee record (Built, API and web screen, except documents)
 
 | Table | Holds | Key rules |
 | --- | --- | --- |

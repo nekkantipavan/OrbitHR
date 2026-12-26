@@ -43,3 +43,35 @@ def test_seed_demo_is_repeatable():
 def test_seed_demo_unknown_tenant():
     with pytest.raises(CommandError):
         call_command("seed_demo", "nosuch")
+
+
+def test_grant_role_gives_an_existing_user_access():
+    from rest_framework.test import APIClient
+
+    call_command("create_tenant", "zenith", "Zenith", "--admin", "boss", "--password", "a-long-secret-123")
+    tenant = Tenant.objects.get(code="zenith")
+    with tenant_context(tenant.id):
+        User.objects.create_user(tenant, "clerk", "another-secret-456")
+    call_command("grant_role", "zenith", "clerk", "viewer")
+    client = APIClient()
+    client.post(
+        "/api/v1/auth/login", {"tenant": "zenith", "username": "clerk", "password": "another-secret-456"}, format="json"
+    )
+    assert client.get("/api/v1/auth/me").json()["permissions"] == ["org.view", "people.view"]
+
+
+def test_grant_role_rejects_unknown_company_user_or_role():
+    call_command("create_tenant", "zenith", "Zenith", "--admin", "boss", "--password", "a-long-secret-123")
+    for args in (("nosuch", "boss", "viewer"), ("zenith", "ghost", "viewer"), ("zenith", "boss", "wizard")):
+        with pytest.raises(CommandError):
+            call_command("grant_role", *args)
+
+
+def test_revoke_flag_removes_the_role():
+    from apps.accounts import services as access
+
+    call_command("create_tenant", "zenith", "Zenith", "--admin", "boss", "--password", "a-long-secret-123")
+    call_command("grant_role", "zenith", "boss", "hr_admin", "--revoke")
+    tenant = Tenant.objects.get(code="zenith")
+    with tenant_context(tenant.id):
+        assert access.permissions_for(User.objects.get(username="boss")) == set()

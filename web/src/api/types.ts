@@ -23,3 +23,21 @@ export interface Person {
 
 export interface Page<T> { count: number; next: string | null; previous: string | null; results: T[] }
 export interface Plant { id: string; code: string; name: string; state: string }
+
+export interface Contact {
+  id: string;
+  kind: "mobile" | "email" | "address_current" | "address_permanent" | "emergency";
+  value: string;
+  contact_name: string;
+  relation: string;
+  is_primary: boolean;
+}
+export interface Statutory { pan: string; uan: string; pf_number: string; esi_number: string }
+export interface BankAccount {
+  id: string;
+  holder_name: string;
+  bank_name: string;
+  account_number_masked: string;
+  ifsc: string;
+  is_primary: boolean;
+}

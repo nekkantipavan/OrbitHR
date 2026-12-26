@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { Me, Page, Person, Plant } from "./types";
+import type { BankAccount, Contact, Me, Page, Person, Plant, Statutory } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -53,4 +53,48 @@ export function usePeople(search: string, page: number) {
 
 export function usePlants() {
   return useQuery({ queryKey: ["plants"], staleTime: 5 * 60_000, queryFn: () => api<Plant[]>("/plants") });
+}
+
+export function usePerson(id: string) {
+  return useQuery({ queryKey: ["person", id], queryFn: () => api<Person>(`/people/${id}`) });
+}
+
+export function useContacts(id: string) {
+  return useQuery({ queryKey: ["contacts", id], queryFn: () => api<Contact[]>(`/people/${id}/contacts`) });
+}
+export function useAddContact(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<Contact>) => api<Contact>(`/people/${id}/contacts`, { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["contacts", id] }),
+  });
+}
+export function useRemoveContact(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (contactId: string) => api<void>(`/people/${id}/contacts/${contactId}`, { method: "DELETE" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["contacts", id] }),
+  });
+}
+
+export function useStatutory(id: string, enabled: boolean) {
+  return useQuery({ queryKey: ["statutory", id], enabled, queryFn: () => api<Statutory>(`/people/${id}/statutory`) });
+}
+export function useSaveStatutory(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<Statutory>) => api<Statutory>(`/people/${id}/statutory`, { method: "PUT", body }),
+    onSuccess: (data) => client.setQueryData(["statutory", id], data),
+  });
+}
+
+export function useBankAccounts(id: string, enabled: boolean) {
+  return useQuery({ queryKey: ["bank", id], enabled, queryFn: () => api<BankAccount[]>(`/people/${id}/bank-accounts`) });
+}
+export function useAddBankAccount(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api<BankAccount>(`/people/${id}/bank-accounts`, { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["bank", id] }),
+  });
 }

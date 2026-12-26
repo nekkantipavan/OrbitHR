@@ -23,16 +23,16 @@ transport, students, teaching) are out. India only.
 | Org structure (plants, departments, designations, grades, cost centres) | Done, read-only API |
 | People and dated employment history | Done, list/create/change-job API |
 | Go punch gateway (`POST /v1/punches`) | Done, logs punches only (no stream yet) |
-| React shell: sign-in, employee list, command palette | Done, 9 tests |
+| React shell: sign-in, employee list, employee detail, command palette | Done |
 | CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
-| Employee record API: contacts, statutory IDs (PAN, UAN, PF, ESI), bank accounts (masked), with validation, permissions and audit | Done, backend only, 89 backend tests. Not yet: web screens, documents (needs file storage), field encryption |
+| Employee record API: contacts, statutory IDs (PAN, UAN, PF, ESI), bank accounts (masked), with validation, permissions and audit | Done, API and web detail page; 92 backend tests, 14 web tests. Not yet: documents (needs file storage), field encryption |
 | Roles, permissions (closed by default) and append-only audit log | Done, 58 backend tests, 10 web tests. Not yet built: plant/department scoping, screens to manage roles and users |
 
 ## Ongoing
-Employee record web screen (employee detail page: job, contacts, statutory, bank). Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
+Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
 
 ## Upcoming, in order
-1. Employee record: web screens for it (in progress), then documents with file storage, then field encryption.
+1. Employee record: documents with file storage, then field encryption, then editing a person's basic details and changing their job from the web.
 2. Shift master, rotation pattern and weekly roster. Shifts are company settings (code, times, ends-next-day flag), not hardcoded. This replaces the hardcoded SS, MS and GS in the backend and web app. Pilot company starts with SS, MS and GS created as data.
 3. Attendance: consume gateway punches through a Redis stream, daily attendance, regularisation, overtime.
 4. Leave and holidays.
@@ -65,6 +65,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Employee detail page in the web app (job, contacts, statutory numbers, bank accounts; sensitive sections only for users with the permission); `grant_role` command; web app no longer retries refused (4xx) requests | Found by running the real app: an existing demo admin had no role after RBAC, and a 403 hung on Loading |
 | 26 Dec 2026 | Employee record backend: contacts, statutory IDs, bank accounts; two new permissions (`people.sensitive.view` and `.manage`); `sync_roles` command; 3 tables; full account number never returned by the API | Next step in the plan |
 | 26 Dec 2026 | Roles, permissions and audit log: 4 new tables, every endpoint now needs a named permission, `/auth/me` returns permissions, `/roles` and `/audit-log` added, job and person changes are audited, web shows a no-permission message. Layer order changed to core, accounts, org, people | Next step in the plan; every later module needs it |
 | 26 Dec 2026 | Added `docs/ARCHITECTURE.md`: system overview, current tables, planned tables, hosting plan | Owner asked for the whole structure in one file |
