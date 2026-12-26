@@ -284,3 +284,17 @@ def test_a_punch_today_does_not_create_an_absent_row_for_tomorrow(acme, world, s
         dates = set(AttendanceDay.objects.filter(person=p).values_list("date", flat=True))
     assert now.date() in dates
     assert now.date() + timedelta(days=1) not in dates
+
+
+def test_a_day_that_has_not_ended_without_punches_is_not_marked_absent(acme, world):
+    from django.utils import timezone
+
+    today = timezone.now().astimezone(IST).date()
+    with tenant_context(acme.id):
+        services.compute_day(world["day"], today)
+        assert not AttendanceDay.objects.filter(person=world["day"], date=today).exists()
+        services.compute_day(world["day"], today - timedelta(days=1))
+        assert AttendanceDay.objects.get(person=world["day"], date=today - timedelta(days=1)).status in (
+            "absent",
+            "off",
+        )

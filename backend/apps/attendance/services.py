@@ -83,7 +83,8 @@ def _minutes(delta: timedelta) -> int:
 
 @transaction.atomic
 def compute_day(person, day: date) -> AttendanceDay | None:
-    """Works out and stores one person's day. Returns None (and stores nothing) if they had no job that day."""
+    """Works out and stores one person's day. Returns None (and stores nothing) if they had no job that day, or if
+    the day is today or later and nothing has been punched yet."""
     has_job, slot = roster.plan_on(person, day)
     if not has_job:
         AttendanceDay.objects.filter(person=person, date=day).delete()
@@ -109,6 +110,10 @@ def compute_day(person, day: date) -> AttendanceDay | None:
         count = len(times)
         first_in = times[0] if times else None
         last_out = times[-1] if count >= 2 else None
+
+    if count == 0 and approved is None and day >= local_date(timezone.now()):
+        AttendanceDay.objects.filter(person=person, date=day).delete()  # today is not over: nobody is absent yet
+        return None
 
     worked = late = early = overtime = 0
     if count == 0:
