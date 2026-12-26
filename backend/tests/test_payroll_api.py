@@ -1,0 +1,205 @@
+from datetime import date
+
+import pytest
+
+from apps.attendance.models import AttendanceDay
+from apps.core.models import AuditLog
+from apps.people.models import Employment, Person
+from common.tenancy import tenant_context
+
+from .conftest import logged_in_client, make_org, make_user
+
+pytestmark = pytest.mark.django_db
+
+API = "/api/v1"
+PF = {"wage_ceiling": 15000, "employee_rate": "12", "employer_rate": "12", "eps_rate": "8.33"}
+
+
+@pytest.fixture
+def world(acme):
+    make_user(acme)  # 'hr', an administrator
+    make_user(acme, "boss")
+    plant, dept, designation = make_org(acme)
+    with tenant_context(acme.id):
+        person = Person.objects.create(employee_code="E1", first_name="Asha")
+        Employment.objects.create(
+            person=person, designation=designation, plant=plant, org_unit=dept, valid_from=date(2024, 1, 1)
+        )
+    return {"plant": plant, "person": person}
+
+
+def present_all_january(person):
+    for n in range(1, 32):
+        AttendanceDay.objects.create(person=person, date=date(2025, 1, n), status="present")
+
+
+def set_salary(client, person, basic, amount="12000", valid_from="2024-01-01", **extra):
+    body = {"valid_from": valid_from, "lines": [{"component": basic, "amount": amount}], **extra}
+    return client.post(f"{API}/people/{person.id}/salary", body, format="json")
+
+
+def new_run(client, w):
+    body = {"year": 2025, "month": 1, "plant": str(w["plant"].id)}
+    return client.post(f"{API}/payroll-runs", body, format="json")
+
+
+def component(client, code="BASIC", **over):
+    body = {"code": code, "name": code.title(), "kind": "earning", "pf_wage": True, **over}
+    return client.post(f"{API}/pay-components", body, format="json")
+
+
+def test_only_people_with_payroll_permissions_can_see_pay(acme, world):
+    make_user(acme, "view", roles=("viewer",))
+    make_user(acme, "nobody", roles=())
+    for name in ("view", "nobody"):
+        client = logged_in_client(acme, name)
+        assert client.get(f"{API}/pay-components").status_code == 403
+        assert client.get(f"{API}/payroll-runs").status_code == 403
+        assert client.get(f"{API}/people/{world['person'].id}/salary").status_code == 403
+
+
+def test_pay_components_are_company_data(acme, world):
+    client = logged_in_client(acme)
+    created = component(client)
+    assert created.status_code == 201 and created.json()["code"] == "BASIC"
+    assert component(client).status_code == 400  # same code twice
+    assert component(client, "CANTEEN", kind="deduction").status_code == 400  # a deduction cannot be PF wage
+    ok = component(client, "CANTEEN", kind="deduction", pf_wage=False, prorate=False)
+    assert ok.status_code == 201
+    cid = created.json()["id"]
+    assert client.patch(f"{API}/pay-components/{cid}", {"code": "OTHER"}, format="json").status_code == 400
+    assert client.patch(f"{API}/pay-components/{cid}", {"kind": "deduction"}, format="json").status_code == 400
+    assert client.patch(f"{API}/pay-components/{cid}", {"is_active": False}, format="json").json()["is_active"] is False
+    assert [c["code"] for c in client.get(f"{API}/pay-components").json()] == ["BASIC", "CANTEEN"]
+
+
+def test_statutory_rules_are_validated_and_listed(acme, world):
+    client = logged_in_client(acme)
+    good = {"kind": "pf", "effective_from": "2025-01-01", "rules": PF}
+    assert client.post(f"{API}/statutory-rules", good, format="json").status_code == 201
+    assert client.post(f"{API}/statutory-rules", good, format="json").status_code == 400  # same version again
+    bad_day = {**good, "effective_from": "2025-03-15"}
+    assert client.post(f"{API}/statutory-rules", bad_day, format="json").status_code == 400
+    assert client.post(f"{API}/statutory-rules", {**good, "kind": "bogus"}, format="json").status_code == 400
+    slabs = [{"from": 0, "to": 15000, "amount": 0}, {"from": 15000, "to": None, "amount": 200}]
+    pt = {"kind": "pt", "state": "Telangana", "effective_from": "2025-01-01", "rules": {"slabs": slabs}}
+    assert client.post(f"{API}/statutory-rules", pt, format="json").status_code == 201
+    holes = [{"from": 0, "to": 10000, "amount": 0}, {"from": 12000, "to": None, "amount": 200}]
+    gap = {**pt, "state": "Karnataka", "rules": {"slabs": holes}}
+    assert client.post(f"{API}/statutory-rules", gap, format="json").status_code == 400
+    assert len(client.get(f"{API}/statutory-rules").json()) == 2
+    assert [r["kind"] for r in client.get(f"{API}/statutory-rules?kind=pt").json()] == ["pt"]
+
+
+def test_setting_a_salary_and_revising_it(acme, world):
+    client = logged_in_client(acme)
+    basic = component(client).json()["id"]
+    url = f"{API}/people/{world['person'].id}/salary"
+    first = set_salary(client, world["person"], basic)
+    assert first.status_code == 201
+    assert first.json()["monthly_gross"] == "12000.00"
+    second = set_salary(client, world["person"], basic, "13000", "2024-07-01", pf_applicable=False)
+    assert second.status_code == 201
+    history = client.get(url).json()
+    assert [h["valid_from"] for h in history] == ["2024-07-01", "2024-01-01"]
+    assert history[1]["valid_to"] == "2024-07-01" and history[0]["pf_applicable"] is False
+    assert set_salary(client, world["person"], basic, "1", "2024-03-01").status_code == 400
+    assert client.post(url, {"valid_from": "2025-01-01", "lines": []}, format="json").status_code == 400
+    with tenant_context(acme.id):
+        entry = AuditLog.objects.get(action="payroll.salary.assign", changes__valid_from="2024-01-01")
+        assert "12000" not in str(entry.changes)
+
+
+def test_a_run_from_creation_to_approval_by_a_second_person(acme, world):
+    hr, boss = logged_in_client(acme), logged_in_client(acme, "boss")
+    basic = component(hr).json()["id"]
+    hr.post(f"{API}/statutory-rules", {"kind": "pf", "effective_from": "2020-01-01", "rules": PF}, format="json")
+    set_salary(hr, world["person"], basic)
+    with tenant_context(acme.id):
+        present_all_january(world["person"])
+
+    made = new_run(hr, world)
+    assert made.status_code == 201
+    run_id = made.json()["id"]
+    assert new_run(hr, world).status_code == 400
+    assert hr.post(f"{API}/payroll-runs/{run_id}/approve").status_code == 400  # nothing built yet
+
+    built = hr.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json")
+    assert built.status_code == 200
+    assert built.json()["summary"]["payslips"] == 1 and built.json()["summary"]["missing_rules"] == ["esi", "pt"]
+
+    detail = hr.get(f"{API}/payroll-runs/{run_id}").json()
+    row = detail["payslips"][0]
+    assert (row["gross"], row["deductions"], row["net"]) == ("12000.00", "1440.00", "10560.00")
+    slip = hr.get(f"{API}/payslips/{row['id']}").json()
+    lines = [(x["code"], x["amount"]) for x in slip["lines"]]
+    assert lines == [("BASIC", "12000.00"), ("PF_EE", "1440.00"), ("PF_ER", "1440.00")]
+    assert slip["snapshot"]["rules"]["pf"] == "2020-01-01"
+
+    assert hr.post(f"{API}/payroll-runs/{run_id}/approve").status_code == 403  # the preparer cannot approve
+    done = boss.post(f"{API}/payroll-runs/{run_id}/approve")
+    assert done.status_code == 200 and done.json()["status"] == "approved"
+    assert hr.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json").status_code == 400
+    assert boss.post(f"{API}/payroll-runs/{run_id}/approve").status_code == 400
+    with tenant_context(acme.id):
+        actions = set(AuditLog.objects.values_list("action", flat=True))
+    assert {"payroll.run.create", "payroll.run.generate", "payroll.run.approve"} <= actions
+
+
+def test_unsettled_days_are_explained_and_can_be_accepted(acme, world):
+    hr = logged_in_client(acme)
+    basic = component(hr).json()["id"]
+    set_salary(hr, world["person"], basic)
+    run_id = hr.post(
+        f"{API}/payroll-runs", {"year": 2025, "month": 1, "plant": str(world["plant"].id)}, format="json"
+    ).json()["id"]
+    refused = hr.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json")
+    assert refused.status_code == 400 and "E1" in refused.json()["detail"]
+    accepted = hr.post(f"{API}/payroll-runs/{run_id}/generate", {"allow_unresolved": True}, format="json")
+    assert accepted.status_code == 200 and accepted.json()["summary"]["unresolved"] == 1
+    assert hr.get(f"{API}/payroll-runs/{run_id}").json()["payslips"][0]["paid_days"] == "0.0"
+
+
+def test_runs_and_payslips_of_another_company_are_invisible(acme, globex, world):
+    make_user(globex, "other")
+    hr = logged_in_client(acme)
+    run_id = hr.post(
+        f"{API}/payroll-runs", {"year": 2025, "month": 1, "plant": str(world["plant"].id)}, format="json"
+    ).json()["id"]
+    other = logged_in_client(globex, "other")
+    assert other.get(f"{API}/payroll-runs").json() == []
+    assert other.get(f"{API}/payroll-runs/{run_id}").status_code == 404
+
+
+def test_preparing_payroll_and_approving_it_are_separate_permissions(acme, world):
+    from apps.accounts import services as access
+    from apps.accounts.models import Role
+
+    make_user(acme, "prep", roles=())
+    with tenant_context(acme.id):
+        role = Role.objects.create(code="payroll-preparer", name="Payroll preparer")
+        access.set_role_permissions(role, ["payroll.view", "payroll.manage"])
+        from apps.accounts.models import User
+
+        access.grant_role(User.objects.get(username="prep"), "payroll-preparer")
+    hr, prep = logged_in_client(acme), logged_in_client(acme, "prep")
+    run_id = new_run(prep, world).json()["id"]  # may prepare
+    basic = component(hr).json()["id"]
+    set_salary(hr, world["person"], basic)
+    with tenant_context(acme.id):
+        present_all_january(world["person"])
+    assert prep.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json").status_code == 200
+    assert prep.post(f"{API}/payroll-runs/{run_id}/approve").status_code == 403  # may not approve
+    make_user(acme, "looker", roles=())
+    with tenant_context(acme.id):
+        from apps.accounts.models import User
+
+        lookers = Role.objects.create(code="payroll-looker", name="Payroll looker")
+        access.set_role_permissions(lookers, ["payroll.view"])
+        access.grant_role(User.objects.get(username="looker"), "payroll-looker")
+    looker = logged_in_client(acme, "looker")
+    assert looker.get(f"{API}/payroll-runs/{run_id}").status_code == 200
+    assert looker.post(f"{API}/payroll-runs/{run_id}/approve").status_code == 403  # someone else, but view only
+    assert looker.post(f"{API}/payroll-runs/{run_id}/generate", {}, format="json").status_code == 403
+    assert hr.post(f"{API}/payroll-runs/{run_id}/approve").status_code == 200  # hr did not prepare it
+    assert prep.post(f"{API}/people/{world['person'].id}/salary", {}, format="json").status_code == 400  # may manage

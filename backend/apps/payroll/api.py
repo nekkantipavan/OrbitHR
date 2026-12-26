@@ -1,0 +1,207 @@
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from rest_framework import mixins, status, viewsets
+from rest_framework.exceptions import APIException, PermissionDenied
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.permissions import PermissionByAction, PermissionByMethod
+from apps.core import audit
+from apps.people.models import Person
+
+from . import services
+from .models import PayComponent, PayrollRun, Payslip, SalaryAssignment, StatutoryRule
+from .serializers import (
+    PayComponentSerializer,
+    RunInput,
+    SalaryInput,
+    StatutoryRuleSerializer,
+    payslip_json,
+    payslip_row,
+    rule_json,
+    run_json,
+    salary_json,
+)
+
+
+class RuleBroken(APIException):
+    status_code = 400
+    default_detail = "This breaks a payroll rule."
+
+
+def _rules(call, *args, **kwargs):
+    try:
+        return call(*args, **kwargs)
+    except services.PayrollForbidden as exc:
+        raise PermissionDenied(str(exc)) from exc
+    except services.PayrollRuleError as exc:
+        raise RuleBroken(str(exc)) from exc
+
+
+def _audit(request, action, object_type, obj_id, changes):
+    audit.record(actor=request.user, action=action, object_type=object_type, object_id=obj_id, changes=changes)
+
+
+class PayComponentViewSet(
+    mixins.CreateModelMixin, mixins.ListModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet
+):
+    serializer_class = PayComponentSerializer
+    pagination_class = None
+    permission_classes = [PermissionByAction]
+    permission_map = {"list": "payroll.view", "create": "payroll.manage", "partial_update": "payroll.manage"}
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_queryset(self):
+        return PayComponent.objects.order_by("sort_order", "code")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        obj = serializer.save()
+        _audit(self.request, "payroll.component.create", "payroll.paycomponent", obj.id, {"code": obj.code})
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        old = serializer.instance
+        changed = sorted(f for f, v in serializer.validated_data.items() if getattr(old, f) != v)
+        obj = serializer.save()
+        if changed:
+            _audit(
+                self.request,
+                "payroll.component.update",
+                "payroll.paycomponent",
+                obj.id,
+                {"code": obj.code, "fields": changed},
+            )
+
+
+class RuleList(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view", "POST": "payroll.manage"}
+
+    def get(self, request):
+        rows = StatutoryRule.objects.all()
+        kind = request.query_params.get("kind")
+        if kind in StatutoryRule.Kind.values:
+            rows = rows.filter(kind=kind)
+        return Response([rule_json(r) for r in rows])
+
+    @transaction.atomic
+    def post(self, request):
+        data = StatutoryRuleSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        rule = _rules(services.add_rule, **data.validated_data)
+        _audit(
+            request,
+            "payroll.rule.create",
+            "payroll.statutoryrule",
+            rule.id,
+            {"kind": rule.kind, "state": rule.state, "effective_from": rule.effective_from.isoformat()},
+        )
+        return Response(rule_json(rule), status=status.HTTP_201_CREATED)
+
+
+class Salary(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view", "POST": "payroll.manage"}
+
+    def get(self, request, person_id):
+        person = get_object_or_404(Person, pk=person_id)
+        rows = SalaryAssignment.objects.filter(person=person).prefetch_related("lines__component")
+        return Response([salary_json(a) for a in rows])
+
+    @transaction.atomic
+    def post(self, request, person_id):
+        person = get_object_or_404(Person, pk=person_id)
+        data = SalaryInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        assignment = _rules(
+            services.assign_salary,
+            person=person,
+            valid_from=v["valid_from"],
+            lines=[(x["component"], x["amount"]) for x in v["lines"]],
+            pf_applicable=v["pf_applicable"],
+            esi_applicable=v["esi_applicable"],
+            pt_applicable=v["pt_applicable"],
+        )
+        # amounts are never written to the audit trail, only that a salary was set and from when
+        _audit(
+            request,
+            "payroll.salary.assign",
+            "payroll.salaryassignment",
+            assignment.id,
+            {"person": person.employee_code, "valid_from": assignment.valid_from.isoformat()},
+        )
+        assignment = SalaryAssignment.objects.prefetch_related("lines__component").get(pk=assignment.pk)
+        return Response(salary_json(assignment), status=status.HTTP_201_CREATED)
+
+
+class RunList(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view", "POST": "payroll.manage"}
+
+    def get(self, request):
+        return Response([run_json(r) for r in PayrollRun.objects.select_related("plant")[:100]])
+
+    @transaction.atomic
+    def post(self, request):
+        data = RunInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        run = _rules(services.create_run, created_by=request.user.id, **data.validated_data)
+        _audit(request, "payroll.run.create", "payroll.payrollrun", run.id, {"month": f"{run.year}-{run.month:02d}"})
+        return Response(run_json(run), status=status.HTTP_201_CREATED)
+
+
+def _run(pk) -> PayrollRun:
+    return get_object_or_404(PayrollRun.objects.select_related("plant"), pk=pk)
+
+
+class RunDetail(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        run = _run(pk)
+        slips = run.payslips.select_related("person").order_by("person__employee_code")
+        return Response({**run_json(run), "payslips": [payslip_row(s) for s in slips]})
+
+
+class RunGenerate(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"POST": "payroll.manage"}
+
+    @transaction.atomic
+    def post(self, request, pk):
+        run = _run(pk)
+        allow = request.data.get("allow_unresolved") is True
+        summary = _rules(services.generate, run, allow_unresolved=allow, generated_by=request.user.id)
+        _audit(
+            request,
+            "payroll.run.generate",
+            "payroll.payrollrun",
+            run.id,
+            {"payslips": summary["payslips"], "accepted_unresolved_days": allow},
+        )
+        return Response(run_json(run))
+
+
+class RunApprove(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"POST": "payroll.approve"}
+
+    @transaction.atomic
+    def post(self, request, pk):
+        run = _rules(services.approve, _run(pk), approved_by=request.user.id)
+        _audit(request, "payroll.run.approve", "payroll.payrollrun", run.id, {"month": f"{run.year}-{run.month:02d}"})
+        return Response(run_json(run))
+
+
+class PayslipDetail(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        slip = get_object_or_404(
+            Payslip.objects.select_related("person", "run__plant").prefetch_related("lines"), pk=pk
+        )
+        return Response(payslip_json(slip))

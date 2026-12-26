@@ -22,6 +22,9 @@ PERMISSIONS = {
     "leave.request": "Enter or cancel a leave request for an employee",
     "leave.approve": "Approve or reject leave requests",
     "leave.manage": "Manage leave types and holidays",
+    "payroll.view": "View pay components, salaries, statutory rules, payroll runs and payslips",
+    "payroll.manage": "Manage pay components, salaries and statutory rules; prepare payroll runs",
+    "payroll.approve": "Approve payroll runs",
     "access.manage": "See roles and decide who holds them",
     "audit.view": "View the audit trail",
 }

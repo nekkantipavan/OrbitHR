@@ -1,0 +1,18 @@
+from django.urls import path
+from rest_framework.routers import SimpleRouter
+
+from . import api
+
+router = SimpleRouter(trailing_slash=False)
+router.register("pay-components", api.PayComponentViewSet, basename="pay-component")
+
+urlpatterns = [
+    path("statutory-rules", api.RuleList.as_view()),
+    path("people/<uuid:person_id>/salary", api.Salary.as_view()),
+    path("payroll-runs", api.RunList.as_view()),
+    path("payroll-runs/<uuid:pk>", api.RunDetail.as_view()),
+    path("payroll-runs/<uuid:pk>/generate", api.RunGenerate.as_view()),
+    path("payroll-runs/<uuid:pk>/approve", api.RunApprove.as_view()),
+    path("payslips/<uuid:pk>", api.PayslipDetail.as_view()),
+    *router.urls,
+]
