@@ -1,0 +1,38 @@
+@import "tailwindcss";
+@import "@fontsource-variable/schibsted-grotesk";
+
+/* Design tokens. Shift colours are reserved for shifts: nothing else on screen uses them. */
+@theme {
+  --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: #edf0f2;
+  --color-surface: #ffffff;
+  --color-ink: #13212c;
+  --color-ink-soft: #4d5c68;
+  --color-line: #d5dce1;
+  --color-line-strong: #b4c0c8;
+  --color-action: #1d4a6b;
+  --color-action-strong: #143a56;
+  --color-danger: #b3261e;
+
+  --color-shift-ss: #e0a100; /* Sun shift */
+  --color-shift-ss-bg: #fbf0cc;
+  --color-shift-ms: #4a4fc4; /* Moon shift */
+  --color-shift-ms-bg: #e4e5f8;
+  --color-shift-gs: #23857a; /* General shift */
+  --color-shift-gs-bg: #d8efec;
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+}
+
+html, body, #root { height: 100%; }
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11" 1;
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
