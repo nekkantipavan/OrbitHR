@@ -427,3 +427,270 @@ describe("shifts and roster", () => {
     expect(screen.getByRole("button", { name: "Asha Rao, 2025-01-08" })).toBeDisabled();
   });
 });
+
+describe("attendance", () => {
+  const meWith = (permissions: string[]) => ({ ...me, permissions });
+  const plants = { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+  const daily = {
+    plant: { id: "pl1", name: "Main Plant" },
+    date: "2025-01-06",
+    summary: { present: 1, half_day: 0, absent: 0, off: 0, missing_punch: 1, not_processed: 0 },
+    rows: [
+      {
+        person: { id: "p1", employee_code: "EMP-1", name: "Asha Rao" },
+        designation: "Operator",
+        status: "present",
+        shift: { id: "s1", code: "GS", colour: "#5b6b78" },
+        first_in: "2025-01-06T03:25:00Z",
+        last_out: "2025-01-06T12:15:00Z",
+        punch_count: 2,
+        worked_minutes: 530,
+        late_minutes: 0,
+        early_out_minutes: 0,
+        overtime_minutes: 50,
+        regularised: false,
+      },
+      {
+        person: { id: "p2", employee_code: "EMP-2", name: "Ravi Kumar" },
+        designation: "Operator",
+        status: "missing_punch",
+        shift: { id: "s1", code: "GS", colour: "#5b6b78" },
+        first_in: "2025-01-06T03:30:00Z",
+        last_out: null,
+        punch_count: 1,
+        worked_minutes: 0,
+        late_minutes: 0,
+        early_out_minutes: 0,
+        overtime_minutes: 0,
+        regularised: false,
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    document.cookie = "csrftoken=abc";
+  });
+
+  it("shows each person's day in India time, with a count per status", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "org.view"]) };
+      if (url.endsWith("/plants")) return plants;
+      if (url.includes("/attendance?plant=pl1")) return { body: daily };
+      return { status: 404 };
+    });
+    renderApp("/attendance");
+    expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
+    expect(screen.getByText("08:55")).toBeInTheDocument();
+    expect(screen.getByText("17:45")).toBeInTheDocument();
+    expect(screen.getByText("8h 50m")).toBeInTheDocument();
+    expect(screen.getAllByText("Missing punch").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Work out this day" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Correct / })).not.toBeInTheDocument();
+  });
+
+  it("works out a day on request", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "attendance.manage", "org.view"]) };
+      if (url.endsWith("/plants")) return plants;
+      if (url.endsWith("/attendance/process")) {
+        posts.push(JSON.parse(String(init?.body)));
+        return { body: { date: "2025-01-06", people: 2 } };
+      }
+      if (url.includes("/attendance?plant=pl1")) return { body: daily };
+      return { status: 404 };
+    });
+    renderApp("/attendance");
+    const user = userEvent.setup();
+    await screen.findByText("Asha Rao");
+    await user.click(screen.getByRole("button", { name: "Work out this day" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Worked out 2 people");
+    expect(posts[0]).toMatchObject({ plant: "pl1" });
+  });
+
+  it("sends a correction with India-time stamps and says it waits for approval", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "attendance.regularise", "org.view"]) };
+      if (url.endsWith("/plants")) return plants;
+      if (url.endsWith("/regularisations") && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return { status: 201, body: {} };
+      }
+      if (url.includes("/attendance?plant=pl1")) return { body: daily };
+      return { status: 404 };
+    });
+    renderApp("/attendance");
+    const user = userEvent.setup();
+    await screen.findByText("Ravi Kumar");
+    await user.click(screen.getByRole("button", { name: "Correct EMP-2" }));
+    expect(screen.getByLabelText("In time")).toHaveValue("09:00");
+    await user.type(screen.getByLabelText("Out time"), "17:00");
+    await user.type(screen.getByLabelText("Reason"), "Forgot to punch out");
+    await user.click(screen.getByRole("button", { name: "Send for approval" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatchObject({
+      person: "p2",
+      reason: "Forgot to punch out",
+      requested_in: expect.stringMatching(/T09:00:00\+05:30$/),
+      requested_out: expect.stringMatching(/T17:00:00\+05:30$/),
+    });
+  });
+
+  const correction = (over = {}) => ({
+    id: "c1",
+    person: { id: "p2", employee_code: "EMP-2", name: "Ravi Kumar" },
+    date: "2025-01-06",
+    requested_in: "2025-01-06T03:30:00Z",
+    requested_out: "2025-01-06T11:30:00Z",
+    reason: "Forgot to punch out",
+    status: "pending",
+    requested_by_id: "someone-else",
+    decided_by_id: null,
+    decided_at: null,
+    decision_note: "",
+    ...over,
+  });
+
+  it("lets an approver approve someone else's request", async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "attendance.approve"]) };
+      if (url.includes("/decide")) {
+        posts.push({ url, body: JSON.parse(String(init?.body)) });
+        return { body: correction({ status: "approved" }) };
+      }
+      if (url.includes("/regularisations")) return { body: [correction()] };
+      return { status: 404 };
+    });
+    renderApp("/attendance/corrections");
+    const user = userEvent.setup();
+    expect(await screen.findByText("Forgot to punch out")).toBeInTheDocument();
+    expect(screen.getByText(/09:00 to 17:00/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Note (optional)"), "Checked the gate log");
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0].url).toContain("/regularisations/c1/decide");
+    expect(posts[0].body).toEqual({ decision: "approve", note: "Checked the gate log" });
+  });
+
+  it("does not offer to decide a request the signed-in user raised", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "attendance.approve"]) };
+      if (url.includes("/regularisations")) return { body: [correction({ requested_by_id: "u1" })] };
+      return { status: 404 };
+    });
+    renderApp("/attendance/corrections");
+    expect(await screen.findByText(/someone else has to decide it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  });
+
+  it("totals overtime for the range", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "org.view"]) };
+      if (url.endsWith("/plants")) return plants;
+      if (url.includes("/attendance/overtime?plant=pl1"))
+        return {
+          body: {
+            plant: { id: "pl1", name: "Main Plant" },
+            from: "2025-01-01",
+            to: "2025-01-31",
+            rows: [
+              { person: { id: "p1", employee_code: "EMP-1", name: "Asha Rao" }, overtime_minutes: 150, days: 3 },
+              { person: { id: "p2", employee_code: "EMP-2", name: "Ravi Kumar" }, overtime_minutes: 90, days: 2 },
+            ],
+          },
+        };
+      return { status: 404 };
+    });
+    renderApp("/attendance/overtime");
+    expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
+    expect(screen.getByText("2h 30m")).toBeInTheDocument();
+    expect(screen.getByText("4h")).toBeInTheDocument(); // the total
+  });
+
+  it("edits the rules, lists devices with when they last reported, and adds a device", async () => {
+    const posts: { url: string; method: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "attendance.manage", "org.view"]) };
+      if (url.endsWith("/plants")) return plants;
+      if (url.endsWith("/attendance/policy")) {
+        if (init?.method === "PATCH") {
+          posts.push({ url, method: "PATCH", body: JSON.parse(String(init.body)) });
+          return { body: {} };
+        }
+        return { body: { grace_minutes: 10, half_day_minutes: 240, full_day_minutes: 480, overtime_after_minutes: 30 } };
+      }
+      if (url.endsWith("/devices") && init?.method === "POST") {
+        posts.push({ url, method: "POST", body: JSON.parse(String(init.body)) });
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/devices"))
+        return {
+          body: [
+            { id: "d1", code: "gate-1", name: "Main gate", plant: "pl1", plant_name: "Main Plant", is_active: true, last_seen_at: "2025-01-06T03:30:00Z" },
+            { id: "d2", code: "gate-2", name: "Side gate", plant: "pl1", plant_name: "Main Plant", is_active: true, last_seen_at: null },
+          ],
+        };
+      if (url.endsWith("/attendance/unmatched-punches"))
+        return { body: [{ id: "x1", badge_id: "B-777", device_code: "gate-1", method: "rfid", punched_at: "2025-01-06T03:30:00Z" }] };
+      return { status: 404 };
+    });
+    renderApp("/settings/attendance");
+    const user = userEvent.setup();
+    expect(await screen.findByText("Main gate")).toBeInTheDocument();
+    expect(screen.getByText("Last punch 06 Jan, 09:00")).toBeInTheDocument();
+    expect(screen.getByText("No punch received yet")).toBeInTheDocument();
+    expect(screen.getByText("Badge B-777")).toBeInTheDocument();
+
+    const grace = screen.getByLabelText("Grace period (minutes)");
+    await user.clear(grace);
+    await user.type(grace, "5");
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    await waitFor(() => expect(posts.some((p) => p.method === "PATCH")).toBe(true));
+    expect(posts.find((p) => p.method === "PATCH")?.body).toMatchObject({ grace_minutes: 5, full_day_minutes: 480 });
+
+    await user.type(screen.getByLabelText("Device code"), "gate-3");
+    await user.type(screen.getByLabelText("Device name"), "Stores gate");
+    await user.click(screen.getByRole("button", { name: "Add device" }));
+    await waitFor(() => expect(posts.some((p) => p.method === "POST")).toBe(true));
+    expect(posts.find((p) => p.method === "POST")?.body).toMatchObject({ code: "gate-3", name: "Stores gate", plant: "pl1" });
+  });
+
+  it("shows settings read-only to someone who may only view", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "org.view"]) };
+      if (url.endsWith("/plants")) return plants;
+      if (url.endsWith("/attendance/policy"))
+        return { body: { grace_minutes: 10, half_day_minutes: 240, full_day_minutes: 480, overtime_after_minutes: 30 } };
+      if (url.endsWith("/devices")) return { body: [] };
+      if (url.endsWith("/attendance/unmatched-punches")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/settings/attendance");
+    expect(await screen.findByLabelText("Grace period (minutes)")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save rules" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add device" })).not.toBeInTheDocument();
+  });
+
+  it("adds a badge on the employee's page", async () => {
+    const posts: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["people.view", "attendance.view", "attendance.manage"]) };
+      if (url.endsWith("/people/p1/badges") && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/people/p1/badges")) return { body: [{ id: "b1", badge_id: "B-E1", is_active: true, created_at: "2025-01-01T00:00:00Z" }] };
+      if (url.endsWith("/people/p1")) return { body: person() };
+      if (url.includes("/contacts")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/employees/p1");
+    const user = userEvent.setup();
+    expect(await screen.findByText("B-E1")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Badge or card number"), "B-NEW");
+    await user.click(screen.getByRole("button", { name: "Add badge" }));
+    await waitFor(() => expect(posts).toEqual([{ badge_id: "B-NEW" }]));
+  });
+});

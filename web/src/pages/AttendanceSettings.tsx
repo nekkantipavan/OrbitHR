@@ -1,0 +1,185 @@
+import { useState, type FormEvent } from "react";
+import { ApiError } from "../api/client";
+import { useDevices, useMe, usePolicy, useSaveDevice, useSavePolicy, useUnmatched } from "../api/hooks";
+import type { AttendancePolicy, Device } from "../api/types";
+import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
+import { usePlantChoice } from "../components/PlantSelect";
+import { clock, dateClock } from "../lib/attendance";
+
+const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
+
+export function AttendanceSettings() {
+  const { data: me } = useMe();
+  const canManage = me?.permissions.includes("attendance.manage") ?? false;
+  const policy = usePolicy();
+  if (policy.isError)
+    return (
+      <p role="alert" className="text-sm">
+        You do not have permission to view attendance settings.
+      </p>
+    );
+  return (
+    <div className="max-w-3xl space-y-4">
+      <h1 className="text-xl font-bold tracking-tight">Attendance settings</h1>
+      {policy.data && <PolicyPanel policy={policy.data} canManage={canManage} />}
+      <DevicesPanel canManage={canManage} />
+      <UnmatchedPanel />
+    </div>
+  );
+}
+
+const POLICY_FIELDS: { key: keyof AttendancePolicy; label: string; help: string }[] = [
+  { key: "grace_minutes", label: "Grace period (minutes)", help: "Arriving or leaving this close to shift time is not counted late or early." },
+  { key: "half_day_minutes", label: "Half day from (minutes worked)", help: "Less than this is absent." },
+  { key: "full_day_minutes", label: "Full day from (minutes worked)", help: "Also the working day for shifts without times." },
+  { key: "overtime_after_minutes", label: "Overtime counts from (minutes extra)", help: "Smaller amounts of extra time are ignored." },
+];
+
+function PolicyPanel({ policy, canManage }: { policy: AttendancePolicy; canManage: boolean }) {
+  const save = useSavePolicy();
+  const [form, setForm] = useState({ ...policy });
+  const errors = fieldsOf(save.error);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    save.mutate(form);
+  }
+  return (
+    <Panel title="Rules for working out a day">
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2" noValidate>
+        {POLICY_FIELDS.map((f) => (
+          <div key={f.key}>
+            <Field label={f.label} error={errors[f.key]}>
+              <input
+                type="number"
+                min={0}
+                max={1440}
+                className={inputClass}
+                value={form[f.key]}
+                disabled={!canManage}
+                onChange={(e) => setForm({ ...form, [f.key]: Number(e.target.value) })}
+              />
+            </Field>
+            <p className="mt-1 text-xs text-ink-soft">{f.help}</p>
+          </div>
+        ))}
+        {canManage && (
+          <div className="sm:col-span-2">
+            <button type="submit" className={buttonClass} disabled={save.isPending}>
+              Save rules
+            </button>
+            {save.isSuccess && (
+              <span role="status" className="ml-3 text-sm text-ink-soft">
+                Saved. Days already worked out keep their old figures until they are worked out again.
+              </span>
+            )}
+            <FormError message={save.error instanceof Error && !Object.keys(errors).length ? save.error.message : undefined} />
+          </div>
+        )}
+      </form>
+    </Panel>
+  );
+}
+
+function DevicesPanel({ canManage }: { canManage: boolean }) {
+  const devices = useDevices();
+  return (
+    <Panel title="Devices">
+      <p className="mb-3 text-sm text-ink-soft">
+        Each punching device has a code. The gateway sends it with every punch, so a device must be listed here before
+        you can see when it last reported.
+      </p>
+      {devices.data?.length === 0 && <p className="text-sm text-ink-soft">No devices yet.</p>}
+      <ul className="divide-y divide-line text-sm">
+        {devices.data?.map((d) => (
+          <DeviceRow key={d.id} device={d} canManage={canManage} />
+        ))}
+      </ul>
+      {canManage && <AddDevice />}
+    </Panel>
+  );
+}
+
+function DeviceRow({ device, canManage }: { device: Device; canManage: boolean }) {
+  const save = useSaveDevice(device.id);
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+      <span className="font-medium">{device.name}</span>
+      <span className="text-ink-soft">
+        {device.code}, {device.plant_name}
+      </span>
+      <span className={device.last_seen_at ? "text-ink-soft" : "text-danger"}>
+        {device.last_seen_at ? `Last punch ${dateClock(device.last_seen_at)}` : "No punch received yet"}
+      </span>
+      {!device.is_active && <span className="text-ink-soft">Not in use</span>}
+      {canManage && (
+        <button
+          type="button"
+          className="ml-auto text-action underline"
+          disabled={save.isPending}
+          onClick={() => save.mutate({ is_active: !device.is_active })}
+        >
+          {device.is_active ? `Stop using ${device.code}` : `Use ${device.code} again`}
+        </button>
+      )}
+    </li>
+  );
+}
+
+function AddDevice() {
+  const save = useSaveDevice();
+  const { plant, setPlant, plants } = usePlantChoice();
+  const [form, setForm] = useState({ code: "", name: "" });
+  const errors = fieldsOf(save.error);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    save.mutate({ ...form, plant }, { onSuccess: () => setForm({ code: "", name: "" }) });
+  }
+  return (
+    <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-4" noValidate>
+      <Field label="Device code" error={errors.code}>
+        <input className={inputClass} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+      </Field>
+      <Field label="Device name" error={errors.name}>
+        <input className={inputClass} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+      </Field>
+      <Field label="Device plant" error={errors.plant}>
+        <select className={inputClass} value={plant} onChange={(e) => setPlant(e.target.value)}>
+          {plants.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="self-end">
+        <button type="submit" className={buttonClass} disabled={save.isPending}>
+          Add device
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function UnmatchedPanel() {
+  const { data: me } = useMe();
+  const unmatched = useUnmatched(me?.permissions.includes("attendance.view") ?? false);
+  return (
+    <Panel title="Punches nobody owns">
+      <p className="mb-3 text-sm text-ink-soft">
+        These punches came from a badge that is not on any employee. Add the badge on the employee's page and the
+        punches are attached to them automatically.
+      </p>
+      {unmatched.data?.length === 0 && <p className="text-sm text-ink-soft">None. Every punch matched an employee.</p>}
+      <ul className="divide-y divide-line text-sm tabular-nums">
+        {unmatched.data?.map((p) => (
+          <li key={p.id} className="flex flex-wrap gap-x-4 py-2">
+            <span className="font-medium">Badge {p.badge_id}</span>
+            <span className="text-ink-soft">
+              {dateClock(p.punched_at)} ({clock(p.punched_at)}), device {p.device_code}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}

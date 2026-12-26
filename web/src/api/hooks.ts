@@ -1,11 +1,17 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
 import type {
+  AttendancePolicy,
+  Badge,
   BankAccount,
   Contact,
+  Correction,
+  DailyAttendance,
   Designation,
+  Device,
   Me,
   OrgUnit,
+  OvertimeReport,
   Page,
   Person,
   PersonDocument,
@@ -14,6 +20,7 @@ import type {
   RotationPattern,
   Shift,
   Statutory,
+  UnmatchedPunch,
 } from "./types";
 
 export function useMe() {
@@ -207,5 +214,103 @@ export function useSetOverride() {
         ? api<void>(`/roster/overrides?person=${v.person}&date=${v.date}`, { method: "DELETE" })
         : api<unknown>("/roster/overrides", { method: "PUT", body: { person: v.person, date: v.date, shift: v.shift } }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["roster"] }),
+  });
+}
+
+export function useDaily(plant: string, date: string) {
+  return useQuery({
+    queryKey: ["attendance", plant, date],
+    enabled: Boolean(plant && date),
+    queryFn: () => api<DailyAttendance>(`/attendance?plant=${plant}&date=${date}`),
+  });
+}
+export function useProcessDay() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { plant: string; date: string }) =>
+      api<{ date: string; people: number }>("/attendance/process", { method: "POST", body: v }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["attendance"] }),
+  });
+}
+export function useCorrections(status: string) {
+  return useQuery({
+    queryKey: ["corrections", status],
+    queryFn: () => api<Correction[]>(`/regularisations${status ? `?status=${status}` : ""}`),
+  });
+}
+export function useRequestCorrection() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api<Correction>("/regularisations", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["corrections"] }),
+  });
+}
+export function useDecideCorrection() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; decision: "approve" | "reject"; note: string }) =>
+      api<Correction>(`/regularisations/${v.id}/decide`, { method: "POST", body: { decision: v.decision, note: v.note } }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["corrections"] });
+      client.invalidateQueries({ queryKey: ["attendance"] });
+    },
+  });
+}
+export function useOvertime(plant: string, from: string, to: string) {
+  return useQuery({
+    queryKey: ["overtime", plant, from, to],
+    enabled: Boolean(plant && from && to),
+    queryFn: () => api<OvertimeReport>(`/attendance/overtime?plant=${plant}&from=${from}&to=${to}`),
+  });
+}
+export function useDevices(enabled = true) {
+  return useQuery({ queryKey: ["devices"], enabled, queryFn: () => api<Device[]>("/devices") });
+}
+export function useSaveDevice(id?: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      id ? api<Device>(`/devices/${id}`, { method: "PATCH", body }) : api<Device>("/devices", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["devices"] }),
+  });
+}
+export function usePolicy(enabled = true) {
+  return useQuery({ queryKey: ["attendance-policy"], enabled, queryFn: () => api<AttendancePolicy>("/attendance/policy") });
+}
+export function useSavePolicy() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AttendancePolicy) => api<AttendancePolicy>("/attendance/policy", { method: "PATCH", body }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["attendance-policy"] });
+    },
+  });
+}
+export function useUnmatched(enabled = true) {
+  return useQuery({
+    queryKey: ["unmatched"],
+    enabled,
+    queryFn: () => api<UnmatchedPunch[]>("/attendance/unmatched-punches"),
+  });
+}
+export function useBadges(personId: string, enabled: boolean) {
+  return useQuery({ queryKey: ["badges", personId], enabled, queryFn: () => api<Badge[]>(`/people/${personId}/badges`) });
+}
+export function useAddBadge(personId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (badge_id: string) => api<Badge>(`/people/${personId}/badges`, { method: "POST", body: { badge_id } }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["badges", personId] });
+      client.invalidateQueries({ queryKey: ["unmatched"] });
+      client.invalidateQueries({ queryKey: ["attendance"] });
+    },
+  });
+}
+export function useStopBadge(personId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<Badge>(`/badges/${id}/deactivate`, { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["badges", personId] }),
   });
 }

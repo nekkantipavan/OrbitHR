@@ -2,8 +2,10 @@ import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
+  useAddBadge,
   useAddBankAccount,
   useAddContact,
+  useBadges,
   useBankAccounts,
   useChangeJob,
   useContacts,
@@ -17,6 +19,7 @@ import {
   useShifts,
   useSaveStatutory,
   useStatutory,
+  useStopBadge,
   useUpdatePerson,
   useUploadDocument,
 } from "../api/hooks";
@@ -99,6 +102,7 @@ export function EmployeeDetail() {
       {can("people.sensitive.view") && <StatutoryPanel id={id} canManage={can("people.sensitive.manage")} />}
       {can("people.sensitive.view") && <BankPanel id={id} canManage={can("people.sensitive.manage")} />}
       {can("people.sensitive.view") && <DocumentsPanel id={id} canManage={can("people.sensitive.manage")} />}
+      {can("attendance.view") && <BadgesPanel id={id} canManage={can("attendance.manage")} />}
     </div>
   );
 }
@@ -584,6 +588,46 @@ function ChangeJobPanel({ person, canShifts }: { person: Person; canShifts: bool
           {change.isError && !Object.keys(errors).length && <FormError message={change.error.message} />}
         </div>
       </form>
+    </Panel>
+  );
+}
+
+function BadgesPanel({ id, canManage }: { id: string; canManage: boolean }) {
+  const badges = useBadges(id, true);
+  const add = useAddBadge(id);
+  const stop = useStopBadge(id);
+  const [badge, setBadge] = useState("");
+  const errors = fieldsOf(add.error);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    add.mutate(badge, { onSuccess: () => setBadge("") });
+  }
+  return (
+    <Panel title="Attendance badges">
+      {badges.data?.length === 0 && <p className="text-sm text-ink-soft">No badge on file, so punches cannot be matched to this person.</p>}
+      <ul className="divide-y divide-line text-sm">
+        {badges.data?.map((b) => (
+          <li key={b.id} className="flex flex-wrap items-center gap-x-3 py-2">
+            <span className="font-medium tabular-nums">{b.badge_id}</span>
+            {!b.is_active && <span className="text-ink-soft">Stopped</span>}
+            {canManage && b.is_active && (
+              <button type="button" className="ml-auto text-action underline" onClick={() => stop.mutate(b.id)}>
+                Stop {b.badge_id}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {canManage && (
+        <form onSubmit={submit} className="mt-3 flex flex-wrap items-end gap-3" noValidate>
+          <Field label="Badge or card number" error={errors.badge_id}>
+            <input className={inputClass} value={badge} onChange={(e) => setBadge(e.target.value)} />
+          </Field>
+          <button type="submit" className={buttonClass} disabled={add.isPending}>
+            Add badge
+          </button>
+        </form>
+      )}
     </Panel>
   );
 }

@@ -1,9 +1,13 @@
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useMe } from "./api/hooks";
 import { Shell } from "./components/Shell";
+import { Attendance } from "./pages/Attendance";
+import { AttendanceSettings } from "./pages/AttendanceSettings";
+import { Corrections } from "./pages/Corrections";
 import { EmployeeDetail } from "./pages/EmployeeDetail";
 import { Employees } from "./pages/Employees";
 import { Login } from "./pages/Login";
+import { Overtime } from "./pages/Overtime";
 import { Roster } from "./pages/Roster";
 import { Shifts } from "./pages/Shifts";
 
@@ -22,6 +26,10 @@ export function App() {
           <Route path="/employees" element={<Employees />} />
           <Route path="/employees/:id" element={<EmployeeDetail />} />
           <Route path="/roster" element={<Roster />} />
+          <Route path="/attendance" element={<Attendance />} />
+          <Route path="/attendance/corrections" element={<Corrections />} />
+          <Route path="/attendance/overtime" element={<Overtime />} />
+          <Route path="/settings/attendance" element={<AttendanceSettings />} />
           <Route path="/settings/shifts" element={<Shifts />} />
         </Route>
       </Route>

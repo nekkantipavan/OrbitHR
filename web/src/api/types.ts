@@ -88,3 +88,71 @@ export interface Roster {
   shifts: Shift[];
   rows: { person: { id: string; employee_code: string; name: string }; designation: string; days: RosterCell[] }[];
 }
+
+export interface AttendanceRow {
+  person: { id: string; employee_code: string; name: string };
+  designation: string;
+  status: string;
+  shift?: ShiftRef | null;
+  first_in?: string | null;
+  last_out?: string | null;
+  punch_count?: number;
+  worked_minutes?: number;
+  late_minutes?: number;
+  early_out_minutes?: number;
+  overtime_minutes?: number;
+  regularised?: boolean;
+}
+export interface DailyAttendance {
+  plant: { id: string; name: string };
+  date: string;
+  summary: Record<string, number>;
+  rows: AttendanceRow[];
+}
+export interface Correction {
+  id: string;
+  person: { id: string; employee_code: string; name: string };
+  date: string;
+  requested_in: string;
+  requested_out: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  requested_by_id: string;
+  decided_by_id: string | null;
+  decided_at: string | null;
+  decision_note: string;
+}
+export interface OvertimeReport {
+  plant: { id: string; name: string };
+  from: string;
+  to: string;
+  rows: { person: { id: string; employee_code: string; name: string }; overtime_minutes: number; days: number }[];
+}
+export interface Device {
+  id: string;
+  code: string;
+  name: string;
+  plant: string;
+  plant_name: string;
+  is_active: boolean;
+  last_seen_at: string | null;
+}
+export interface AttendancePolicy {
+  grace_minutes: number;
+  half_day_minutes: number;
+  full_day_minutes: number;
+  overtime_after_minutes: number;
+}
+export interface Badge {
+  id: string;
+  badge_id: string;
+  is_active: boolean;
+  created_at: string;
+}
+export interface UnmatchedPunch {
+  id: string;
+  badge_id: string;
+  device_code: string;
+  method: string;
+  punched_at: string;
+}
