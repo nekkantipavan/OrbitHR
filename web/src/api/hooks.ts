@@ -487,6 +487,15 @@ export function useApproveRun(id: string) {
     onSuccess: () => refreshRun(client, id),
   });
 }
+export type BankAdvice = { count: number; total: string; skipped: { employee_code: string; reason: string }[] };
+export function useBankAdvice(runId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["bank-advice", runId],
+    enabled,
+    queryFn: () => api<BankAdvice>(`/payroll-runs/${runId}/bank-advice`),
+  });
+}
+
 export function usePayslip(id: string) {
   return useQuery({ queryKey: ["payslip", id], queryFn: () => api<PayslipDetail>(`/payslips/${id}`) });
 }

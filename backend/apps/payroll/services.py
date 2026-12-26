@@ -501,3 +501,41 @@ def approve(run: PayrollRun, *, approved_by) -> PayrollRun:
     run.approved_at = timezone.now()
     run.save(update_fields=["status", "approved_by_id", "approved_at", "updated_at"])
     return run
+
+
+# ---- bank advice -----------------------------------------------------------------------------------------
+
+
+def bank_advice(run: PayrollRun) -> tuple[list[dict], list[dict]]:
+    """Who is paid how much, where: (rows, skipped). Only for an approved run. A person with nothing to pay or
+    no primary bank account is skipped, with the reason, instead of being left out silently."""
+    from apps.people.models import PersonBankAccount
+
+    if run.status != PayrollRun.Status.APPROVED:
+        raise PayrollRuleError("The bank file can be made once the run is approved.")
+    accounts = {
+        a.person_id: a
+        for a in PersonBankAccount.objects.filter(person_id__in=run.payslips.values("person_id"), is_primary=True)
+    }
+    narration = f"Salary {date(run.year, run.month, 1):%B %Y}"
+    rows, skipped = [], []
+    for slip in run.payslips.select_related("person").order_by("person__employee_code"):
+        code = slip.person.employee_code
+        account = accounts.get(slip.person_id)
+        if slip.net <= 0:
+            skipped.append({"employee_code": code, "reason": "Nothing to pay"})
+        elif account is None:
+            skipped.append({"employee_code": code, "reason": "No bank account on file"})
+        else:
+            rows.append(
+                {
+                    "employee_code": code,
+                    "name": account.holder_name,
+                    "account_number": account.account_number,
+                    "ifsc": account.ifsc,
+                    "bank": account.bank_name,
+                    "amount": slip.net,
+                    "narration": narration,
+                }
+            )
+    return rows, skipped

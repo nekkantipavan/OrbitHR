@@ -1084,6 +1084,27 @@ describe("payroll", () => {
     expect(await screen.findByRole("link", { name: "Download all payslips (PDF)" })).toHaveAttribute("href", "/api/v1/payroll-runs/r1/payslips.pdf");
   });
 
+  it("shows the bank file for an approved run, with who is left out, only to people who may see bank details", async () => {
+    const make = (perms: string[]) =>
+      mockApi((url) => {
+        if (url.endsWith("/auth/me")) return { body: meWith(perms) };
+        if (url.endsWith("/payroll-runs/r1")) return { body: { ...run({ status: "approved" }), payslips: [slipRow()] } };
+        if (url.endsWith("/bank-advice")) return { body: { count: 2, total: "21000.00", skipped: [{ employee_code: "EMP-9", reason: "No bank account on file" }] } };
+        return { status: 404 };
+      });
+    make(["payroll.view"]);
+    const without = renderApp("/payroll/r1");
+    expect(await screen.findByText("Approved", { selector: "span" })).toBeInTheDocument();
+    expect(screen.queryByText("Bank transfer file")).not.toBeInTheDocument();
+    without.unmount();
+
+    make(["payroll.view", "people.sensitive.view"]);
+    renderApp("/payroll/r1");
+    expect(await screen.findByText(/2 people to pay, ₹21,000.00 in total/)).toBeInTheDocument();
+    expect(screen.getByText(/EMP-9: No bank account on file/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download bank file (CSV)" })).toHaveAttribute("href", "/api/v1/payroll-runs/r1/bank-advice.csv");
+  });
+
   it("adds a pay component and a Professional Tax rule from the settings page", async () => {
     const posts: { url: string; body: unknown }[] = [];
     mockApi((url, init) => {

@@ -234,3 +234,51 @@ def test_payslip_pdf_only_after_approval_and_only_with_permission(acme, world):
 
     make_user(acme, "view", roles=("viewer",))
     assert logged_in_client(acme, "view").get(f"{API}/payslips/{slip_id}/pdf").status_code == 403
+
+
+def test_bank_advice_lists_who_is_paid_where_and_who_is_skipped(acme, world):
+    from apps.people.models import PersonBankAccount
+
+    hr, boss, run_id, _ = approved_run(acme, world)
+    assert hr.get(f"{API}/payroll-runs/{run_id}/bank-advice").status_code == 400  # not approved yet
+    boss.post(f"{API}/payroll-runs/{run_id}/approve")
+
+    preview = hr.get(f"{API}/payroll-runs/{run_id}/bank-advice").json()
+    assert preview["count"] == 0 and preview["skipped"] == [
+        {"employee_code": "E1", "reason": "No bank account on file"}
+    ]
+
+    with tenant_context(acme.id):
+        PersonBankAccount.objects.create(
+            person=world["person"], holder_name="Asha Rao", bank_name="Test Bank",
+            account_number="123456789012", ifsc="TEST0001234", is_primary=True,
+        )  # fmt: skip
+    preview = hr.get(f"{API}/payroll-runs/{run_id}/bank-advice").json()
+    assert (preview["count"], preview["total"], preview["skipped"]) == (1, "10560.00", [])
+    assert "123456789012" not in str(preview)  # the preview never shows the full number
+
+    csv = hr.get(f"{API}/payroll-runs/{run_id}/bank-advice.csv")
+    assert csv.status_code == 200 and csv["Content-Type"].startswith("text/csv")
+    lines = csv.content.decode().splitlines()
+    assert lines[0] == "Sr,Employee code,Beneficiary name,Account number,IFSC,Bank,Amount,Narration"
+    assert lines[1] == "1,E1,Asha Rao,123456789012,TEST0001234,Test Bank,10560.00,Salary January 2025"
+    assert len(lines) == 2
+    with tenant_context(acme.id):
+        entry = AuditLog.objects.get(action="payroll.bank_advice.download")
+        assert "123456789012" not in str(entry.changes)
+
+
+def test_bank_advice_needs_permission_to_see_account_numbers(acme, world):
+    from apps.accounts.models import Role, RolePermission, UserRole
+
+    hr, boss, run_id, _ = approved_run(acme, world)
+    boss.post(f"{API}/payroll-runs/{run_id}/approve")
+    user = make_user(acme, "payonly", roles=())
+    with tenant_context(acme.id):
+        role = Role.objects.create(code="payview", name="Payroll viewer")
+        RolePermission.objects.create(role=role, permission="payroll.view")
+        UserRole.objects.create(user=user, role=role)
+    client = logged_in_client(acme, "payonly")
+    assert client.get(f"{API}/payroll-runs/{run_id}").status_code == 200  # may see the run
+    assert client.get(f"{API}/payroll-runs/{run_id}/bank-advice").status_code == 403
+    assert client.get(f"{API}/payroll-runs/{run_id}/bank-advice.csv").status_code == 403

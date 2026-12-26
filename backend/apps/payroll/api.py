@@ -1,3 +1,6 @@
+import csv
+from decimal import Decimal
+
 from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -7,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import PermissionByAction, PermissionByMethod
+from apps.accounts.services import permissions_for
 from apps.core import audit
 from apps.people.models import Person
 
@@ -248,3 +252,51 @@ class RunPayslipsPdf(APIView):
             raise RuleBroken("This run has no payslips.")
         name = f"payslips-{run.year}-{run.month:02d}-{run.plant.name.lower().replace(' ', '-')}.pdf"
         return _pdf(pdf.payslip_pdf(slips), name)
+
+
+def _safe_cell(value) -> str:
+    """Spreadsheets run a cell that starts with = + - @ as a formula; a name never needs to."""
+    text = str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@") else text
+
+
+def _advice(request, pk):
+    if "people.sensitive.view" not in permissions_for(request.user):
+        raise PermissionDenied("You may not see bank account details.")
+    run = get_object_or_404(PayrollRun.objects.select_related("plant"), pk=pk)
+    rows, skipped = _rules(services.bank_advice, run)
+    return run, rows, skipped
+
+
+class BankAdvice(APIView):
+    """Preview of the bank file: counts, total and who is skipped. Account numbers are never shown here."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        _, rows, skipped = _advice(request, pk)
+        total = sum((r["amount"] for r in rows), Decimal("0"))
+        return Response({"count": len(rows), "total": f"{total:.2f}", "skipped": skipped})
+
+
+class BankAdviceCsv(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        run, rows, _ = _advice(request, pk)
+        name = f"bank-advice-{run.year}-{run.month:02d}-{run.plant.name.lower().replace(' ', '-')}.csv"
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="{name}"'
+        out = csv.writer(response, lineterminator="\n")
+        out.writerow(
+            ["Sr", "Employee code", "Beneficiary name", "Account number", "IFSC", "Bank", "Amount", "Narration"]
+        )
+        for i, r in enumerate(rows, 1):
+            out.writerow(
+                [i, r["employee_code"], _safe_cell(r["name"]), r["account_number"], r["ifsc"], _safe_cell(r["bank"]),
+                 f"{r['amount']:.2f}", r["narration"]]
+            )  # fmt: skip
+        _audit(request, "payroll.bank_advice.download", "payroll.payrollrun", run.id, {"people": len(rows)})
+        return response

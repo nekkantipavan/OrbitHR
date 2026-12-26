@@ -1,7 +1,7 @@
 import { Banknote, Calculator, Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useApproveRun, useBuildRun, useMe, usePayrollRun } from "../api/hooks";
+import { useApproveRun, useBankAdvice, useBuildRun, useMe, usePayrollRun } from "../api/hooks";
 import { buttonClass, FormError, ghostButtonClass, Panel } from "../components/Form";
 import { PageHeader, Pill, StatCard, tdClass, thClass } from "../components/ui";
 import { monthName, rupees } from "../lib/money";
@@ -13,6 +13,7 @@ export function PayrollRunPage() {
   const { data: me } = useMe();
   const can = (p: string) => me?.permissions.includes(p) ?? false;
   const run = usePayrollRun(id);
+  const bank = useBankAdvice(id, run.data?.status === "approved" && can("people.sensitive.view"));
   const build = useBuildRun(id);
   const approve = useApproveRun(id);
   const [allow, setAllow] = useState(false);
@@ -83,6 +84,28 @@ export function PayrollRunPage() {
           )}
           {!!s.unresolved && <p>{s.unresolved} people have unsettled days counted as unpaid.</p>}
         </section>
+      )}
+
+      {r.status === "approved" && bank.data && (
+        <Panel title="Bank transfer file">
+          <p className="text-sm">
+            {bank.data.count} {bank.data.count === 1 ? "person" : "people"} to pay, {rupees(bank.data.total)} in total.
+          </p>
+          {bank.data.skipped.length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-sm text-ink-soft">
+              {bank.data.skipped.map((x) => (
+                <li key={x.employee_code}>
+                  {x.employee_code}: {x.reason}, so left out of the file.
+                </li>
+              ))}
+            </ul>
+          )}
+          {bank.data.count > 0 && (
+            <a className={`${ghostButtonClass} mt-3`} href={`/api/v1/payroll-runs/${r.id}/bank-advice.csv`}>
+              Download bank file (CSV)
+            </a>
+          )}
+        </Panel>
       )}
 
       <Panel title={`Payslips (${r.payslips.length})`}>

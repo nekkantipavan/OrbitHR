@@ -201,6 +201,8 @@ Overtime pay: an `ot` rule (multiplier, days divisor, hours per day) pays the mo
 
 Payslip PDFs (`apps/payroll/pdf.py`, reportlab): `GET /payslips/<id>/pdf` and `GET /payroll-runs/<id>/payslips.pdf` (one page per person), permission `payroll.view`, only once the run is approved. Drawn from the saved lines and snapshot, never recalculated; amounts as "Rs." with Indian digit grouping and net pay in words.
 
+Bank transfer file: `GET /payroll-runs/<id>/bank-advice` (count, total, who is skipped and why; never shows account numbers) and `bank-advice.csv` (Sr, Employee code, Beneficiary name, Account number, IFSC, Bank, Amount, Narration). Approved runs only; needs `payroll.view` and `people.sensitive.view`; each download is audited by head count only. People with nothing to pay or no primary bank account are skipped and listed. This is a generic layout: a bank's own upload format (for example HDFC Enet) is added once the company has that bank's file specification.
+
 Not yet: see 6.5.
 
 ### 6.5 Payroll and compliance (first part built, see 5.6)
