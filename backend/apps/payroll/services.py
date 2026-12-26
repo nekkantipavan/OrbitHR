@@ -18,7 +18,7 @@ data (`StatutoryRule`), never from code:
   rule nothing is paid and the payslip warns if there was overtime.
 
 Not built yet: arrears for a mid-month revision (the salary in force on the last day is used for
-the whole month), TDS, bonus, gratuity, loans, bank and return files.
+the whole month), TDS, bonus, gratuity.
 """
 
 from dataclasses import dataclass, field
@@ -34,6 +34,7 @@ from apps.leave import services as leave_services
 from apps.people.models import Employment, Person
 
 from .models import (
+    Loan,
     PayrollRun,
     Payslip,
     PayslipLine,
@@ -164,6 +165,65 @@ def assign_salary(
     for component, amount in lines:
         SalaryLine.objects.create(assignment=assignment, component=component, amount=Decimal(str(amount)))
     return assignment
+
+
+# ---- loans -----------------------------------------------------------------------------------------------
+
+
+def give_loan(*, person, amount: Decimal, instalment: Decimal, starts_on: date, note: str, created_by) -> Loan:
+    if amount <= 0 or instalment <= 0:
+        raise PayrollRuleError("The amount and the monthly instalment must be more than zero.")
+    if starts_on.day != 1:
+        raise PayrollRuleError("Recovery starts on the first day of a month.")
+    return Loan.objects.create(
+        person=person, amount=amount, instalment=instalment, starts_on=starts_on, note=note, created_by_id=created_by
+    )
+
+
+def _taken(payslips) -> dict[str, Decimal]:
+    """Total taken for each loan across these payslips."""
+    totals: dict[str, Decimal] = {}
+    for snapshot in payslips.values_list("snapshot", flat=True):
+        for loan_id, amount in (snapshot.get("loans") or {}).items():
+            totals[loan_id] = totals.get(loan_id, ZERO) + Decimal(amount)
+    return totals
+
+
+def recovered(person) -> dict[str, Decimal]:
+    """What has really been repaid: the approved payslips."""
+    return _taken(Payslip.objects.filter(person=person, run__status=PayrollRun.Status.APPROVED))
+
+
+def _loans_due(run, person) -> list[tuple[Loan, Decimal]]:
+    """Each running loan and what this run should take. Other drafts for earlier months count as taken, so two
+    drafts in a row do not both ask for the last instalment."""
+    start, _ = month_days(run.year, run.month)
+    earlier = Q(run__year__lt=run.year) | Q(run__year=run.year, run__month__lt=run.month)
+    slips = Payslip.objects.filter(person=person).filter(Q(run__status=PayrollRun.Status.APPROVED) | earlier)
+    taken = _taken(slips.exclude(run=run))
+    due = []
+    for loan in Loan.objects.filter(person=person, status=Loan.Status.ACTIVE, starts_on__lte=start):
+        left = loan.amount - taken.get(str(loan.id), ZERO)
+        if left > 0:
+            due.append((loan, min(loan.instalment, left)))
+    return due
+
+
+def _check_loans(run) -> None:
+    """Approving must not take more than is owed, whatever order the drafts were built in."""
+    for slip in run.payslips.select_related("person"):
+        planned = slip.snapshot.get("loans") or {}
+        if not planned:
+            continue
+        repaid = recovered(slip.person)
+        for loan in Loan.objects.filter(id__in=planned):
+            if (
+                loan.status != Loan.Status.ACTIVE
+                or repaid.get(str(loan.id), ZERO) + Decimal(planned[str(loan.id)]) > loan.amount
+            ):
+                raise PayrollRuleError(
+                    f"A loan of {slip.person.employee_code} changed since this run was built. Build it again."
+                )
 
 
 # ---- statutory rules -------------------------------------------------------------------------------------
@@ -439,6 +499,18 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
             lines.append(_line(slip, "LWF_ER", "Labour Welfare Fund (employer)", "employer", er, 720, basis))
             snapshot_rules["lwf"] = lwf.effective_from.isoformat()
 
+    # loans come last, out of what is left after everything else
+    loans = {}
+    for loan, due in _loans_due(run, person):
+        amount = min(due, max(gross - deductions, ZERO))
+        if amount < due:
+            warnings.append("Pay was too low for the full loan instalment; the rest stays owed.")
+        if amount > 0:
+            deductions += amount
+            loans[str(loan.id)] = str(amount)
+            basis = loan.note or "Loan or advance"
+            lines.append(_line(slip, "LOAN", "Loan recovery", "deduction", amount, 640, basis[:120]))
+
     slip.gross, slip.deductions, slip.net, slip.employer_cost = gross, deductions, gross - deductions, employer
     slip.snapshot = {
         "salary_from": assignment.valid_from.isoformat(),
@@ -449,6 +521,7 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
         "esi_eligible": esi_eligible,
         "esi_wage": str(esi_wage) if esi_eligible else None,
         "overtime": overtime_info,
+        "loans": loans,
         "warnings": warnings,
     }
     return slip, lines
@@ -534,6 +607,7 @@ def approve(run: PayrollRun, *, approved_by) -> PayrollRun:
         raise PayrollRuleError("There are no payslips to approve. Build the run first.")
     if approved_by in (run.created_by_id, run.generated_by_id):
         raise PayrollForbidden("The person who prepared this run cannot approve it. Ask someone else.")
+    _check_loans(run)
     run.status = PayrollRun.Status.APPROVED
     run.approved_by_id = approved_by
     run.approved_at = timezone.now()

@@ -137,3 +137,24 @@ def payslip_json(s: Payslip) -> dict:
             for x in s.lines.all()
         ],
     }
+
+
+class LoanInput(serializers.Serializer):
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2)
+    instalment = serializers.DecimalField(max_digits=12, decimal_places=2)
+    starts_on = serializers.DateField()
+    note = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+
+def loan_json(loan, repaid) -> dict:
+    left = max(loan.amount - repaid, 0)
+    return {
+        "id": str(loan.id),
+        "amount": money(loan.amount),
+        "instalment": money(loan.instalment),
+        "starts_on": loan.starts_on,
+        "note": loan.note,
+        "recovered": money(repaid),
+        "outstanding": money(left),
+        "status": "repaid" if left == 0 else loan.status,
+    }

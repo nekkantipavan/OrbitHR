@@ -456,6 +456,28 @@ export function useAssignSalary(personId: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: ["salary", personId] }),
   });
 }
+export type Loan = {
+  id: string; amount: string; instalment: string; starts_on: string; note: string;
+  recovered: string; outstanding: string; status: "active" | "repaid" | "cancelled";
+};
+export function useLoans(personId: string) {
+  return useQuery({ queryKey: ["loans", personId], queryFn: () => api<Loan[]>(`/people/${personId}/loans`) });
+}
+export function useGiveLoan(personId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { amount: string; instalment: string; starts_on: string; note: string }) =>
+      api<Loan>(`/people/${personId}/loans`, { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["loans", personId] }),
+  });
+}
+export function useCancelLoan(personId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<Loan>(`/loans/${id}/cancel`, { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["loans", personId] }),
+  });
+}
 export function usePayrollRuns() {
   return useQuery({ queryKey: ["payroll-runs"], queryFn: () => api<PayrollRun[]>("/payroll-runs") });
 }

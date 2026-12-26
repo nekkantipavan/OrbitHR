@@ -1172,6 +1172,29 @@ describe("payroll", () => {
     expect(screen.getByRole("link", { name: "Download bank file (CSV)" })).toHaveAttribute("href", "/api/v1/payroll-runs/r1/bank-advice.csv");
   });
 
+  it("shows loans on the employee page and adds one", async () => {
+    const posts: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["people.view", "payroll.view", "payroll.manage"]) };
+      if (url.endsWith("/people/p1/loans") && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/people/p1/loans"))
+        return { body: [{ id: "l1", amount: "5000.00", instalment: "1000.00", starts_on: "2025-01-01", note: "Festival advance", recovered: "1000.00", outstanding: "4000.00", status: "active" }] };
+      if (url.endsWith("/people/p1")) return { body: person() };
+      return { body: [] };
+    });
+    renderApp("/employees/p1?tab=payroll");
+    const user = userEvent.setup();
+    expect(await screen.findByText(/₹4,000.00 left/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Loan amount"), "8000");
+    await user.type(screen.getByLabelText("Monthly instalment"), "2000");
+    await user.type(screen.getByLabelText("First deduction in"), "2025-03");
+    await user.click(screen.getByRole("button", { name: "Add loan" }));
+    await waitFor(() => expect(posts).toEqual([{ amount: "8000", instalment: "2000", starts_on: "2025-03-01", note: "" }]));
+  });
+
   it("adds a Labour Welfare Fund rule with its months and state", async () => {
     const posts: unknown[] = [];
     mockApi((url, init) => {

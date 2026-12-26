@@ -30,6 +30,7 @@ import {
 } from "../api/hooks";
 import type { Contact, Person } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
+import { LoansPanel } from "../components/LoansPanel";
 import { ShiftChip } from "../components/ShiftChip";
 import { Avatar, Pill, Tabs } from "../components/ui";
 import { rupees } from "../lib/money";
@@ -148,7 +149,12 @@ export function EmployeeDetail() {
             <BadgesPanel id={id} canManage={can("attendance.manage")} />
           </>
         )}
-        {tab === "payroll" && <SalaryPanel id={id} canManage={can("payroll.manage")} />}
+        {tab === "payroll" && (
+          <div className="space-y-5">
+            <SalaryPanel id={id} canManage={can("payroll.manage")} />
+            <LoansPanel id={id} canManage={can("payroll.manage")} />
+          </div>
+        )}
       </div>
     </div>
   );

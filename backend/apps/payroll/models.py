@@ -162,3 +162,23 @@ class PayslipLine(TenantModel):
 
     class Meta:
         ordering = ["sort_order", "code"]
+
+
+class Loan(TenantModel):
+    """A loan or salary advance, taken back from pay in monthly instalments. How much has been repaid is worked
+    out from the payslips of approved runs, never stored."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active"
+        CANCELLED = "cancelled"
+
+    person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="loans")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    instalment = models.DecimalField(max_digits=12, decimal_places=2)
+    starts_on = models.DateField(help_text="First of the month of the first instalment.")
+    note = models.CharField(max_length=200, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
+    created_by_id = models.UUIDField()
+
+    class Meta:
+        ordering = ["starts_on", "created_at"]

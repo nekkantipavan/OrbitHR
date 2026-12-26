@@ -16,12 +16,14 @@ from apps.core import audit
 from apps.people.selectors import get_visible_person
 
 from . import pdf, services
-from .models import PayComponent, PayrollRun, Payslip, SalaryAssignment, StatutoryRule
+from .models import Loan, PayComponent, PayrollRun, Payslip, SalaryAssignment, StatutoryRule
 from .serializers import (
+    LoanInput,
     PayComponentSerializer,
     RunInput,
     SalaryInput,
     StatutoryRuleSerializer,
+    loan_json,
     payslip_json,
     payslip_row,
     rule_json,
@@ -394,3 +396,39 @@ class EsiReturn(APIView):
             {"file": "esi", "people": len(data["esi"])},
         )
         return response
+
+
+class Loans(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view", "POST": "payroll.manage"}
+
+    def get(self, request, person_id):
+        person = get_visible_person(request.user, person_id)
+        repaid = services.recovered(person)
+        return Response([loan_json(x, repaid.get(str(x.id), Decimal("0"))) for x in Loan.objects.filter(person=person)])
+
+    @transaction.atomic
+    def post(self, request, person_id):
+        person = get_visible_person(request.user, person_id)
+        data = LoanInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        loan = _rules(services.give_loan, person=person, created_by=request.user.id, **data.validated_data)
+        # amounts stay out of the audit trail, as for salaries
+        _audit(request, "payroll.loan.create", "payroll.loan", loan.id, {"person": person.employee_code})
+        return Response(loan_json(loan, Decimal("0")), status=status.HTTP_201_CREATED)
+
+
+class LoanCancel(APIView):
+    """Stops further recovery. What was already taken stays taken."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"POST": "payroll.manage"}
+
+    @transaction.atomic
+    def post(self, request, pk):
+        loan = get_object_or_404(Loan.objects.select_for_update(), pk=pk)
+        person = get_visible_person(request.user, loan.person_id)
+        loan.status = Loan.Status.CANCELLED
+        loan.save(update_fields=["status", "updated_at"])
+        _audit(request, "payroll.loan.cancel", "payroll.loan", loan.id, {"person": person.employee_code})
+        return Response(loan_json(loan, services.recovered(person).get(str(loan.id), Decimal("0"))))
