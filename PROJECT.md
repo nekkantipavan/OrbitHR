@@ -1,7 +1,7 @@
 # OrbitHR: project state
 
 **Read this file before making any change. Update it in the same commit as the change.**
-Last updated: 26 Dec 2026 (after attendance)
+Last updated: 26 Dec 2026 (after leave and holidays)
 Full structure of the platform and its database: `docs/ARCHITECTURE.md` (read it before touching models or adding a module).
 
 ## Goal
@@ -23,7 +23,8 @@ transport, students, teaching) are out. India only.
 | Org structure (plants, departments, designations, grades, cost centres) | Done, read-only API |
 | People and dated employment history | Done: list, create, edit basic details and change job, in the API and the web detail page. Not yet: ending employment (exit), correcting past job periods |
 | Go punch gateway (`POST /v1/punches`) | Done: device tokens carry the company (`company/device:token`); punches go to the Redis stream `punches` (tested against a real Redis; 503 when Redis is down so devices retry); without `REDIS_ADDR` it only logs, for local work |
-| Attendance | Done, API and web: punches read from the stream by `consume_punches` (repeat-safe, bad entries to a dead-letter stream), daily attendance with late, early out, overtime, missing punch, corrections that need a second person to approve, overtime report, devices, badges, rules (grace, half and full day, overtime threshold) edited in the app; 204 backend tests, 36 web tests. Run end to end with the real gateway binary, a real Redis and PostgreSQL (two punches plus a retry gave one present day). Not yet: leave and holidays feeding the status, weekly offs by rule, grace and break minutes per shift, run in Docker or against a real device |
+| Leave and holidays | Done, API and web: company-defined leave types with a yearly limit, holidays for all plants or one, requests entered by HR for an employee, approval by a second person, balances, a working-day preview, cancelling; approved leave and holidays show on the attendance day. 236 backend tests, 43 web tests. Not yet: accrual and carry forward, leave policies by grade, comp-off, holidays by state, employees applying for themselves, half-day leave shown differently from full-day on attendance |
+| Attendance | Done, API and web: punches read from the stream by `consume_punches` (repeat-safe, bad entries to a dead-letter stream), daily attendance with late, early out, overtime, missing punch, corrections that need a second person to approve, overtime report, devices, badges, rules (grace, half and full day, overtime threshold) edited in the app; Run end to end with the real gateway binary, a real Redis and PostgreSQL (two punches plus a retry gave one present day). Leave and holidays now feed the status. Not yet: weekly offs by rule, grace and break minutes per shift, run in Docker or against a real device |
 | React shell: sign-in, employee list, employee detail, command palette | Done |
 | CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
 | Shift master, rotation patterns and weekly roster | Done, API and web (Shifts settings page, Roster page, job form uses the shift master). Shifts are company data; SS, MS and GS are only starting rows. Shift times are empty until entered. Not yet: rest rule at the MS to SS changeover, grace and break minutes |
@@ -34,13 +35,13 @@ transport, students, teaching) are out. India only.
 Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
 
 ## Upcoming, in order
-1. Leave and holidays (these decide whether a day with no punches is Absent, on leave or a holiday).
-2. Payroll and statutory compliance.
-3. User and role administration screens, plant scoping, then remaining Build Plan phases, then CLMS.
+1. Payroll and statutory compliance.
+2. User and role administration screens, plant scoping, then remaining Build Plan phases, then CLMS.
 
 ## Open questions (do not guess)
 - Start and end times for SS, MS and GS: no longer blocking. They become data entered in the shift master; enter them for the pilot when known.
 - Do General-shift staff ever rotate to SS or MS? Becomes a rotation-pattern setting; the current code assumes no.
+- Leave rules at the pilot: which leave types and yearly days, whether weekly offs count inside a leave range, accrual and carry forward, which holidays. The current defaults are in `docs/ARCHITECTURE.md` 5.5 and are all editable data except the counting rule.
 - Pilot plants, go-live date, devices in use, payroll structure details.
 
 ## Decisions that shape the code
@@ -49,6 +50,7 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - Base columns are only id, tenant, created_at, updated_at. Add is_deleted, version, custom_fields, created_by when first needed.
 - Primary keys are UUIDv7 from `common/uuid7.py`.
 - Shifts are per-company settings (shift master), not code. SS, MS and GS exist only as starting rows a company can edit.
+- Leave is counted in working days (scheduled days less holidays) and the leave year is the calendar year, until the owner says otherwise (open question below).
 - Punches are never edited; attendance days are derived from them and can be rebuilt at any time. A correction replaces a day's punches only after a second person approves it.
 - Domain and server are deferred until the app is about 30% built; demos use a temporary tunnel link with fake data.
 - Employment is effective-dated; the database rejects overlapping periods.
@@ -65,6 +67,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Leave and holidays: new app `leave` (3 tables, row-level security), leave types, holidays, requests with second-person approval, balances and preview; attendance gains On leave and Holiday statuses and refreshes days when leave or holidays change (signal); four new permissions; layer order now includes leave between rostering and attendance; web Leave and Leave settings pages and a balances panel on the employee page | Next step in the plan; decides whether a day with no punches is Absent |
 | 26 Dec 2026 | Attendance: new app `attendance` (6 tables, row-level security); `consume_punches` worker reads the Redis stream and `compute_attendance` rebuilds a day; day rules (shift window with night shifts, grace, half and full day, overtime threshold); corrections with a second-person approval; overtime report; devices, badges and rules screens; four new permissions | Second of the two steps asked for |
 | 26 Dec 2026 | Gateway publishes punches to a Redis stream; device tokens now name the company; compose gets a `worker` service and CI a Redis service | First part of the attendance step |
 | 26 Dec 2026 | Shifts and roster: new apps `shifts` (shift master, rotation patterns) and `rostering` (weekly roster, day overrides); `Employment.default_shift` replaced by a shift link or a rotation pattern, existing values converted by the migration; four new permissions; hardcoded SS, MS and GS removed from the web app; layer order now core, accounts, org, shifts, people, rostering | Next step in the plan; shift times are now data, which removed the blocker |

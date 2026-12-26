@@ -10,9 +10,9 @@ Last updated: 26 Dec 2026 (employee record: contacts, statutory, bank built)
 
 | Part | Technology | State |
 | --- | --- | --- |
-| Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, employee detail (job, contacts, statutory, bank, documents, badges), shifts, roster, attendance (daily, corrections, overtime, settings), command palette |
-| Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, roles, org, people, shifts, roster, attendance |
-| Database | PostgreSQL 16 | Built: 28 tables, 27 with row-level security (all but `core_tenant`) |
+| Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, employee detail (job, contacts, statutory, bank, documents, badges), shifts, roster, attendance (daily, corrections, overtime, settings), leave (requests, approvals, types, holidays, balances), command palette |
+| Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, roles, org, people, shifts, roster, leave, attendance |
+| Database | PostgreSQL 16 | Built: 31 tables, 30 with row-level security (all but `core_tenant`) |
 | Device gateway | Go (`gateway/`) | Built: accepts and validates punches and publishes them to the Redis stream (503 to the device when Redis is down, so it retries) |
 | Plant agent | Go (`agent/`) | Planned: runs inside a plant, talks to devices on the local network and buffers punches when the internet is down |
 | Queue and cache | Redis | Built: the punch stream, read by the `worker` (`consume_punches`). Planned: background jobs, caching |
@@ -47,7 +47,7 @@ Plant agent (Planned) ──> Go gateway   (for plants with local-only devices)
 Django apps under `backend/apps/`, one per business area. Dependencies point one way, checked by `lint-imports`:
 
 ```
-core  ->  accounts  ->  org  ->  shifts  ->  people  ->  rostering  ->  attendance      (later apps sit above these)
+core  ->  accounts  ->  org  ->  shifts  ->  people  ->  rostering  ->  leave  ->  attendance      (later apps sit above these)
 ```
 
 An app never imports one above it. Cross-app access goes through ids, service functions or events, so that
@@ -57,7 +57,7 @@ Shared code is in `backend/common/`: UUIDv7 ids, tenant helpers, the `BaseModel`
 
 ## 5. Database: what exists today (Built)
 
-Twenty-eight tables in all: the core, org and people tables below, then access and audit (5.1), the employee record (5.2), shifts and roster (5.3) and attendance (5.4).
+Thirty-one tables in all: the core, org and people tables below, then access and audit (5.1), the employee record (5.2), shifts and roster (5.3), attendance (5.4) and leave (5.5).
 
 Every table has `id` (UUIDv7), `created_at`, `updated_at`. Every table except `core_tenant` also has `tenant_id`.
 
@@ -143,11 +143,23 @@ Not yet: a minimum-rest rule at the MS to SS changeover, grace and break minutes
 | `attendance_attendanceday` | The worked-out day per person: shift, status, first in, last out, worked, late, left early, overtime | One per person per date. Rebuilt from punches whenever they change, so it is safe to recompute |
 | `attendance_regularisation` | A request to correct one day (in and out time, reason) | One open request per person per day; out after in; the person who raised it cannot decide it |
 
-How a day is worked out (`apps/attendance/services.py`): the day's punches are those between 4 hours before its shift starts and 6 hours after it ends, cut halfway between neighbouring shifts so every punch belongs to exactly one day (a night shift's morning punch belongs to the day it started). A day without shift times uses the calendar day. First punch is in, last is out. No punch is Absent on a scheduled day and Off otherwise; one punch is Missing punch; worked time at or above the full-day minutes is Present, at or above the half-day minutes Half day, else Absent. Late and left-early are counted beyond the grace period and need shift times. Overtime is time beyond the shift length (beyond the full-day minutes when the shift has no times, all of it on a day off) and counts only once it reaches the threshold. An approved correction replaces the punches. Days that have not happened yet are not worked out, and today stays unmarked (not Absent) until the first punch arrives.
+How a day is worked out (`apps/attendance/services.py`): the day's punches are those between 4 hours before its shift starts and 6 hours after it ends, cut halfway between neighbouring shifts so every punch belongs to exactly one day (a night shift's morning punch belongs to the day it started). A day without shift times uses the calendar day. First punch is in, last is out. No punch is Absent on a scheduled day and Off otherwise; one punch is Missing punch; worked time at or above the full-day minutes is Present, at or above the half-day minutes Half day, else Absent. Late and left-early are counted beyond the grace period and need shift times. Overtime is time beyond the shift length (beyond the full-day minutes when the shift has no times, all of it on a day off) and counts only once it reaches the threshold. An approved correction replaces the punches. With no punches, a day covered by approved leave is On leave and a holiday for the person's plant is Holiday, even for today and future days; a planned day off stays Off. Days that have not happened yet are not worked out, and today stays unmarked (not Absent) until the first punch arrives.
 
 Flow: gateway, Redis stream `punches`, `consume_punches` (consumer group; a bad entry goes to `punches:dead` with the reason, a database failure is left pending and retried), `record_punch`, affected days recomputed. `compute_attendance --date` and the "Work out this day" button rebuild a day. Permissions: `attendance.view`, `.manage`, `.regularise`, `.approve`.
 
-Not yet: leave and holidays feeding the status (a leave day shows Absent until the leave module exists), weekly offs by rule, late-coming penalties, plant scoping, mobile or biometric enrolment.
+Leave and holidays feed the status (see 5.5). Not yet: weekly offs by rule, late-coming penalties, plant scoping, mobile or biometric enrolment.
+
+### 5.5 Leave and holidays (Built, API and web screens)
+
+| Table | Holds | Key rules |
+| --- | --- | --- |
+| `leave_leavetype` | Per company: code, name, paid or unpaid, days per calendar year (empty means no limit), in-use flag | Nothing hardcoded; code unique per company and fixed once made; deactivated, never deleted |
+| `leave_holiday` | A date and name, for one plant or (plant empty) every plant | One per date for all plants and one per date per plant |
+| `leave_leaverequest` | Person, type, first and last day, half day, working days counted, reason, status (pending, approved, rejected, cancelled), who raised and who decided it | End not before start; days are fixed when the request is made |
+
+Rules (`apps/leave/services.py`): leave is counted in working days, meaning the days the person is scheduled to work (a planned day off on the roster is skipped) less holidays for their plant; a person with no schedule at all has every day counted. A request cannot run across two calendar years, cannot overlap another waiting or approved request, and cannot go over the type's yearly limit (days used plus days waiting). A half day is one day only and counts 0.5. The person who raised a request cannot decide it. Cancelling an approved request gives the days back. Approving or cancelling leave and adding or removing a holiday send a signal; attendance listens and refreshes the affected days. Leave is entered by HR on the person's behalf for now, because login users are not yet linked to employees. Permissions: `leave.view`, `leave.request`, `leave.approve`, `leave.manage`.
+
+Not yet: see 6.4.
 
 ## 6. Database: what is planned (Planned)
 
@@ -162,8 +174,8 @@ Column lists are intentionally short. Full column design happens when each modul
 ### 6.3 Shifts and attendance (built, see 5.3 and 5.4)
 - Still planned: grace and break minutes per shift, a rest rule at the MS to SS changeover, weekly offs by rule, the plant agent for local-only devices.
 
-### 6.4 Leave and holidays
-- `leave_type`, `leave_policy`, `leave_balance`, `leave_request`, `leave_ledger` (every credit and debit, so a balance can always be explained), `calendar_holiday` (per plant or state).
+### 6.4 Leave and holidays (basic version built, see 5.5)
+- Still planned: accrual and carry forward through a `leave_ledger` (every credit and debit, so a balance can always be explained), leave policies by grade or workforce type, comp-off for work on a holiday, holidays by state, the shared approvals engine, employees applying for themselves.
 
 ### 6.5 Payroll and compliance
 - `payroll_component` (earnings and deductions), `payroll_structure`, `payroll_assignment` (effective-dated per person), `payroll_run`, `payroll_payslip`, `payroll_payslipline`.
