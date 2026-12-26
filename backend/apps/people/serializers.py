@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.org.models import Designation, Grade, OrgUnit, Plant
+from apps.shifts.models import RotationPattern, Shift
 
 from .models import Employment, Person
 
@@ -9,10 +10,20 @@ class CurrentJobSerializer(serializers.ModelSerializer):
     designation = serializers.CharField(source="designation.name")
     plant = serializers.CharField(source="plant.name")
     department = serializers.CharField(source="org_unit.name", default=None)
+    shift = serializers.SerializerMethodField()
+    rotation_pattern = serializers.SerializerMethodField()
 
     class Meta:
         model = Employment
-        fields = ["designation", "plant", "department", "default_shift", "valid_from"]
+        fields = ["designation", "plant", "department", "shift", "rotation_pattern", "rotation_start", "valid_from"]
+
+    def get_shift(self, job):
+        s = job.shift
+        return {"id": str(s.id), "code": s.code, "name": s.name, "colour": s.colour} if s else None
+
+    def get_rotation_pattern(self, job):
+        p = job.rotation_pattern
+        return {"id": str(p.id), "name": p.name} if p else None
 
 
 class PersonSerializer(serializers.ModelSerializer):
@@ -54,4 +65,19 @@ class ChangeEmploymentSerializer(serializers.Serializer):
     plant = serializers.PrimaryKeyRelatedField(queryset=Plant.objects.all())
     org_unit = serializers.PrimaryKeyRelatedField(queryset=OrgUnit.objects.all(), required=False, allow_null=True)
     grade = serializers.PrimaryKeyRelatedField(queryset=Grade.objects.all(), required=False, allow_null=True)
-    default_shift = serializers.ChoiceField(choices=["SS", "MS", "GS"], required=False, allow_blank=True)
+    shift = serializers.PrimaryKeyRelatedField(
+        queryset=Shift.objects.filter(is_active=True), required=False, allow_null=True
+    )
+    rotation_pattern = serializers.PrimaryKeyRelatedField(
+        queryset=RotationPattern.objects.filter(is_active=True), required=False, allow_null=True
+    )
+    rotation_start = serializers.DateField(required=False, allow_null=True)
+
+    def validate(self, data):
+        if data.get("shift") and data.get("rotation_pattern"):
+            raise serializers.ValidationError({"shift": "Choose one fixed shift or a rotation pattern, not both."})
+        if data.get("rotation_pattern") and not data.get("rotation_start"):
+            raise serializers.ValidationError({"rotation_start": "Say which week the pattern starts from."})
+        if data.get("rotation_start") and not data.get("rotation_pattern"):
+            raise serializers.ValidationError({"rotation_pattern": "Choose the rotation pattern."})
+        return data

@@ -10,16 +10,17 @@ import {
   useDocuments,
   useMe,
   useOrgLists,
+  usePatterns,
   usePerson,
   useRemoveContact,
   useRemoveDocument,
+  useShifts,
   useSaveStatutory,
   useStatutory,
   useUpdatePerson,
   useUploadDocument,
 } from "../api/hooks";
 import type { Contact, Person } from "../api/types";
-import { SHIFTS } from "../lib/shift";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { ShiftChip } from "../components/ShiftChip";
 
@@ -57,7 +58,7 @@ export function EmployeeDetail() {
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-bold tracking-tight">{p.full_name}</h1>
         <span className="tabular-nums text-ink-soft">{p.employee_code}</span>
-        <ShiftChip shift={job?.default_shift} />
+        <ShiftChip shift={job?.shift} />
       </header>
 
       <Panel title="Current job">
@@ -69,6 +70,21 @@ export function EmployeeDetail() {
             <dd>{job.plant}</dd>
             <dt className="text-ink-soft">Department</dt>
             <dd>{job.department ?? "Not set"}</dd>
+            <dt className="text-ink-soft">Shift</dt>
+            <dd>
+              {job.rotation_pattern ? (
+                <>
+                  Rotation: {job.rotation_pattern.name}
+                  {job.rotation_start && <span className="text-ink-soft">, from the week of {job.rotation_start}</span>}
+                </>
+              ) : job.shift ? (
+                <>
+                  {job.shift.code}, {job.shift.name}
+                </>
+              ) : (
+                "Not set"
+              )}
+            </dd>
             <dt className="text-ink-soft">Since</dt>
             <dd>{job.valid_from}</dd>
           </dl>
@@ -78,7 +94,7 @@ export function EmployeeDetail() {
       </Panel>
 
       {can("people.manage") && <BasicDetailsPanel person={p} />}
-      {can("people.manage") && can("org.view") && <ChangeJobPanel person={p} />}
+      {can("people.manage") && can("org.view") && <ChangeJobPanel person={p} canShifts={can("shifts.view")} />}
       <ContactsPanel id={id} canManage={can("people.manage")} />
       {can("people.sensitive.view") && <StatutoryPanel id={id} canManage={can("people.sensitive.manage")} />}
       {can("people.sensitive.view") && <BankPanel id={id} canManage={can("people.sensitive.manage")} />}
@@ -435,10 +451,21 @@ function BasicDetailsPanel({ person }: { person: Person }) {
   );
 }
 
-function ChangeJobPanel({ person }: { person: Person }) {
+function ChangeJobPanel({ person, canShifts }: { person: Person; canShifts: boolean }) {
   const change = useChangeJob(person.id);
   const { units, designations, plants } = useOrgLists(true);
-  const empty = { effective_from: "", designation: "", plant: "", org_unit: "", default_shift: "" };
+  const shifts = useShifts(canShifts).data?.filter((x) => x.is_active) ?? [];
+  const patterns = usePatterns(canShifts).data?.filter((x) => x.is_active) ?? [];
+  const empty = {
+    effective_from: "",
+    designation: "",
+    plant: "",
+    org_unit: "",
+    schedule: "", // "", "fixed" or "rotation"
+    shift: "",
+    rotation_pattern: "",
+    rotation_start: "",
+  };
   const [form, setForm] = useState(empty);
   const [saved, setSaved] = useState(false);
   const errors = fieldsOf(change.error);
@@ -459,8 +486,14 @@ function ChangeJobPanel({ person }: { person: Person }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          const { schedule, shift, rotation_pattern, rotation_start, ...job } = form;
           change.mutate(
-            { ...form, org_unit: form.org_unit || null },
+            {
+              ...job,
+              org_unit: form.org_unit || null,
+              ...(schedule === "fixed" ? { shift: shift || null } : {}),
+              ...(schedule === "rotation" ? { rotation_pattern: rotation_pattern || null, rotation_start: rotation_start || null } : {}),
+            },
             {
               onSuccess: () => {
                 setForm(empty);
@@ -505,16 +538,44 @@ function ChangeJobPanel({ person }: { person: Person }) {
             ))}
           </select>
         </Field>
-        <Field label="Shift (optional)" error={errors.default_shift}>
-          <select className={inputClass} {...set("default_shift")}>
-            <option value="">Not set</option>
-            {Object.entries(SHIFTS).map(([code, s]) => (
-              <option key={code} value={code}>
-                {s.label}, {s.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {canShifts && (
+          <Field label="Shift schedule" error={errors.shift}>
+            <select className={inputClass} {...set("schedule")}>
+              <option value="">Not set</option>
+              <option value="fixed">One fixed shift</option>
+              <option value="rotation">Rotation pattern</option>
+            </select>
+          </Field>
+        )}
+        {form.schedule === "fixed" && (
+          <Field label="Shift" error={errors.shift}>
+            <select className={inputClass} {...set("shift")}>
+              <option value="">Choose</option>
+              {shifts.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.code}, {x.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {form.schedule === "rotation" && (
+          <>
+            <Field label="Rotation pattern" error={errors.rotation_pattern}>
+              <select className={inputClass} {...set("rotation_pattern")}>
+                <option value="">Choose</option>
+                {patterns.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name} ({x.step_shifts.map((st) => st.code).join(", ")})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="First week of the pattern" error={errors.rotation_start}>
+              <input type="date" className={inputClass} {...set("rotation_start")} />
+            </Field>
+          </>
+        )}
         <div className="sm:col-span-2">
           <button type="submit" disabled={change.isPending} className={buttonClass}>
             Change job

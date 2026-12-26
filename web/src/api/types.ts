@@ -1,3 +1,5 @@
+import type { ShiftRef } from "../lib/shift";
+
 export interface Tenant { id: string; code: string; name: string }
 export interface Me { id: string; username: string; tenant: Tenant; permissions: string[] }
 
@@ -5,7 +7,9 @@ export interface CurrentJob {
   designation: string;
   plant: string;
   department: string | null;
-  default_shift: string;
+  shift: ShiftRef | null;
+  rotation_pattern: { id: string; name: string } | null;
+  rotation_start: string | null;
   valid_from: string;
 }
 
@@ -56,4 +60,31 @@ export interface PersonDocument {
   expires_on: string | null;
   is_expired: boolean;
   created_at: string;
+}
+
+export interface Shift extends ShiftRef {
+  name: string;
+  start_time: string | null;
+  end_time: string | null;
+  ends_next_day: boolean;
+  is_active: boolean;
+}
+export interface RotationPattern {
+  id: string;
+  name: string;
+  is_active: boolean;
+  step_shifts: { id: string; code: string; colour: string }[];
+}
+export interface RosterCell {
+  date: string;
+  shift: ShiftRef | null;
+  source: "fixed" | "rotation" | "override" | null;
+  in_plant: boolean;
+}
+export interface Roster {
+  plant: { id: string; name: string };
+  week_start: string;
+  days: string[];
+  shifts: Shift[];
+  rows: { person: { id: string; employee_code: string; name: string }; designation: string; days: RosterCell[] }[];
 }

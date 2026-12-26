@@ -106,15 +106,18 @@ def test_change_employment_endpoint(staffed):
         from apps.org.models import Designation
 
         lead = Designation.objects.create(name="Shift In-charge")
+        from apps.shifts.models import Shift
+
+        ms = Shift.objects.create(code="MS", name="Moon shift")
     client = logged_in_client(tenant)
     response = client.post(
         f"/api/v1/people/{person.id}/employment",
-        {"effective_from": "2025-04-01", "designation": str(lead.id), "plant": str(plant.id), "default_shift": "MS"},
+        {"effective_from": "2025-04-01", "designation": str(lead.id), "plant": str(plant.id), "shift": str(ms.id)},
         format="json",
     )
     assert response.status_code == 201
     assert response.json()["current_job"]["designation"] == "Shift In-charge"
-    assert response.json()["current_job"]["default_shift"] == "MS"
+    assert response.json()["current_job"]["shift"]["code"] == "MS"
     again = client.post(
         f"/api/v1/people/{person.id}/employment",
         {"effective_from": "2025-04-01", "designation": str(lead.id), "plant": str(plant.id)},

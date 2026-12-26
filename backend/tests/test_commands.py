@@ -37,7 +37,20 @@ def test_seed_demo_is_repeatable():
     with tenant_context(tenant.id):
         assert Person.objects.count() == 40
         assert Employment.objects.filter(valid_to__isnull=True).count() == 40
-        assert set(Employment.objects.values_list("default_shift", flat=True)) == {"SS", "MS", "GS"}
+        jobs = Employment.objects.filter(valid_to__isnull=True)
+        assert jobs.filter(shift__code="GS").count() > 0
+        assert jobs.filter(rotation_pattern__isnull=False).count() > 0
+        assert not jobs.filter(shift__isnull=False, rotation_pattern__isnull=False).exists()
+
+
+def test_a_new_company_starts_with_ss_ms_gs_and_a_weekly_swap():
+    from apps.shifts.models import RotationPattern, Shift
+
+    call_command("create_tenant", "zenith", "Zenith", "--password", "a-long-secret-123")
+    with tenant_context(Tenant.objects.get(code="zenith").id):
+        assert set(Shift.objects.values_list("code", flat=True)) == {"SS", "MS", "GS"}
+        assert Shift.objects.get(code="SS").start_time is None  # times are never guessed
+        assert [s.shift.code for s in RotationPattern.objects.get().steps.all()] == ["SS", "MS"]
 
 
 def test_seed_demo_unknown_tenant():
@@ -57,7 +70,12 @@ def test_grant_role_gives_an_existing_user_access():
     client.post(
         "/api/v1/auth/login", {"tenant": "zenith", "username": "clerk", "password": "another-secret-456"}, format="json"
     )
-    assert client.get("/api/v1/auth/me").json()["permissions"] == ["org.view", "people.view"]
+    assert client.get("/api/v1/auth/me").json()["permissions"] == [
+        "org.view",
+        "people.view",
+        "roster.view",
+        "shifts.view",
+    ]
 
 
 def test_grant_role_rejects_unknown_company_user_or_role():

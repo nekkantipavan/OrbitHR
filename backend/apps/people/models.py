@@ -7,6 +7,7 @@ from django.db import models
 from django.db.models import F, Func
 
 from apps.org import models as org
+from apps.shifts import models as shifts
 from common.fields import EncryptedCharField
 from common.models import TenantModel
 
@@ -63,7 +64,13 @@ class Employment(TenantModel):
     org_unit = models.ForeignKey(org.OrgUnit, on_delete=models.PROTECT, null=True, blank=True)
     cost_centre = models.ForeignKey(org.CostCentre, on_delete=models.PROTECT, null=True, blank=True)
     manager = models.ForeignKey(Person, on_delete=models.PROTECT, null=True, blank=True, related_name="reports")
-    default_shift = models.CharField(max_length=4, blank=True, help_text="SS, MS or GS")
+    shift = models.ForeignKey(shifts.Shift, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    rotation_pattern = models.ForeignKey(
+        shifts.RotationPattern, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    rotation_start = models.DateField(
+        null=True, blank=True, help_text="The week of this date is the first step of the rotation pattern."
+    )
     valid_from = models.DateField()
     valid_to = models.DateField(null=True, blank=True, help_text="Exclusive; empty means current.")
 

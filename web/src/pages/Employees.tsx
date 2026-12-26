@@ -78,7 +78,7 @@ export function Employees() {
                   {p.current_job ? [p.current_job.plant, p.current_job.department].filter(Boolean).join(" · ") : "—"}
                 </td>
                 <td className="px-4 py-2.5">
-                  <ShiftChip shift={p.current_job?.default_shift} />
+                  <ShiftChip shift={p.current_job?.shift} />
                 </td>
                 <td className="px-4 py-2.5">{STATUS[p.status]}</td>
               </tr>

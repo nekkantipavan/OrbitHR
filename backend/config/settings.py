@@ -24,7 +24,9 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.org",
+    "apps.shifts",
     "apps.people",
+    "apps.rostering",
 ]
 
 # Order matters: TenantMiddleware must run after sessions (it reads the tenant from the

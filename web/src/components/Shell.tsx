@@ -3,7 +3,13 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useLogout, useMe } from "../api/hooks";
 import { CommandPalette } from "./CommandPalette";
 
-const PLANNED = ["Shift roster", "Attendance", "Leave", "Payroll"];
+const PLANNED = ["Attendance", "Leave", "Payroll"];
+
+const LINKS = [
+  { to: "/employees", label: "Employees", needs: "people.view" },
+  { to: "/roster", label: "Roster", needs: "roster.view" },
+  { to: "/settings/shifts", label: "Shifts", needs: "shifts.view" },
+];
 
 export function Shell() {
   const { data: me } = useMe();
@@ -28,14 +34,17 @@ export function Shell() {
     <div className="flex min-h-full">
       <nav aria-label="Main" className="hidden w-52 shrink-0 flex-col gap-1 border-r border-line bg-surface p-3 md:flex">
         <div className="px-2 pb-4 pt-1 text-lg font-bold tracking-tight">OrbitHR</div>
-        <NavLink
-          to="/employees"
-          className={({ isActive }) =>
-            `rounded-control px-2 py-1.5 text-sm font-medium ${isActive ? "bg-ink text-white" : "hover:bg-paper"}`
-          }
-        >
-          Employees
-        </NavLink>
+        {LINKS.filter((l) => me?.permissions.includes(l.needs)).map((l) => (
+          <NavLink
+            key={l.to}
+            to={l.to}
+            className={({ isActive }) =>
+              `rounded-control px-2 py-1.5 text-sm font-medium ${isActive ? "bg-ink text-white" : "hover:bg-paper"}`
+            }
+          >
+            {l.label}
+          </NavLink>
+        ))}
         {PLANNED.map((item) => (
           <span key={item} aria-disabled="true" title="Planned for a later phase" className="px-2 py-1.5 text-sm text-ink-soft/70">
             {item}

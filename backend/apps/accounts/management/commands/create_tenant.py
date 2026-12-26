@@ -1,7 +1,9 @@
 import getpass
+from io import StringIO
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -35,4 +37,6 @@ class Command(BaseCommand):
                 user = User.objects.create_user(tenant, admin, password)
                 access.ensure_system_roles()
                 access.grant_role(user, "hr_admin")
+        # by name, not by import: shifts sit above accounts in the layer order
+        call_command("seed_shifts", code, stdout=StringIO())
         self.stdout.write(self.style.SUCCESS(f"Created tenant '{code}' with administrator '{admin}'."))

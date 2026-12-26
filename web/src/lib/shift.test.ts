@@ -1,20 +1,23 @@
-import { isShift, rotate } from "./shift";
+import { addDays, chipColours, weekStart } from "./shift";
 
-describe("rotate", () => {
-  it("swaps Sun and Moon shift every other week", () => {
-    expect([0, 1, 2, 3].map((w) => rotate("SS", w))).toEqual(["SS", "MS", "SS", "MS"]);
-    expect([0, 1, 2, 3].map((w) => rotate("MS", w))).toEqual(["MS", "SS", "MS", "SS"]);
+describe("chipColours", () => {
+  it("tints the background and darkens the text from the shift colour", () => {
+    expect(chipColours("#e0a100")).toEqual({ background: "rgba(224, 161, 0, 0.16)", color: "rgb(123, 89, 0)" });
   });
-  it("keeps General shift fixed", () => {
-    expect([0, 1, 2].map((w) => rotate("GS", w))).toEqual(["GS", "GS", "GS"]);
+  it("falls back to grey for a value that is not a colour", () => {
+    expect(chipColours("red").background).toBe("rgba(91, 107, 120, 0.16)");
   });
 });
 
-describe("isShift", () => {
-  it("accepts only the three codes", () => {
-    expect(isShift("SS") && isShift("MS") && isShift("GS")).toBe(true);
-    expect(isShift("")).toBe(false);
-    expect(isShift(null)).toBe(false);
-    expect(isShift("XX")).toBe(false);
+describe("weeks", () => {
+  it("finds the Monday on or before any day, Sunday included", () => {
+    expect(weekStart("2025-01-06")).toBe("2025-01-06");
+    expect(weekStart("2025-01-08")).toBe("2025-01-06");
+    expect(weekStart("2025-01-12")).toBe("2025-01-06");
+    expect(weekStart("2025-01-13")).toBe("2025-01-13");
+  });
+  it("adds days across a month end", () => {
+    expect(addDays("2025-01-30", 3)).toBe("2025-02-02");
+    expect(addDays("2025-01-06", -7)).toBe("2024-12-30");
   });
 });

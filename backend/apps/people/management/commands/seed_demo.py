@@ -11,6 +11,8 @@ from django.core.management.base import BaseCommand, CommandError
 from apps.core.models import Tenant
 from apps.org.models import CostCentre, Designation, Grade, LegalEntity, OrgUnit, Plant
 from apps.people.models import Employment, Person
+from apps.shifts import services as shift_services
+from apps.shifts.models import RotationPattern, Shift
 from common.tenancy import tenant_context
 
 FIRST = ["Aarav", "Diya", "Kiran", "Meera", "Rohan", "Sana", "Tarun", "Uma", "Vikram", "Zoya"]
@@ -31,7 +33,6 @@ DESIGNATIONS = [
     "Shift In-charge",
     "HR Executive",
 ]
-SHIFTS = ["SS", "MS", "GS"]
 
 
 class Command(BaseCommand):
@@ -45,6 +46,9 @@ class Command(BaseCommand):
         if company is None:
             raise CommandError(f"No tenant '{tenant}'.")
         with tenant_context(company.id):
+            shift_services.ensure_default_shifts()
+            gs = Shift.objects.get(code="GS")
+            swap = RotationPattern.objects.get(name=shift_services.DEFAULT_PATTERN[0])
             entity, _ = LegalEntity.objects.get_or_create(name=f"{company.name} Pvt Ltd")
             grade, _ = Grade.objects.get_or_create(name="G1")
             centre, _ = CostCentre.objects.get_or_create(code="CC01", defaults={"name": "General"})
@@ -81,7 +85,12 @@ class Command(BaseCommand):
                         plant=plant,
                         org_unit=units[(plant.code, dept_code)],
                         cost_centre=centre,
-                        default_shift=SHIFTS[i % len(SHIFTS)],
+                        # two thirds swap SS and MS weekly (half start on each), the rest work the general shift
+                        **(
+                            {"shift": gs}
+                            if i % 3 == 2
+                            else {"rotation_pattern": swap, "rotation_start": date(2024, 1, 1) + timedelta(weeks=i % 2)}
+                        ),
                         valid_from=person.joined_on,
                     )
                     created += 1

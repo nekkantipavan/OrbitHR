@@ -4,6 +4,8 @@ import { Shell } from "./components/Shell";
 import { EmployeeDetail } from "./pages/EmployeeDetail";
 import { Employees } from "./pages/Employees";
 import { Login } from "./pages/Login";
+import { Roster } from "./pages/Roster";
+import { Shifts } from "./pages/Shifts";
 
 function RequireLogin() {
   const { data: me, isPending } = useMe();
@@ -19,6 +21,8 @@ export function App() {
         <Route element={<Shell />}>
           <Route path="/employees" element={<Employees />} />
           <Route path="/employees/:id" element={<EmployeeDetail />} />
+          <Route path="/roster" element={<Roster />} />
+          <Route path="/settings/shifts" element={<Shifts />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/employees" replace />} />

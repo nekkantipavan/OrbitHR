@@ -1,6 +1,20 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { BankAccount, Contact, Designation, Me, OrgUnit, Page, Person, PersonDocument, Plant, Statutory } from "./types";
+import type {
+  BankAccount,
+  Contact,
+  Designation,
+  Me,
+  OrgUnit,
+  Page,
+  Person,
+  PersonDocument,
+  Plant,
+  Roster,
+  RotationPattern,
+  Shift,
+  Statutory,
+} from "./types";
 
 export function useMe() {
   return useQuery({
@@ -143,5 +157,55 @@ export function useChangeJob(id: string) {
       client.setQueryData(["person", id], data);
       client.invalidateQueries({ queryKey: ["people"] });
     },
+  });
+}
+
+export function useShifts(enabled = true) {
+  return useQuery({ queryKey: ["shifts"], enabled, queryFn: () => api<Shift[]>("/shifts") });
+}
+export function useSaveShift(id?: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      id ? api<Shift>(`/shifts/${id}`, { method: "PATCH", body }) : api<Shift>("/shifts", { method: "POST", body }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["shifts"] });
+      client.invalidateQueries({ queryKey: ["patterns"] });
+      client.invalidateQueries({ queryKey: ["roster"] });
+    },
+  });
+}
+export function usePatterns(enabled = true) {
+  return useQuery({ queryKey: ["patterns"], enabled, queryFn: () => api<RotationPattern[]>("/rotation-patterns") });
+}
+export function useSavePattern(id?: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      id
+        ? api<RotationPattern>(`/rotation-patterns/${id}`, { method: "PATCH", body })
+        : api<RotationPattern>("/rotation-patterns", { method: "POST", body }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["patterns"] });
+      client.invalidateQueries({ queryKey: ["roster"] });
+    },
+  });
+}
+
+export function useRoster(plant: string, week: string) {
+  return useQuery({
+    queryKey: ["roster", plant, week],
+    enabled: Boolean(plant),
+    queryFn: () => api<Roster>(`/roster?plant=${plant}&week=${week}`),
+  });
+}
+export function useSetOverride() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { person: string; date: string; shift: string | null; clear?: boolean }) =>
+      v.clear
+        ? api<void>(`/roster/overrides?person=${v.person}&date=${v.date}`, { method: "DELETE" })
+        : api<unknown>("/roster/overrides", { method: "PUT", body: { person: v.person, date: v.date, shift: v.shift } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["roster"] }),
   });
 }

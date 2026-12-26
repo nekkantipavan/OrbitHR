@@ -12,7 +12,7 @@ Last updated: 26 Dec 2026 (employee record: contacts, statutory, bank built)
 | --- | --- | --- |
 | Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, employee detail (job, contacts, statutory, bank), command palette |
 | Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, org, people |
-| Database | PostgreSQL 16 | Built: 18 tables with row-level security |
+| Database | PostgreSQL 16 | Built: 22 tables with row-level security |
 | Device gateway | Go (`gateway/`) | Built: accepts and validates punches; does not store them yet |
 | Plant agent | Go (`agent/`) | Planned: runs inside a plant, talks to devices on the local network and buffers punches when the internet is down |
 | Queue and cache | Redis | Planned: punch stream, background jobs, caching |
@@ -47,7 +47,7 @@ Plant agent (Planned) ──> Go gateway   (for plants with local-only devices)
 Django apps under `backend/apps/`, one per business area. Dependencies point one way, checked by `lint-imports`:
 
 ```
-core  ->  accounts  ->  org  ->  people      (later apps sit above these)
+core  ->  accounts  ->  org  ->  shifts  ->  people  ->  rostering      (later apps sit above these)
 ```
 
 An app never imports one above it. Cross-app access goes through ids, service functions or events, so that
@@ -120,7 +120,17 @@ Contacts need `people.view` to read and `people.manage` to change. Statutory num
 
 **Not yet protected well enough for real data:** uploaded files are not virus-scanned or encrypted at rest (the server will use S3-compatible storage with encryption on), and keys come from an environment variable rather than a managed key store (KMS).
 
-**Known shortcut:** `default_shift` is a text field limited to SS, MS and GS, and the web app has those three built in. It will be replaced by the shift master in section 6.
+### 5.3 Shifts and roster (Built, API and web screens)
+
+| Table | Holds | Key rules |
+| --- | --- | --- |
+| `shifts_shift` | Per company: code, name, optional start and end time, colour, in-use flag | Nothing is hardcoded. Code unique per company. Times are optional until the company enters them; a shift ending at or before its start runs past midnight. Shifts are deactivated, never deleted |
+| `shifts_rotationpattern`, `shifts_rotationstep` | A repeating weekly sequence, one shift per week (for example SS then MS) | Steps are ordered; the same shift may appear more than once |
+| `rostering_rosteroverride` | One person, one day, a different shift (or a day off) than the schedule gives | One per person per day; beats the schedule |
+
+A job (`people_employment`) carries either one fixed `shift` or a `rotation_pattern` plus `rotation_start`, never both. The schedule is computed, not stored for every day: for a pattern, the week (Monday to Sunday) of `rotation_start` is step 1, the next week step 2, and the cycle repeats, also for weeks before the start. A person changing job part way through a week moves between plants and schedules on the day the new job starts. New companies are given SS, MS and GS (times empty) and a weekly SS/MS swap as ordinary editable rows (`seed_shifts`). Permissions: `shifts.view`, `shifts.manage`, `roster.view`, `roster.manage`.
+
+Not yet: a minimum-rest rule at the MS to SS changeover, grace and break minutes on a shift, bulk roster edits.
 
 ## 6. Database: what is planned (Planned)
 
@@ -133,9 +143,7 @@ Column lists are intentionally short. Full column design happens when each modul
 - Still planned: `people_document` (type, file reference, expiry, needs file storage), field-level encryption, Aadhaar only if the pilot requires it (encrypted), `people_family`, `people_education`, `people_experience` as needed.
 
 ### 6.3 Shifts and attendance
-- `attendance_shift`: per company; code, name, start time, end time, ends-next-day flag, grace minutes, break minutes, colour. Replaces the hardcoded SS, MS and GS.
-- `attendance_rotationpattern`: which shifts rotate and how often (for example SS and MS swap weekly; GS fixed).
-- `attendance_roster`: person, date, shift, source (pattern or manual override). A rest rule applies at the MS to SS changeover.
+- Shifts, rotation patterns and the roster are built (see 5.3). Still planned there: grace and break minutes, a rest rule at the MS to SS changeover.
 - `attendance_punch`: raw events from devices (device, badge, time, method, unique punch id so a retry does not double count).
 - `attendance_day`: the computed day per person: first in, last out, hours, late, early out, overtime, status.
 - `attendance_regularisation`: a request to correct a day, with approval.

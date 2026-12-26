@@ -1,13 +1,16 @@
-import { rotate, type ShiftCode } from "../lib/shift";
 import { ShiftChip } from "./ShiftChip";
 
-const CREWS: { name: string; start: ShiftCode }[] = [
-  { name: "Crew A", start: "SS" },
-  { name: "Crew B", start: "MS" },
-  { name: "Crew C", start: "GS" },
+// An illustration for the sign-in page, not company data.
+const SUN = { id: "a", code: "SS", name: "Sun shift", colour: "#e0a100" };
+const MOON = { id: "b", code: "MS", name: "Moon shift", colour: "#4a4fc4" };
+const GENERAL = { id: "c", code: "GS", name: "General shift", colour: "#23857a" };
+const CREWS = [
+  { name: "Crew A", plan: [SUN, MOON] },
+  { name: "Crew B", plan: [MOON, SUN] },
+  { name: "Crew C", plan: [GENERAL] },
 ];
 
-/** A picture of the thing OrbitHR is built around: crews swapping Sun and Moon shift each week. */
+/** A picture of the thing OrbitHR is built around: crews swapping shifts each week. */
 export function RotaStrip() {
   const weeks = [0, 1, 2, 3];
   return (
@@ -29,14 +32,14 @@ export function RotaStrip() {
               <th className="pr-3 text-left font-medium">{crew.name}</th>
               {weeks.map((w) => (
                 <td key={w}>
-                  <ShiftChip shift={rotate(crew.start, w)} />
+                  <ShiftChip shift={crew.plan[w % crew.plan.length]} />
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
-      <figcaption className="mt-3 text-xs text-ink-soft">Example crews. Sun and Moon swap weekly.</figcaption>
+      <figcaption className="mt-3 text-xs text-ink-soft">Example crews. Each company sets up its own shifts and rotations.</figcaption>
     </figure>
   );
 }

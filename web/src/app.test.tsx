@@ -34,7 +34,7 @@ const me = { id: "u1", username: "hr", tenant: { id: "t1", code: "acme", name: "
 const person = (over = {}) => ({
   id: "p1", employee_code: "EMP-1", first_name: "Asha", last_name: "Rao", full_name: "Asha Rao",
   workforce_type: "employee", status: "active", joined_on: null,
-  current_job: { designation: "Machine Operator", plant: "Main Plant", department: "Production", default_shift: "MS", valid_from: "2024-01-01" },
+  current_job: { designation: "Machine Operator", plant: "Main Plant", department: "Production", shift: { id: "s2", code: "MS", name: "Moon shift", colour: "#4a4fc4" }, rotation_pattern: null, rotation_start: null, valid_from: "2024-01-01" },
   ...over,
 });
 
@@ -264,9 +264,11 @@ describe("employee detail", () => {
   it("changes the job with the chosen plant, department and date and shows the server's refusal", async () => {
     const posts: Record<string, unknown>[] = [];
     mockApi(
-      baseHandler(["people.view", "people.manage", "org.view"], (url, init) => {
+      baseHandler(["people.view", "people.manage", "org.view", "shifts.view"], (url, init) => {
         if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
         if (url.endsWith("/designations")) return { body: [{ id: "d1", name: "Shift In-charge" }] };
+        if (url.endsWith("/shifts")) return { body: [{ id: "s2", code: "MS", name: "Moon shift", colour: "#4a4fc4", start_time: null, end_time: null, ends_next_day: false, is_active: true }] };
+        if (url.endsWith("/rotation-patterns")) return { body: [] };
         if (url.endsWith("/org-units")) return { body: [{ id: "u1", code: "PRD", name: "Production", kind: "department", plant: "pl1", parent: null }] };
         if (url.endsWith("/employment") && init?.method === "POST") {
           posts.push(JSON.parse(String(init.body)));
@@ -281,10 +283,11 @@ describe("employee detail", () => {
     await user.selectOptions(screen.getByLabelText("Designation"), "d1");
     await user.selectOptions(screen.getByLabelText("Plant"), "pl1");
     await user.selectOptions(screen.getByLabelText("Department (optional)"), "u1");
-    await user.selectOptions(screen.getByLabelText("Shift (optional)"), "MS");
+    await user.selectOptions(screen.getByLabelText("Shift schedule"), "fixed");
+    await user.selectOptions(screen.getByLabelText("Shift"), "s2");
     await user.click(screen.getByRole("button", { name: "Change job" }));
     expect(await screen.findByText(/must start after the current one began/)).toBeInTheDocument();
-    expect(posts[0]).toEqual({ effective_from: "2025-04-01", designation: "d1", plant: "pl1", org_unit: "u1", default_shift: "MS" });
+    expect(posts[0]).toEqual({ effective_from: "2025-04-01", designation: "d1", plant: "pl1", org_unit: "u1", shift: "s2" });
   });
 
   it("shows no edit forms to a user who may only view", async () => {
@@ -315,5 +318,112 @@ describe("employee detail", () => {
     await user.click(screen.getByRole("button", { name: "Add contact" }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toMatchObject({ kind: "emergency", contact_name: "Ravi", value: "9876543210" });
+  });
+});
+
+
+describe("shifts and roster", () => {
+  const shiftRow = (over = {}) => ({
+    id: "s1", code: "SS", name: "Sun shift", colour: "#e0a100", start_time: null, end_time: null,
+    ends_next_day: false, is_active: true, ...over,
+  });
+  const meWith = (permissions: string[]) => ({ ...me, permissions });
+
+  beforeEach(() => {
+    document.cookie = "csrftoken=abc";
+  });
+
+  it("lists shifts with their colour and 'Times not set', and adds a new shift", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["shifts.view", "shifts.manage", "people.view"]) };
+      if (url.endsWith("/shifts") && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return { status: 201, body: shiftRow({ id: "s9", code: "N1" }) };
+      }
+      if (url.endsWith("/shifts")) return { body: [shiftRow()] };
+      if (url.endsWith("/rotation-patterns"))
+        return { body: [{ id: "p1", name: "SS and MS swap weekly", is_active: true, step_shifts: [{ id: "s1", code: "SS", colour: "#e0a100" }] }] };
+      return { status: 404 };
+    });
+    renderApp("/settings/shifts");
+    expect(await screen.findByText("Sun shift")).toBeInTheDocument();
+    expect(screen.getByText("Times not set")).toBeInTheDocument();
+    expect(screen.getByText("SS and MS swap weekly")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getAllByLabelText("Code")[0], "N1");
+    await user.type(screen.getAllByLabelText("Name")[0], "Night");
+    await user.type(screen.getAllByLabelText("Starts at")[0], "22:00");
+    await user.type(screen.getAllByLabelText("Ends at")[0], "06:00");
+    await user.click(screen.getByRole("button", { name: "Add shift" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatchObject({ code: "N1", name: "Night", start_time: "22:00", end_time: "06:00" });
+  });
+
+  it("shows no edit controls to someone who may only view shifts", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["shifts.view"]) };
+      if (url.endsWith("/shifts")) return { body: [shiftRow()] };
+      if (url.endsWith("/rotation-patterns")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/settings/shifts");
+    expect(await screen.findByText("Sun shift")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add shift" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit SS" })).not.toBeInTheDocument();
+  });
+
+  const rosterBody = {
+    plant: { id: "pl1", name: "Main Plant" },
+    week_start: "2025-01-06",
+    days: ["2025-01-06", "2025-01-07", "2025-01-08", "2025-01-09", "2025-01-10", "2025-01-11", "2025-01-12"],
+    shifts: [shiftRow(), shiftRow({ id: "s2", code: "MS", name: "Moon shift", colour: "#4a4fc4" })],
+    rows: [
+      {
+        person: { id: "p1", employee_code: "EMP-1", name: "Asha Rao" },
+        designation: "Operator",
+        days: ["2025-01-06", "2025-01-07", "2025-01-08", "2025-01-09", "2025-01-10", "2025-01-11", "2025-01-12"].map((d, i) => ({
+          date: d,
+          shift: i === 3 ? null : { id: "s1", code: "SS", colour: "#e0a100" },
+          source: i === 3 ? "override" : "rotation",
+          in_plant: true,
+        })),
+      },
+    ],
+  };
+
+  it("shows a week of shifts per person and sends a one-day change", async () => {
+    const puts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["roster.view", "roster.manage", "org.view", "people.view"]) };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (url.includes("/roster/overrides") && init?.method === "PUT") {
+        puts.push(JSON.parse(String(init.body)));
+        return { body: {} };
+      }
+      if (url.includes("/roster?plant=pl1")) return { body: rosterBody };
+      return { status: 404 };
+    });
+    renderApp("/roster");
+    expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
+    expect(screen.getAllByTitle("SS")).toHaveLength(6);
+    expect(screen.getByText("Off")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Asha Rao, 2025-01-08" }));
+    await user.selectOptions(screen.getByLabelText("Shift for Asha Rao, 2025-01-08"), "s2");
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toEqual({ person: "p1", date: "2025-01-08", shift: "s2" });
+  });
+
+  it("lets a view-only user read the roster but not change it", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["roster.view", "org.view"]) };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (url.includes("/roster?plant=pl1")) return { body: rosterBody };
+      return { status: 404 };
+    });
+    renderApp("/roster");
+    expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Asha Rao, 2025-01-08" })).toBeDisabled();
   });
 });
