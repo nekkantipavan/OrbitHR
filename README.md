@@ -10,6 +10,8 @@ Multi-tenant HRMS for manufacturing companies in India. Django core, Go device g
 - `web/` React + TypeScript + Tailwind app: sign-in, employee list, command palette (Ctrl K)
 - `docs/adr/` architecture decisions
 
+To run it on your computer with demo data, follow `RUNNING.md`.
+
 ## Run the checks
     make test      # backend (needs PostgreSQL, see below), gateway and web
     make lint

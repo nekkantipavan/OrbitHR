@@ -78,6 +78,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Added `RUNNING.md` and `backend/demo_data.py` (local demo records). Change Log row still to be copied into the Build Plan | So the owner can run and check the screens |
 | 26 Dec 2026 | Phone-width and label fixes on the newer screens, from reading the code. Change Log row still to be copied into the Build Plan | No browser could be installed where the work was done |
 | 26 Dec 2026 | Basic versions of hiring, training, appraisal, letters, POSH complaints (new app `talent`) and headcount analytics; new permissions and a `posh_committee` role that HR administrators do not hold by default (run `sync_roles`); access tests updated for that rule. Change Log row still to be copied into the Build Plan | Reference areas; built from general practice, the pilot's needs are not known yet |
 | 26 Dec 2026 | Expense claims (new app `expenses`) and one approvals list (new app `inbox`); three `expenses.*` permissions, run `sync_roles` after updating. Change Log row still to be copied into the Build Plan | Reference areas |
