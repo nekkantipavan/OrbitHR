@@ -1,0 +1,446 @@
+"""Monthly pay. One run is one plant and one month.
+
+Paid days come from the attendance days (present 1, half day 0.5, weekly off and holiday 1, paid leave 1,
+unpaid leave and absent 0). A day that is not settled (missing punch, or no row at all) stops the run unless
+the person running it accepts those days as unpaid. Days before joining or after leaving are not counted.
+
+Each earning is the full monthly amount times paid days over the days in the month, rounded to the rupee.
+Fixed deductions can be switched off from proration. Statutory amounts come from dated rule versions held as
+data (`StatutoryRule`), never from code:
+
+- Provident Fund: employee and employer share of the PF wage, which is capped at the rule's ceiling.
+- ESI: only while the full-month ESI wage is within the threshold; worked on the earned wage, rounded up.
+- Professional Tax: slab on the earned gross, using the rule for the plant's state.
+
+Not built yet: overtime pay, arrears for a mid-month revision (the salary in force on the last day is used for
+the whole month), Labour Welfare Fund, TDS, bonus, gratuity, loans, bank and return files.
+"""
+
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
+
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from apps.attendance.models import AttendanceDay
+from apps.leave import services as leave_services
+from apps.people.models import Employment, Person
+
+from .models import (
+    PayrollRun,
+    Payslip,
+    PayslipLine,
+    SalaryAssignment,
+    SalaryLine,
+    StatutoryRule,
+)
+
+ZERO = Decimal("0")
+ONE = Decimal("1")
+HALF = Decimal("0.5")
+
+
+class PayrollRuleError(ValueError):
+    pass
+
+
+class PayrollForbidden(PayrollRuleError):
+    pass
+
+
+def rupee(value) -> Decimal:
+    return Decimal(value).quantize(ONE, rounding=ROUND_HALF_UP)
+
+
+def rupee_up(value) -> Decimal:
+    return Decimal(value).quantize(ONE, rounding=ROUND_CEILING)
+
+
+def month_days(year: int, month: int) -> tuple[date, date]:
+    """First day and the day after the last day of the month."""
+    start = date(year, month, 1)
+    end = date(year + (month == 12), month % 12 + 1, 1)
+    return start, end
+
+
+# ---- paid days --------------------------------------------------------------------------------------------
+
+
+@dataclass
+class PaidDays:
+    days_in_month: int
+    employed: int
+    paid: Decimal
+    lop: Decimal
+    unresolved: list[date] = field(default_factory=list)
+    last_employed: date | None = None
+
+
+def paid_days(person, year: int, month: int, plant=None) -> PaidDays:
+    start, end = month_days(year, month)
+    in_month = Employment.objects.filter(person=person, valid_from__lt=end).filter(
+        Q(valid_to__isnull=True) | Q(valid_to__gt=start)
+    )
+    if plant is not None:
+        in_month = in_month.filter(plant=plant)
+    periods = list(in_month.values_list("valid_from", "valid_to"))
+    rows = {d.date: d for d in AttendanceDay.objects.filter(person=person, date__gte=start, date__lt=end)}
+
+    paid, employed, unresolved, last = ZERO, 0, [], None
+    for n in range((end - start).days):
+        day = start + timedelta(days=n)
+        if not any(f <= day and (t is None or day < t) for f, t in periods):
+            continue
+        employed += 1
+        last = day
+        row = rows.get(day)
+        status = row.status if row else None
+        if status in ("present", "off", "holiday"):
+            paid += ONE
+        elif status == "half_day":
+            paid += HALF
+        elif status == "leave":
+            req = leave_services.approved_leave_on(person, day)
+            if req is None:
+                unresolved.append(day)
+            elif req.leave_type.is_paid:
+                paid += ONE
+        elif status != "absent":  # missing punch, or nothing recorded
+            unresolved.append(day)
+    return PaidDays((end - start).days, employed, paid, Decimal(employed) - paid, unresolved, last)
+
+
+# ---- salaries -------------------------------------------------------------------------------------------
+
+
+def salary_on(person, day: date) -> SalaryAssignment | None:
+    return (
+        SalaryAssignment.objects.filter(person=person, valid_from__lte=day)
+        .filter(Q(valid_to__isnull=True) | Q(valid_to__gt=day))
+        .prefetch_related("lines__component")
+        .first()
+    )
+
+
+@transaction.atomic
+def assign_salary(
+    *, person, valid_from: date, lines, pf_applicable=True, esi_applicable=True, pt_applicable=True
+) -> SalaryAssignment:
+    """Start a new salary on `valid_from`, closing the one in force. `lines` is [(component, monthly amount)]."""
+    lines = list(lines)
+    if not lines:
+        raise PayrollRuleError("A salary needs at least one component.")
+    seen = set()
+    for component, amount in lines:
+        if component.id in seen:
+            raise PayrollRuleError(f"{component.code} is listed twice.")
+        seen.add(component.id)
+        if Decimal(str(amount)) < 0:
+            raise PayrollRuleError(f"{component.code} cannot be negative.")
+    if SalaryAssignment.objects.filter(person=person, valid_from__gte=valid_from).exists():
+        raise PayrollRuleError("A salary already starts on or after that date. Revise from a later date.")
+    current = (
+        SalaryAssignment.objects.filter(person=person, valid_from__lt=valid_from)
+        .filter(Q(valid_to__isnull=True) | Q(valid_to__gt=valid_from))
+        .first()
+    )
+    if current:
+        current.valid_to = valid_from
+        current.save(update_fields=["valid_to", "updated_at"])
+    assignment = SalaryAssignment.objects.create(
+        person=person,
+        valid_from=valid_from,
+        pf_applicable=pf_applicable,
+        esi_applicable=esi_applicable,
+        pt_applicable=pt_applicable,
+    )
+    for component, amount in lines:
+        SalaryLine.objects.create(assignment=assignment, component=component, amount=Decimal(str(amount)))
+    return assignment
+
+
+# ---- statutory rules -------------------------------------------------------------------------------------
+
+REQUIRED = {
+    "pf": ("wage_ceiling", "employee_rate", "employer_rate", "eps_rate"),
+    "esi": ("wage_threshold", "employee_rate", "employer_rate"),
+}
+
+
+def _number(rules: dict, key: str) -> Decimal:
+    try:
+        value = Decimal(str(rules[key]))
+    except (KeyError, InvalidOperation) as exc:
+        raise PayrollRuleError(f"The rule needs a number for {key}.") from exc
+    if value < 0 or ("rate" in key and value > 100):
+        raise PayrollRuleError(f"{key} is out of range.")
+    return value
+
+
+def _check_slabs(rules: dict) -> None:
+    slabs = rules.get("slabs")
+    if not isinstance(slabs, list) or not slabs:
+        raise PayrollRuleError("Professional Tax needs a list of slabs.")
+    expected_from = ZERO
+    for i, slab in enumerate(slabs):
+        try:
+            start, amount = Decimal(str(slab["from"])), Decimal(str(slab["amount"]))
+            stop = None if slab.get("to") is None else Decimal(str(slab["to"]))
+        except (KeyError, InvalidOperation, TypeError, AttributeError) as exc:
+            raise PayrollRuleError("Each slab needs from, to and amount.") from exc
+        if start != expected_from or amount < 0 or (stop is not None and stop <= start):
+            raise PayrollRuleError(
+                "Slabs must start at 0, follow each other without gaps and have amounts of 0 or more."
+            )
+        if stop is None and i != len(slabs) - 1:
+            raise PayrollRuleError("Only the last slab can have no upper limit.")
+        expected_from = stop if stop is not None else expected_from
+    if slabs[-1].get("to") is not None:
+        raise PayrollRuleError("The last slab must have no upper limit.")
+
+
+def add_rule(*, kind: str, state: str, effective_from: date, rules: dict) -> StatutoryRule:
+    if kind not in StatutoryRule.Kind.values:
+        raise PayrollRuleError("Unknown rule kind.")
+    if effective_from.day != 1:
+        raise PayrollRuleError("A rule version starts on the first day of a month.")
+    if kind == "pt" and not state.strip():
+        raise PayrollRuleError("Professional Tax rules are per state. Say which state.")
+    if kind != "pt" and state:
+        raise PayrollRuleError("Only Professional Tax rules have a state.")
+    if not isinstance(rules, dict):
+        raise PayrollRuleError("The rule must be an object.")
+    if kind == "pt":
+        _check_slabs(rules)
+    else:
+        for key in REQUIRED[kind]:
+            _number(rules, key)
+    if StatutoryRule.objects.filter(kind=kind, state=state, effective_from=effective_from).exists():
+        raise PayrollRuleError("There is already a version starting on that date.")
+    return StatutoryRule.objects.create(kind=kind, state=state, effective_from=effective_from, rules=rules)
+
+
+def rule_for(kind: str, month_start: date, state: str = "") -> StatutoryRule | None:
+    found = StatutoryRule.objects.filter(kind=kind, effective_from__lte=month_start)
+    found = found.filter(state__iexact=state) if kind == "pt" else found.filter(state="")
+    return found.order_by("-effective_from").first()
+
+
+# ---- runs ------------------------------------------------------------------------------------------------
+
+
+def create_run(*, year: int, month: int, plant, created_by) -> PayrollRun:
+    if not 1 <= month <= 12 or not 2000 <= year <= 2100:
+        raise PayrollRuleError("That is not a valid month.")
+    if PayrollRun.objects.filter(year=year, month=month, plant=plant).exists():
+        raise PayrollRuleError(f"There is already a run for {plant.name}, {month:02d}/{year}.")
+    return PayrollRun.objects.create(year=year, month=month, plant=plant, created_by_id=created_by)
+
+
+def _line(slip, code, name, kind, amount, order, basis=""):
+    return PayslipLine(payslip=slip, code=code, name=name, kind=kind, amount=amount, sort_order=order, basis=basis)
+
+
+def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip, list[PayslipLine]]:
+    start, _ = month_days(run.year, run.month)
+    factor = days.paid / Decimal(days.days_in_month)
+    warnings, lines = [], []
+    slip = Payslip(
+        run=run,
+        person=person,
+        days_in_month=days.days_in_month,
+        paid_days=days.paid,
+        lop_days=days.lop,
+        gross=ZERO,
+        deductions=ZERO,
+        net=ZERO,
+        employer_cost=ZERO,
+    )
+
+    gross = deductions = pf_wage = esi_wage = esi_full = ZERO
+    for sl in sorted(assignment.lines.all(), key=lambda x: (x.component.sort_order, x.component.code)):
+        comp = sl.component
+        earned = rupee(sl.amount * factor) if comp.prorate else rupee(sl.amount)
+        basis = (
+            f"{sl.amount} for the full month x {days.paid} of {days.days_in_month} days" if comp.prorate else "Fixed"
+        )
+        if comp.kind == "earning":
+            gross += earned
+            if comp.pf_wage:
+                pf_wage += earned
+            if comp.esi_wage:
+                esi_wage += earned
+                esi_full += sl.amount
+            lines.append(_line(slip, comp.code, comp.name, "earning", earned, 100 + comp.sort_order, basis))
+        else:
+            deductions += earned
+            lines.append(_line(slip, comp.code, comp.name, "deduction", earned, 500 + comp.sort_order, basis))
+
+    employer = ZERO
+    snapshot_rules = {}
+    state = run.plant.state
+
+    pf = rules.get("pf")
+    pf_info = None
+    if assignment.pf_applicable and pf and pf_wage > 0:
+        r = pf.rules
+        wage = min(pf_wage, Decimal(str(r["wage_ceiling"])))
+        ee = rupee(wage * Decimal(str(r["employee_rate"])) / 100)
+        er = rupee(wage * Decimal(str(r["employer_rate"])) / 100)
+        eps = min(rupee(wage * Decimal(str(r["eps_rate"])) / 100), er)
+        deductions += ee
+        employer += er
+        lines.append(
+            _line(slip, "PF_EE", "Provident Fund (employee)", "deduction", ee, 600, f"{r['employee_rate']}% of {wage}")
+        )
+        lines.append(
+            _line(slip, "PF_ER", "Provident Fund (employer)", "employer", er, 700, f"{r['employer_rate']}% of {wage}")
+        )
+        pf_info = {
+            "wage": str(wage),
+            "employee": str(ee),
+            "employer": str(er),
+            "pension_part": str(eps),
+            "provident_part": str(er - eps),
+        }
+        snapshot_rules["pf"] = pf.effective_from.isoformat()
+    elif assignment.pf_applicable and not pf and pf_wage > 0:
+        warnings.append("No Provident Fund rule is in force for this month, so none was worked out.")
+
+    esi = rules.get("esi")
+    esi_eligible = None
+    if assignment.esi_applicable and esi and esi_full > 0:
+        r = esi.rules
+        esi_eligible = esi_full <= Decimal(str(r["wage_threshold"]))
+        snapshot_rules["esi"] = esi.effective_from.isoformat()
+        if esi_eligible:
+            ee = rupee_up(esi_wage * Decimal(str(r["employee_rate"])) / 100)
+            er = rupee_up(esi_wage * Decimal(str(r["employer_rate"])) / 100)
+            deductions += ee
+            employer += er
+            lines.append(
+                _line(slip, "ESI_EE", "ESI (employee)", "deduction", ee, 610, f"{r['employee_rate']}% of {esi_wage}")
+            )
+            lines.append(
+                _line(slip, "ESI_ER", "ESI (employer)", "employer", er, 710, f"{r['employer_rate']}% of {esi_wage}")
+            )
+    elif assignment.esi_applicable and not esi and esi_full > 0:
+        warnings.append("No ESI rule is in force for this month, so none was worked out.")
+
+    pt = rules.get("pt")
+    if assignment.pt_applicable and gross > 0:
+        if pt is None:
+            warnings.append(
+                f"No Professional Tax rule for {state or 'the plant (no state set)'}, so none was worked out."
+            )
+        else:
+            snapshot_rules["pt"] = pt.effective_from.isoformat()
+            for slab in pt.rules["slabs"]:
+                top = slab.get("to")
+                if gross >= Decimal(str(slab["from"])) and (top is None or gross < Decimal(str(top))):
+                    amount = rupee(Decimal(str(slab["amount"])))
+                    if amount > 0:
+                        deductions += amount
+                        lines.append(
+                            _line(slip, "PT", "Professional Tax", "deduction", amount, 620, f"Slab for {gross}")
+                        )
+                    break
+
+    slip.gross, slip.deductions, slip.net, slip.employer_cost = gross, deductions, gross - deductions, employer
+    slip.snapshot = {
+        "salary_from": assignment.valid_from.isoformat(),
+        "employed_days": days.employed,
+        "unresolved_days": [d.isoformat() for d in days.unresolved],
+        "rules": snapshot_rules,
+        "pf": pf_info,
+        "esi_eligible": esi_eligible,
+        "warnings": warnings,
+    }
+    return slip, lines
+
+
+@transaction.atomic
+def generate(run: PayrollRun, *, allow_unresolved: bool = False, generated_by=None) -> dict:
+    """(Re)build every payslip of a draft run. Nothing changes if a rule is broken."""
+    if run.status != PayrollRun.Status.DRAFT:
+        raise PayrollRuleError("This run is approved. It cannot be rebuilt.")
+    start, end = month_days(run.year, run.month)
+    people = (
+        Person.objects.filter(
+            id__in=Employment.objects.filter(plant=run.plant, valid_from__lt=end)
+            .filter(Q(valid_to__isnull=True) | Q(valid_to__gt=start))
+            .values("person_id")
+        )
+        .order_by("employee_code")
+        .distinct()
+    )
+    rules = {
+        "pf": rule_for("pf", start),
+        "esi": rule_for("esi", start),
+        "pt": rule_for("pt", start, run.plant.state),
+    }
+
+    work, no_salary, blocked = [], [], []
+    for person in people:
+        days = paid_days(person, run.year, run.month, plant=run.plant)
+        if days.employed == 0:
+            continue
+        assignment = salary_on(person, days.last_employed)
+        if assignment is None:
+            no_salary.append(person.employee_code)
+            continue
+        if days.unresolved and not allow_unresolved:
+            blocked.append(f"{person.employee_code} ({len(days.unresolved)} day{'s' * (len(days.unresolved) != 1)})")
+        work.append((person, assignment, days))
+    if blocked:
+        raise PayrollRuleError(
+            "These people have days that are not settled yet (missing punch or nothing recorded): "
+            + ", ".join(blocked)
+            + ". Fix them in attendance, or run again accepting those days as unpaid."
+        )
+
+    run.payslips.all().delete()
+    unresolved_people = 0
+    total_gross = total_net = ZERO
+    for person, assignment, days in work:
+        slip, lines = _slip(run, person, assignment, days, rules)
+        slip.save()
+        PayslipLine.objects.bulk_create([_with_tenant(line, slip) for line in lines])
+        unresolved_people += bool(days.unresolved)
+        total_gross += slip.gross
+        total_net += slip.net
+    run.summary = {
+        "payslips": len(work),
+        "no_salary": no_salary,
+        "unresolved": unresolved_people,
+        "gross": str(total_gross),
+        "net": str(total_net),
+        "missing_rules": [k for k, v in rules.items() if v is None],
+    }
+    run.generated_by_id = generated_by
+    run.generated_at = timezone.now()
+    run.save(update_fields=["summary", "generated_by_id", "generated_at", "updated_at"])
+    return run.summary
+
+
+def _with_tenant(line: PayslipLine, slip: Payslip) -> PayslipLine:
+    line.tenant_id = slip.tenant_id  # bulk_create skips save(), which is where the tenant is normally filled in
+    return line
+
+
+@transaction.atomic
+def approve(run: PayrollRun, *, approved_by) -> PayrollRun:
+    """Freeze a run. Someone who created or built it cannot also approve it."""
+    if run.status != PayrollRun.Status.DRAFT:
+        raise PayrollRuleError("This run is already approved.")
+    if not run.payslips.exists():
+        raise PayrollRuleError("There are no payslips to approve. Build the run first.")
+    if approved_by in (run.created_by_id, run.generated_by_id):
+        raise PayrollForbidden("The person who prepared this run cannot approve it. Ask someone else.")
+    run.status = PayrollRun.Status.APPROVED
+    run.approved_by_id = approved_by
+    run.approved_at = timezone.now()
+    run.save(update_fields=["status", "approved_by_id", "approved_at", "updated_at"])
+    return run

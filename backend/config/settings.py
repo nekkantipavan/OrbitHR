@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "apps.rostering",
     "apps.leave",
     "apps.attendance",
+    "apps.payroll",
 ]
 
 # Order matters: TenantMiddleware must run after sessions (it reads the tenant from the
