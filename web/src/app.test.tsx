@@ -30,7 +30,7 @@ function renderApp(path: string) {
   );
 }
 
-const me = { id: "u1", username: "hr", tenant: { id: "t1", code: "acme", name: "Acme Industries" } };
+const me = { id: "u1", username: "hr", tenant: { id: "t1", code: "acme", name: "Acme Industries" }, permissions: ["people.view"] };
 const person = (over = {}) => ({
   id: "p1", employee_code: "EMP-1", first_name: "Asha", last_name: "Rao", full_name: "Asha Rao",
   workforce_type: "employee", status: "active", joined_on: null,
@@ -103,6 +103,13 @@ describe("employee list", () => {
     renderApp("/employees");
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load employees");
     expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
+  });
+
+  it("explains when the user is not allowed to see employees", async () => {
+    mockApi((url) => (url.endsWith("/auth/me") ? { body: me } : { status: 403, body: { detail: "No permission" } }));
+    renderApp("/employees");
+    expect(await screen.findByRole("alert")).toHaveTextContent("don't have permission to view employees");
+    expect(screen.queryByRole("button", { name: /try again/i })).not.toBeInTheDocument();
   });
 
   it("opens the command palette with Ctrl+K and runs a search", async () => {

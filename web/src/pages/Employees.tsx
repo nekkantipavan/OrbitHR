@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { ApiError } from "../api/client";
 import { usePeople } from "../api/hooks";
 import type { Person } from "../api/types";
 import { ShiftChip } from "../components/ShiftChip";
@@ -82,7 +83,12 @@ export function Employees() {
         </table>
 
         {isPending && <p className="px-4 py-8 text-sm text-ink-soft">Loading employees</p>}
-        {isError && (
+        {isError && error instanceof ApiError && error.status === 403 && (
+          <p role="alert" className="px-4 py-8 text-sm">
+            You don't have permission to view employees. Ask your administrator to give you access.
+          </p>
+        )}
+        {isError && !(error instanceof ApiError && error.status === 403) && (
           <div role="alert" className="px-4 py-8 text-sm">
             <p className="text-danger">Could not load employees. {error.message}</p>
             <button type="button" onClick={() => refetch()} className="mt-2 text-action underline">

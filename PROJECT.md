@@ -1,7 +1,7 @@
 # OrbitHR: project state
 
 **Read this file before making any change. Update it in the same commit as the change.**
-Last updated: 26 Dec 2026
+Last updated: 26 Dec 2026 (after roles, permissions and audit log)
 Full structure of the platform and its database: `docs/ARCHITECTURE.md` (read it before touching models or adding a module).
 
 ## Goal
@@ -25,19 +25,18 @@ transport, students, teaching) are out. India only.
 | Go punch gateway (`POST /v1/punches`) | Done, logs punches only (no stream yet) |
 | React shell: sign-in, employee list, command palette | Done, 9 tests |
 | CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
-| Roles and permissions, audit trail | **Next** |
+| Roles, permissions (closed by default) and append-only audit log | Done, 58 backend tests, 10 web tests. Not yet built: plant/department scoping, screens to manage roles and users |
 
 ## Ongoing
 Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
 
 ## Upcoming, in order
-1. Roles and permissions (RBAC) and an audit trail, since every later module needs them.
-2. Employee record: profile, job history, documents, emergency contacts, bank and statutory details (PF, ESI, UAN, PAN).
-3. Shift master, rotation pattern and weekly roster. Shifts are company settings (code, times, ends-next-day flag), not hardcoded. This replaces the hardcoded SS, MS and GS in the backend and web app. Pilot company starts with SS, MS and GS created as data.
-4. Attendance: consume gateway punches through a Redis stream, daily attendance, regularisation, overtime.
-5. Leave and holidays.
-6. Payroll and statutory compliance.
-7. Remaining Build Plan phases, then CLMS.
+1. Employee record: profile, job history, documents, emergency contacts, bank and statutory details (PF, ESI, UAN, PAN).
+2. Shift master, rotation pattern and weekly roster. Shifts are company settings (code, times, ends-next-day flag), not hardcoded. This replaces the hardcoded SS, MS and GS in the backend and web app. Pilot company starts with SS, MS and GS created as data.
+3. Attendance: consume gateway punches through a Redis stream, daily attendance, regularisation, overtime.
+4. Leave and holidays.
+5. Payroll and statutory compliance.
+6. User and role administration screens, plant scoping, then remaining Build Plan phases, then CLMS.
 
 ## Open questions (do not guess)
 - Start and end times for SS, MS and GS: no longer blocking. They become data entered in the shift master; enter them for the pilot when known.
@@ -65,6 +64,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Roles, permissions and audit log: 4 new tables, every endpoint now needs a named permission, `/auth/me` returns permissions, `/roles` and `/audit-log` added, job and person changes are audited, web shows a no-permission message. Layer order changed to core, accounts, org, people | Next step in the plan; every later module needs it |
 | 26 Dec 2026 | Added `docs/ARCHITECTURE.md`: system overview, current tables, planned tables, hosting plan | Owner asked for the whole structure in one file |
 | 26 Dec 2026 | Decision: shifts become company settings, not hardcoded; domain and server deferred | Owner decision; removes the shift-timing blocker |
 | 26 Dec 2026 | Added this file and `CLAUDE.md` | One place for goal, status and rules, so any agent has context |

@@ -31,3 +31,33 @@ class User(TenantModel, AbstractBaseUser):
 
     def __str__(self):
         return self.username
+
+
+class Role(TenantModel):
+    """A named set of permissions. System roles are created for every company."""
+
+    code = models.SlugField(max_length=40)
+    name = models.CharField(max_length=80)
+    is_system = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tenant", "code"], name="uniq_role_code_per_tenant")]
+
+    def __str__(self):
+        return self.code
+
+
+class RolePermission(TenantModel):
+    role = models.ForeignKey(Role, on_delete=models.CASCADE, related_name="grants")
+    permission = models.CharField(max_length=60, help_text="A key of accounts.catalog.PERMISSIONS")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["role", "permission"], name="uniq_permission_per_role")]
+
+
+class UserRole(TenantModel):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="role_links")
+    role = models.ForeignKey(Role, on_delete=models.CASCADE, related_name="user_links")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "role"], name="uniq_role_per_user")]

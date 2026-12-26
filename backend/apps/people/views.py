@@ -4,12 +4,22 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
+from apps.accounts.permissions import PermissionByAction
+from apps.core import audit
+
 from . import selectors, services
 from .serializers import ChangeEmploymentSerializer, PersonSerializer
 
 
 class PersonViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     serializer_class = PersonSerializer
+    permission_classes = [PermissionByAction]
+    permission_map = {
+        "list": "people.view",
+        "retrieve": "people.view",
+        "create": "people.manage",
+        "change_employment": "people.manage",
+    }
 
     def get_queryset(self):
         return selectors.people_with_current_job(self.request.query_params.get("search", ""))
@@ -18,7 +28,14 @@ class PersonViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retri
         # The serializer already rejects a used code; this covers two people saving the same code at once.
         try:
             with transaction.atomic():
-                serializer.save()
+                person = serializer.save()
+                audit.record(
+                    actor=self.request.user,
+                    action="people.person.create",
+                    object_type="people.person",
+                    object_id=person.id,
+                    changes={"employee_code": person.employee_code, "name": person.full_name},
+                )
         except IntegrityError as error:
             raise ValidationError({"employee_code": "This employee code is already in use."}) from error
 
@@ -28,8 +45,17 @@ class PersonViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retri
         data = ChangeEmploymentSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         fields = dict(data.validated_data)
+        effective_from = fields.pop("effective_from")
         try:
-            services.change_employment(person, effective_from=fields.pop("effective_from"), **fields)
+            services.change_employment(person, effective_from=effective_from, **fields)
+            audit.record(
+                actor=request.user,
+                action="people.employment.change",
+                object_type="people.person",
+                object_id=person.id,
+                changes={"effective_from": effective_from.isoformat()}
+                | {key: str(getattr(value, "pk", value)) for key, value in fields.items() if value not in (None, "")},
+            )
         except services.EmploymentError as error:
             return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(PersonSerializer(self.get_queryset().get(pk=person.pk)).data, status=status.HTTP_201_CREATED)

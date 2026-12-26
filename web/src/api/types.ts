@@ -1,5 +1,5 @@
 export interface Tenant { id: string; code: string; name: string }
-export interface Me { id: string; username: string; tenant: Tenant }
+export interface Me { id: string; username: string; tenant: Tenant; permissions: string[] }
 
 export interface CurrentJob {
   designation: string;

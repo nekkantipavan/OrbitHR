@@ -4,7 +4,7 @@ How the whole platform is put together. `PROJECT.md` says where we are; this fil
 system looks like and how each part fits. Every section is marked **Built** (exists in the code and is tested)
 or **Planned** (a design decision, nothing built yet). Update the marker when the work lands.
 
-Last updated: 26 Dec 2026
+Last updated: 26 Dec 2026 (roles, permissions and audit log built)
 
 ## 1. System overview
 
@@ -12,7 +12,7 @@ Last updated: 26 Dec 2026
 | --- | --- | --- |
 | Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, command palette |
 | Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, org, people |
-| Database | PostgreSQL 16 | Built: 10 tables with row-level security |
+| Database | PostgreSQL 16 | Built: 14 tables with row-level security |
 | Device gateway | Go (`gateway/`) | Built: accepts and validates punches; does not store them yet |
 | Plant agent | Go (`agent/`) | Planned: runs inside a plant, talks to devices on the local network and buffers punches when the internet is down |
 | Queue and cache | Redis | Planned: punch stream, background jobs, caching |
@@ -47,7 +47,7 @@ Plant agent (Planned) ──> Go gateway   (for plants with local-only devices)
 Django apps under `backend/apps/`, one per business area. Dependencies point one way, checked by `lint-imports`:
 
 ```
-core  ->  org  ->  people / accounts      (later apps sit above these)
+core  ->  accounts  ->  org  ->  people      (later apps sit above these)
 ```
 
 An app never imports one above it. Cross-app access goes through ids, service functions or events, so that
@@ -56,6 +56,8 @@ modules (and later CLMS and Asset Management) can be added without rewiring what
 Shared code is in `backend/common/`: UUIDv7 ids, tenant helpers, the `BaseModel` and `TenantModel` base classes and the row-level-security helper.
 
 ## 5. Database: what exists today (Built)
+
+Fourteen tables: the ten below, plus the access and audit tables in section 5.1.
 
 Every table has `id` (UUIDv7), `created_at`, `updated_at`. Every table except `core_tenant` also has `tenant_id`.
 
@@ -90,15 +92,25 @@ erDiagram
 
 Why employment is separate from the person: a promotion, transfer or shift change adds a new dated row instead of overwriting the old one, so history, payroll for past months and audits stay correct.
 
+### 5.1 Access and audit (Built)
+
+| Table | Holds | Key rules |
+| --- | --- | --- |
+| `accounts_role` | A named set of permissions: `code`, `name`, `is_system` | Code unique per company. `hr_admin` and `viewer` are created for every company |
+| `accounts_rolepermission` | One permission key on a role | Keys must exist in `accounts/catalog.py` |
+| `accounts_userrole` | Which user holds which role | One row per user and role |
+| `core_auditlog` | Who (`actor_id`), what (`action`, `object_type`, `object_id`), the details (`changes`), when | The database refuses UPDATE and DELETE on it, for everyone |
+
+Permissions are a fixed list in code (`people.view`, `people.manage`, `org.view`, `access.manage`, `audit.view`). A viewset names the permission each action needs; an action with no entry is refused. Not yet built: limiting a role to one plant or department, and screens and API calls to create custom roles and assign them (today roles are granted by code and by `create_tenant`).
+
 **Known shortcut:** `default_shift` is a text field limited to SS, MS and GS, and the web app has those three built in. It will be replaced by the shift master in section 6.
 
 ## 6. Database: what is planned (Planned)
 
 Column lists are intentionally short. Full column design happens when each module is built, test first. All tables below are tenant tables with row-level security.
 
-### 6.1 Access and audit (next)
-- `accounts_role`, `accounts_permission`, `accounts_role_permission`, `accounts_user_role`: who may do what, optionally limited to a plant or department.
-- `core_auditlog`: who changed what, when, old and new values. Written automatically for every change to sensitive tables.
+### 6.1 Access and audit (core built, see 5.1)
+- Still planned: roles limited to a plant or department, custom roles, user administration screens and API, audit entries for every sensitive table (today: person create, job change, role grant and revoke).
 
 ### 6.2 Employee record
 - `people_contact` (phones, addresses, emergency contacts), `people_document` (type, file reference, expiry), `people_bankaccount`, `people_statutory` (PF number, UAN, ESI number, PAN; Aadhaar only if the pilot requires it, stored encrypted).
@@ -141,12 +153,13 @@ Expenses, appraisal, hiring and onboarding, documents and letters, exit and full
 - Base path `/api/v1/`. JSON. Session cookie with CSRF token on every write.
 - Lists are paginated at 50 (`count`, `next`, `previous`, `results`) except small reference lists.
 - Errors: 400 with field messages for bad input, 401 for failed sign-in (the same message whether the company, user or password was wrong), 403 when not signed in or not allowed.
-- Planned: permission checks per endpoint from the role tables, and an audit entry for every write.
+- Every endpoint checks a named permission. `/auth/me` returns the user's permissions. `/roles` (needs `access.manage`) and `/audit-log` (needs `audit.view`, filter by `object_id` or `action`) exist.
+- Planned: an audit entry for every write in every module.
 
 ## 9. Security and privacy
 
-- **Built:** row-level isolation, hashed passwords, CSRF protection on sign-in and writes, no secrets in the repository, secret key required outside debug mode.
-- **Planned before real data:** roles and permissions, audit trail, encryption of sensitive fields (bank, Aadhaar), login throttling, backups with restore tested, HTTPS only, secure cookies, data retention and deletion rules for India's data protection law.
+- **Built:** row-level isolation, hashed passwords, CSRF protection on sign-in and writes, no secrets in the repository, secret key required outside debug mode, role-based permissions on every endpoint (closed by default), an append-only audit trail.
+- **Planned before real data:** plant and department scoping, audit of every sensitive change, encryption of sensitive fields (bank, Aadhaar), login throttling, backups with restore tested, HTTPS only, secure cookies, data retention and deletion rules for India's data protection law.
 
 ## 10. Environments and hosting (Planned)
 

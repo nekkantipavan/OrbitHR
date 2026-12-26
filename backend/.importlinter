@@ -8,8 +8,9 @@ include_external_packages = False
 name = Apps only depend on apps below them
 type = layers
 layers =
-    apps.people | apps.accounts
+    apps.people
     apps.org
+    apps.accounts
     apps.core
 
 [importlinter:contract:common-is-foundation]

@@ -10,6 +10,8 @@ from apps.core.models import Tenant
 from common.middleware import TENANT_SESSION_KEY
 from common.tenancy import set_current_tenant
 
+from .services import permissions_for
+
 INVALID = {"detail": "Invalid company, username or password."}
 
 
@@ -36,6 +38,10 @@ class MeSerializer(serializers.Serializer):
     username = serializers.CharField()
     email = serializers.EmailField()
     tenant = serializers.SerializerMethodField()
+    permissions = serializers.SerializerMethodField()
+
+    def get_permissions(self, user):
+        return sorted(permissions_for(user))
 
     def get_tenant(self, user):
         return {"id": str(user.tenant_id), "code": user.tenant.code, "name": user.tenant.name}

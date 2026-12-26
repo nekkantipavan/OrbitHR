@@ -9,6 +9,7 @@ def healthz(_request):
 urlpatterns = [
     path("healthz", healthz),
     path("api/v1/auth/", include("apps.accounts.urls")),
+    path("api/v1/", include("apps.accounts.api_urls")),
     path("api/v1/", include("apps.org.urls")),
     path("api/v1/", include("apps.people.urls")),
 ]

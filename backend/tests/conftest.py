@@ -19,9 +19,16 @@ def globex(db):
     return Tenant.objects.create(code="globex", name="Globex Works")
 
 
-def make_user(tenant, username="hr", password=PASSWORD):
+def make_user(tenant, username="hr", password=PASSWORD, roles=("hr_admin",)):
+    """A login in `tenant`. By default it is an HR administrator; pass roles=() for no access."""
+    from apps.accounts import services as access
+
     with tenant_context(tenant.id):
-        return User.objects.create_user(tenant, username, password)
+        user = User.objects.create_user(tenant, username, password)
+        access.ensure_system_roles()
+        for code in roles:
+            access.grant_role(user, code)
+        return user
 
 
 def make_org(tenant):
