@@ -288,6 +288,6 @@ export interface AttendanceReport {
   rows: AttendanceReportRow[];
 }
 
-export interface AccessUser { id: string; username: string; email: string; is_active: boolean; person_id: string | null; roles: string[] }
+export interface AccessUser { id: string; username: string; email: string; is_active: boolean; person_id: string | null; roles: string[]; plants?: string[] }
 export interface AccessRole { id: string; code: string; name: string; is_system: boolean; permissions: string[] }
 export interface PermissionInfo { key: string; description: string }

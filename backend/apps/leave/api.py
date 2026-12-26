@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
@@ -8,8 +8,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import PermissionByAction, PermissionByMethod
+from apps.accounts.scope import require_company_wide, require_plant
+from apps.accounts.services import plant_scope
 from apps.core import audit
-from apps.people.models import Person
+from apps.people.selectors import get_visible_person, visible_people
 
 from . import services
 from .models import Holiday, LeaveRequest, LeaveType
@@ -55,11 +57,13 @@ class LeaveTypeViewSet(
 
     @transaction.atomic
     def perform_create(self, serializer):
+        require_company_wide(self.request.user)
         obj = serializer.save()
         _audit(self.request, "leave.type.create", "leave.leavetype", obj.id, {"code": obj.code})
 
     @transaction.atomic
     def perform_update(self, serializer):
+        require_company_wide(self.request.user)
         old = serializer.instance
         changed = sorted(f for f, v in serializer.validated_data.items() if getattr(old, f) != v)
         obj = serializer.save()
@@ -74,7 +78,15 @@ class HolidayViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Dest
     permission_map = {"list": "leave.view", "create": "leave.manage", "destroy": "leave.manage"}
 
     def get_queryset(self):
-        return Holiday.objects.select_related("plant").order_by("date", F("plant__name").asc(nulls_first=True))
+        rows = Holiday.objects.select_related("plant").order_by("date", F("plant__name").asc(nulls_first=True))
+        scope = plant_scope(self.request.user)
+        return rows if scope is None else rows.filter(Q(plant__isnull=True) | Q(plant_id__in=scope))
+
+    def _may_change(self, plant_id):
+        if plant_id is None:
+            require_company_wide(self.request.user)
+        else:
+            require_plant(self.request.user, plant_id)
 
     def list(self, request, *args, **kwargs):
         raw = request.query_params.get("year")
@@ -87,12 +99,15 @@ class HolidayViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Dest
 
     @transaction.atomic
     def perform_create(self, serializer):
+        plant = serializer.validated_data.get("plant")
+        self._may_change(plant.id if plant else None)
         obj = serializer.save()
         _audit(self.request, "leave.holiday.create", "leave.holiday", obj.id, {"date": obj.date.isoformat()})
         services.announce_holiday(obj.plant_id, obj.date)
 
     @transaction.atomic
     def perform_destroy(self, instance):
+        self._may_change(instance.plant_id)
         _audit(self.request, "leave.holiday.delete", "leave.holiday", instance.id, {"date": instance.date.isoformat()})
         plant_id, day = instance.plant_id, instance.date
         instance.delete()
@@ -105,6 +120,8 @@ class RequestList(APIView):
 
     def get(self, request):
         rows = LeaveRequest.objects.select_related("person", "leave_type").order_by("-start_date", "-created_at")
+        if plant_scope(request.user) is not None:
+            rows = rows.filter(person_id__in=visible_people(request.user).values("pk"))
         wanted = request.query_params.get("status")
         if wanted in {s.value for s in LeaveRequest.Status}:
             rows = rows.filter(status=wanted)
@@ -121,6 +138,7 @@ class RequestList(APIView):
         data = LeaveRequestCreateSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
+        get_visible_person(request.user, v["person"].id)
         req = _rules(
             services.request_leave,
             person=v["person"],
@@ -142,6 +160,7 @@ class RequestDecide(APIView):
     @transaction.atomic
     def post(self, request, pk):
         req = get_object_or_404(LeaveRequest.objects.select_for_update().select_related("person", "leave_type"), pk=pk)
+        get_visible_person(request.user, req.person_id)
         decision = request.data.get("decision")
         if decision not in ("approve", "reject"):
             raise serializers.ValidationError({"decision": "Choose approve or reject."})
@@ -165,6 +184,7 @@ class RequestCancel(APIView):
     @transaction.atomic
     def post(self, request, pk):
         req = get_object_or_404(LeaveRequest.objects.select_for_update().select_related("person", "leave_type"), pk=pk)
+        get_visible_person(request.user, req.person_id)
         _rules(services.cancel, req)
         _audit(request, "leave.request.cancel", "leave.leaverequest", req.id, {"start": req.start_date.isoformat()})
         return Response(leave_request_json(req))
@@ -187,7 +207,7 @@ class Preview(APIView):
             return Response(
                 {"detail": "Give a range of at most a year, with the end not before the start."}, status=400
             )
-        person = get_object_or_404(Person, pk=person_id)
+        person = get_visible_person(request.user, person_id)
         half = request.query_params.get("half_day") in ("1", "true")
         return Response({"days": one(services.count_days(person, start, end, half)), "year": start.year})
 
@@ -197,7 +217,7 @@ class Balances(APIView):
     method_permissions = {"GET": "leave.view"}
 
     def get(self, request, person_id):
-        person = get_object_or_404(Person, pk=person_id)
+        person = get_visible_person(request.user, person_id)
         try:
             raw = request.query_params.get("year")
             year = int(raw) if raw else timezone.localdate().year

@@ -9,8 +9,9 @@ from apps.accounts.permissions import PermissionByMethod
 from apps.core import audit
 
 from .document_serializers import DocumentSerializer
-from .models import Person, PersonBankAccount, PersonContact, PersonDocument, PersonStatutory
+from .models import PersonBankAccount, PersonContact, PersonDocument, PersonStatutory
 from .record_serializers import BankAccountSerializer, ContactSerializer, StatutorySerializer, mask
+from .selectors import get_visible_person
 
 
 class PersonScoped:
@@ -19,7 +20,7 @@ class PersonScoped:
     permission_classes = [PermissionByMethod]
 
     def person(self):
-        return get_object_or_404(Person, pk=self.kwargs["person_id"])
+        return get_visible_person(self.request.user, self.kwargs["person_id"])
 
 
 class ContactList(PersonScoped, generics.ListCreateAPIView):

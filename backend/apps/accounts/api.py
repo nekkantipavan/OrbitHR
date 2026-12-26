@@ -30,9 +30,7 @@ def _access(call, *args, **kwargs):
 
 
 def _ensure_an_administrator_remains():
-    """Run inside the change's transaction: if nobody who can manage access is left, the change is undone."""
-    if not User.objects.filter(is_active=True, role_links__role__grants__permission="access.manage").exists():
-        raise Refused("That would leave nobody able to manage users and roles.")
+    _access(services.ensure_an_administrator_remains)
 
 
 class RoleSerializer(serializers.ModelSerializer):
@@ -159,6 +157,7 @@ def user_json(user: User) -> dict:
         "is_active": user.is_active,
         "person_id": str(user.person_id) if user.person_id else None,
         "roles": sorted(link.role.code for link in user.role_links.all()),
+        "plants": sorted(str(link.plant_id) for link in user.plant_links.all()),
     }
 
 
@@ -173,7 +172,7 @@ class UserViewSet(viewsets.ViewSet):
     }
 
     def _qs(self):
-        return User.objects.prefetch_related("role_links__role").order_by("username")
+        return User.objects.prefetch_related("role_links__role", "plant_links").order_by("username")
 
     def _get(self, pk):
         from django.shortcuts import get_object_or_404

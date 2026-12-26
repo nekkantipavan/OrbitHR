@@ -8,9 +8,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import PermissionByAction, PermissionByMethod
+from apps.accounts.scope import in_plants, require_company_wide, require_plant
+from apps.accounts.services import plant_scope
 from apps.core import audit
 from apps.org.models import Plant
 from apps.people.models import Person
+from apps.people.selectors import get_visible_person, visible_people
 from apps.rostering import services as roster
 
 from . import services
@@ -49,13 +52,18 @@ def _day_json(row: AttendanceDay) -> dict:
     }
 
 
-def _plant_and_day(params):
+def _plant(user, plant_id):
+    require_plant(user, plant_id)
+    return get_object_or_404(Plant, pk=plant_id)
+
+
+def _plant_and_day(user, params):
     try:
         plant_id = serializers.UUIDField().run_validation(params.get("plant"))
         day = serializers.DateField().run_validation(params.get("date"))
     except serializers.ValidationError:
         return None, None
-    return get_object_or_404(Plant, pk=plant_id), day
+    return _plant(user, plant_id), day
 
 
 def _range(params):
@@ -78,7 +86,7 @@ class DailyView(APIView):
     method_permissions = {"GET": "attendance.view"}
 
     def get(self, request):
-        plant, day = _plant_and_day(request.query_params)
+        plant, day = _plant_and_day(request.user, request.query_params)
         if plant is None:
             return Response(BAD_PLANT_DATE, status=400)
         jobs = roster.jobs_between(day, day, plant_id=plant.id).exclude(person__status="exited")
@@ -108,7 +116,7 @@ class ProcessView(APIView):
     method_permissions = {"POST": "attendance.manage"}
 
     def post(self, request):
-        plant, day = _plant_and_day(request.data)
+        plant, day = _plant_and_day(request.user, request.data)
         if plant is None:
             return Response(BAD_PLANT_DATE, status=400)
         count = services.process_date(day, plant.id)
@@ -127,7 +135,7 @@ class PersonAttendanceView(APIView):
     method_permissions = {"GET": "attendance.view"}
 
     def get(self, request, person_id):
-        person = get_object_or_404(Person, pk=person_id)
+        person = get_visible_person(request.user, person_id)
         window = _range(request.query_params)
         if window is None:
             return Response(BAD_RANGE, status=400)
@@ -149,7 +157,7 @@ class ReportView(APIView):
             plant_id = None
         if window is None or plant_id is None:
             return Response(BAD_RANGE, status=400)
-        plant = get_object_or_404(Plant, pk=plant_id)
+        plant = _plant(request.user, plant_id)
         people = {
             j.person_id: j.person for j in roster.jobs_between(*window, plant_id=plant.id).select_related("person")
         }
@@ -200,7 +208,7 @@ class OvertimeView(APIView):
             plant_id = None
         if window is None or plant_id is None:
             return Response(BAD_RANGE, status=400)
-        plant = get_object_or_404(Plant, pk=plant_id)
+        plant = _plant(request.user, plant_id)
         at_plant = roster.jobs_between(*window, plant_id=plant.id).values_list("person_id", flat=True)
         totals = (
             AttendanceDay.objects.filter(date__range=window, person_id__in=at_plant, overtime_minutes__gt=0)
@@ -224,7 +232,10 @@ class UnmatchedPunchView(APIView):
     method_permissions = {"GET": "attendance.view"}
 
     def get(self, request):
-        punches = Punch.objects.filter(person__isnull=True).order_by("-punched_at")[:200]
+        punches = Punch.objects.filter(person__isnull=True).order_by("-punched_at")
+        if plant_scope(request.user) is not None:
+            punches = punches.filter(device_code__in=in_plants(Device.objects.all(), request.user).values("code"))
+        punches = punches[:200]
         return Response(
             [
                 {
@@ -245,6 +256,8 @@ class RegularisationListCreate(APIView):
 
     def get(self, request):
         rows = Regularisation.objects.select_related("person").order_by("-date", "-created_at")
+        if plant_scope(request.user) is not None:
+            rows = rows.filter(person_id__in=visible_people(request.user).values("pk"))
         wanted = request.query_params.get("status")
         if wanted in {"pending", "approved", "rejected"}:
             rows = rows.filter(status=wanted)
@@ -254,6 +267,7 @@ class RegularisationListCreate(APIView):
     def post(self, request):
         data = RegularisationCreateSerializer(data=request.data)
         data.is_valid(raise_exception=True)
+        get_visible_person(request.user, data.validated_data["person"].id)
         reg = Regularisation.objects.create(**data.validated_data, requested_by_id=request.user.id)
         audit.record(
             actor=request.user,
@@ -272,6 +286,7 @@ class RegularisationDecide(APIView):
     @transaction.atomic
     def post(self, request, pk):
         reg = get_object_or_404(Regularisation.objects.select_for_update().select_related("person"), pk=pk)
+        get_visible_person(request.user, reg.person_id)
         decision = request.data.get("decision")
         if decision not in ("approve", "reject"):
             raise serializers.ValidationError({"decision": "Choose approve or reject."})
@@ -309,10 +324,11 @@ class DeviceViewSet(
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
-        return Device.objects.select_related("plant").order_by("code")
+        return in_plants(Device.objects.select_related("plant"), self.request.user).order_by("code")
 
     @transaction.atomic
     def perform_create(self, serializer):
+        require_plant(self.request.user, serializer.validated_data["plant"].id)
         device = serializer.save()
         audit.record(
             actor=self.request.user,
@@ -325,6 +341,8 @@ class DeviceViewSet(
     @transaction.atomic
     def perform_update(self, serializer):
         old = serializer.instance
+        if "plant" in serializer.validated_data:
+            require_plant(self.request.user, serializer.validated_data["plant"].id)
         changed = sorted(f for f, v in serializer.validated_data.items() if getattr(old, f) != v)
         device = serializer.save()
         if changed:
@@ -346,6 +364,7 @@ class PolicyView(APIView):
 
     @transaction.atomic
     def patch(self, request):
+        require_company_wide(request.user)
         policy = services.get_policy()
         data = PolicySerializer(policy, data=request.data, partial=True)
         data.is_valid(raise_exception=True)
@@ -367,14 +386,14 @@ class BadgeList(APIView):
     method_permissions = {"GET": "attendance.view", "POST": "attendance.manage"}
 
     def get(self, request, person_id):
-        person = get_object_or_404(Person, pk=person_id)
+        person = get_visible_person(request.user, person_id)
         return Response(
             BadgeSerializer(Badge.objects.filter(person=person).order_by("-is_active", "badge_id"), many=True).data
         )
 
     @transaction.atomic
     def post(self, request, person_id):
-        person = get_object_or_404(Person, pk=person_id)
+        person = get_visible_person(request.user, person_id)
         data = BadgeSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         badge = data.save(person=person)
@@ -396,6 +415,7 @@ class BadgeDeactivate(APIView):
     @transaction.atomic
     def post(self, request, pk):
         badge = get_object_or_404(Badge, pk=pk)
+        get_visible_person(request.user, badge.person_id)
         if badge.is_active:
             badge.is_active = False
             badge.save(update_fields=["is_active", "updated_at"])

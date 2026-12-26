@@ -832,6 +832,27 @@ describe("leave", () => {
     expect(posts.find((p) => p.url.endsWith("/leave-types"))?.body).toEqual({ code: "LOP", name: "Loss of pay", annual_days: null, is_paid: false });
   });
 
+  it("limits a user to chosen plants", async () => {
+    const calls: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["access.manage", "org.view"]) };
+      if (url.endsWith("/users/u2/plants")) {
+        calls.push(JSON.parse(String(init?.body)));
+        return { body: { plants: ["p1"] } };
+      }
+      if (url.endsWith("/users")) return { body: [{ id: "u2", username: "asha", email: "", is_active: true, person_id: null, roles: [], plants: [] }] };
+      if (url.endsWith("/plants")) return { body: [{ id: "p1", code: "P1", name: "Main Plant", state: "Telangana" }] };
+      if (url.endsWith("/roles") || url.endsWith("/permissions")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/settings/access");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^Plants\s*for\s*asha$/ }));
+    await user.click(await screen.findByLabelText("Main Plant"));
+    await user.click(screen.getByRole("button", { name: "Save plants" }));
+    await waitFor(() => expect(calls).toEqual([{ plants: ["p1"] }]));
+  });
+
   it("lists users and roles, adds a user and builds a custom role", async () => {
     const calls: { method: string; url: string; body: unknown }[] = [];
     mockApi((url, init) => {

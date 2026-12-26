@@ -5,6 +5,8 @@ import {
   useDeleteAccessRole,
   useMe,
   usePermissionCatalogue,
+  usePlants,
+  useSetUserPlants,
   useResetPassword,
   useSaveAccessRole,
   useUpdateUser,
@@ -80,7 +82,12 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
   const [picked, setPicked] = useState<string[]>(user.roles);
   const [password, setPassword] = useState("");
   const [resetting, setResetting] = useState(false);
-  const error = update.error?.message ?? reset.error?.message;
+  const plants = usePlants();
+  const setPlants = useSetUserPlants();
+  const [limiting, setLimiting] = useState(false);
+  const [chosen, setChosen] = useState<string[]>(user.plants ?? []);
+  const plantNames = (user.plants ?? []).map((id) => plants.data?.find((p) => p.id === id)?.name ?? "Another plant");
+  const error = update.error?.message ?? reset.error?.message ?? setPlants.error?.message;
   const names = Object.fromEntries(roles.map((r) => [r.code, r.name]));
   return (
     <>
@@ -100,6 +107,7 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
               ))}
             </span>
           )}
+          {plantNames.length > 0 && <span className="mt-1 block text-xs text-ink-soft">Only {plantNames.join(", ")}</span>}
         </td>
         <td className={tdClass}>
           <Pill tone={user.is_active ? "good" : "soft"}>{user.is_active ? "Active" : "Switched off"}</Pill>
@@ -108,6 +116,11 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
           <button type="button" className="underline" onClick={() => setEditing(!editing)}>
             Roles<span className="sr-only"> for {user.username}</span>
           </button>
+          {!isMe && (
+            <button type="button" className="underline" onClick={() => setLimiting(!limiting)}>
+              Plants<span className="sr-only"> for {user.username}</span>
+            </button>
+          )}
           <button type="button" className="underline" onClick={() => setResetting(!resetting)}>
             Reset password<span className="sr-only"> for {user.username}</span>
           </button>
@@ -119,7 +132,7 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
           )}
         </td>
       </tr>
-      {(editing || resetting || error) && (
+      {(editing || resetting || limiting || error) && (
         <tr>
           <td colSpan={4} className="bg-wash/60 px-4 py-3">
             {editing && (
@@ -140,6 +153,29 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
                   onClick={() => update.mutate({ id: user.id, roles: picked }, { onSuccess: () => setEditing(false) })}
                 >
                   Save roles
+                </button>
+              </div>
+            )}
+            {limiting && (
+              <div className="flex flex-wrap items-center gap-4 text-sm">
+                <span className="text-ink-soft">Tick none for every plant.</span>
+                {(plants.data ?? []).map((p) => (
+                  <label key={p.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(p.id)}
+                      onChange={(e) => setChosen(e.target.checked ? [...chosen, p.id] : chosen.filter((x) => x !== p.id))}
+                    />
+                    {p.name}
+                  </label>
+                ))}
+                <button
+                  type="button"
+                  className={buttonClass}
+                  disabled={setPlants.isPending}
+                  onClick={() => setPlants.mutate({ id: user.id, plants: chosen }, { onSuccess: () => setLimiting(false) })}
+                >
+                  Save plants
                 </button>
               </div>
             )}

@@ -61,3 +61,14 @@ class UserRole(TenantModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "role"], name="uniq_role_per_user")]
+
+
+class UserPlant(TenantModel):
+    """Limits a login to some plants. No rows means every plant. The plant is a plain id so `accounts`
+    does not depend on `org`; `org` checks it when it is set."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="plant_links")
+    plant_id = models.UUIDField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "plant_id"], name="uniq_plant_per_user")]

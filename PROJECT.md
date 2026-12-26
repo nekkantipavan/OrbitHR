@@ -30,14 +30,14 @@ transport, students, teaching) are out. India only.
 | CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
 | Shift master, rotation patterns and weekly roster | Done, API and web (Shifts settings page, Roster page, job form uses the shift master). Shifts are company data; SS, MS and GS are only starting rows. Shift times are empty until entered. Not yet: rest rule at the MS to SS changeover, grace and break minutes |
 | Employee record API: contacts, statutory IDs (PAN, UAN, PF, ESI), bank accounts (masked), with validation, permissions and audit | Done, API and web detail page. Documents (PDF, PNG, JPG up to 5 MB) stored in a private folder on disk (`ORBIT_FILES_DIR`), downloaded only through a permission check; PAN, UAN, PF, ESI and bank account numbers are now encrypted in the database (Fernet, keys in `ORBIT_FIELD_KEYS`, rotation with `reencrypt_fields`); 125 backend tests, 18 web tests. Not yet: S3/MinIO storage and encryption at rest for files, virus scanning, a managed key store (KMS) for the server |
-| Roles, permissions (closed by default) and append-only audit log | Done, 58 backend tests, 10 web tests. User and role administration done (API and Settings screen). Not yet built: plant/department scoping |
+| Roles, permissions (closed by default) and append-only audit log | Done, 58 backend tests, 10 web tests. User and role administration done (API and Settings screen). Plant scoping done: a login can be limited to chosen plants. Not yet built: department scoping |
 
 ## Ongoing
 Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
 
 ## Upcoming, in order
 1. Payroll, remaining parts: Labour Welfare Fund, loans, bonus, gratuity, TDS, variance report.
-2. Plant scoping (limit a user's roles to chosen plants), then remaining Build Plan phases, then CLMS.
+2. Remaining Build Plan phases, then CLMS.
 
 ## Open questions (do not guess)
 - Start and end times for SS, MS and GS: no longer blocking. They become data entered in the shift master; enter them for the pilot when known.
@@ -45,6 +45,8 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - Leave rules at the pilot: which leave types and yearly days, whether weekly offs count inside a leave range, accrual and carry forward, which holidays. The current defaults are in `docs/ARCHITECTURE.md` 5.5 and are all editable data except the counting rule.
 - Payroll at the pilot: which pay components and how salaries are split (basic, HRA and so on), the PF, ESI and Professional Tax figures for their states, whether weekly offs and holidays are paid, how overtime is paid, the pay cycle and cut-off day.
 - Pilot plants, go-live date, devices in use.
+- Plant-limited logins: should a plant HR person be able to add new employees? Today only company-wide logins can, because a new person has no plant yet.
+- Attendance: a punch more than 6 hours after a shift ends can fall outside that day (found through `test_a_punch_today_does_not_create_an_absent_row_for_tomorrow`, which fails when run late in the evening, IST). Long overtime would be affected. Needs a decision on the cut-off and a fix.
 
 ## Decisions that shape the code
 - Tenant isolation is done by PostgreSQL row-level security, not by app filters (ADR 0002). The app's DB role must not be a superuser or BYPASSRLS.
@@ -70,6 +72,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Plant scoping: `accounts_userplant` table, `PUT /users/<id>/plants`, plant picker on Users and roles; a limited login sees only its plants' people, attendance, roster, leave, holidays, devices and payroll, and cannot change company-wide settings or manage users. Change Log row still to be copied into the Build Plan | Next step in the plan |
 | 26 Dec 2026 | PF rules can set their own pension and EDLI wage ceilings; return files carry the full name. Change Log row still to be copied into the Build Plan | Pension share was overstated if the PF ceiling was set above the pension ceiling |
 | 26 Dec 2026 | User and role administration: `/users`, `/roles` (create, change, delete custom), `/permissions`, password reset, switch off with immediate effect, last-administrator guard, audit; web Users and roles page under Settings | Next step in the plan; until now logins could only be made from the command line |
 | 26 Dec 2026 | PF (ECR) and ESI return files: preview, `pf-ecr.txt`, `esi-return.csv` for approved runs; payslip snapshot keeps the ESI wage; panel on the run page | Fourth of the remaining payroll parts; generic layouts as the owner asked |

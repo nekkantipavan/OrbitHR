@@ -556,6 +556,14 @@ export function useUpdateUser() {
     onSuccess: () => client.invalidateQueries({ queryKey: ["users"] }),
   });
 }
+export function useSetUserPlants() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, plants }: { id: string; plants: string[] }) =>
+      api<{ plants: string[] }>(`/users/${id}/plants`, { method: "PUT", body: { plants } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
 export function useResetPassword() {
   return useMutation({
     mutationFn: ({ id, password }: { id: string; password: string }) =>

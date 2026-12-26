@@ -3,7 +3,7 @@ from django.db import transaction
 from apps.core import audit
 
 from .catalog import PERMISSIONS, SYSTEM_ROLES
-from .models import Role, RolePermission, UserRole
+from .models import Role, RolePermission, User, UserPlant, UserRole
 
 
 class AccessError(ValueError):
@@ -32,6 +32,28 @@ def permissions_of_role(code: str) -> set[str]:
     return set(RolePermission.objects.filter(role__code=code).values_list("permission", flat=True))
 
 
+# these reach every plant, so a login limited to some plants never holds them
+COMPANY_WIDE = {"access.manage", "audit.view", "shifts.manage"}
+
+
+def plant_scope(user) -> frozenset | None:
+    """The plants `user` is limited to, or None for every plant. Cached like the permissions."""
+    if not hasattr(user, "_plant_cache"):
+        ids = frozenset(UserPlant.objects.filter(user=user).values_list("plant_id", flat=True))
+        user._plant_cache = ids or None
+    return user._plant_cache
+
+
+def ensure_an_administrator_remains() -> None:
+    """Call inside the change's transaction: raises (so the change is undone) if nobody is left who can
+    manage users for the whole company."""
+    admins = User.objects.filter(
+        is_active=True, role_links__role__grants__permission="access.manage", plant_links__isnull=True
+    )
+    if not admins.exists():
+        raise AccessError("That would leave nobody able to manage users and roles.")
+
+
 def permissions_for(user) -> set[str]:
     """Everything `user` may do. Cached on the user object for the length of a request."""
     if not getattr(user, "is_authenticated", False):
@@ -40,6 +62,8 @@ def permissions_for(user) -> set[str]:
         user._permission_cache = set(
             RolePermission.objects.filter(role__user_links__user=user).values_list("permission", flat=True)
         )
+        if plant_scope(user) is not None:
+            user._permission_cache -= COMPANY_WIDE
     return user._permission_cache
 
 

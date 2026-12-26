@@ -10,9 +10,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import PermissionByAction, PermissionByMethod
+from apps.accounts.scope import in_plants, require_company_wide, require_plant
 from apps.accounts.services import permissions_for
 from apps.core import audit
-from apps.people.models import Person
+from apps.people.selectors import get_visible_person
 
 from . import pdf, services
 from .models import PayComponent, PayrollRun, Payslip, SalaryAssignment, StatutoryRule
@@ -61,11 +62,13 @@ class PayComponentViewSet(
 
     @transaction.atomic
     def perform_create(self, serializer):
+        require_company_wide(self.request.user)
         obj = serializer.save()
         _audit(self.request, "payroll.component.create", "payroll.paycomponent", obj.id, {"code": obj.code})
 
     @transaction.atomic
     def perform_update(self, serializer):
+        require_company_wide(self.request.user)
         old = serializer.instance
         changed = sorted(f for f, v in serializer.validated_data.items() if getattr(old, f) != v)
         obj = serializer.save()
@@ -92,6 +95,7 @@ class RuleList(APIView):
 
     @transaction.atomic
     def post(self, request):
+        require_company_wide(request.user)
         data = StatutoryRuleSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         rule = _rules(services.add_rule, **data.validated_data)
@@ -110,13 +114,13 @@ class Salary(APIView):
     method_permissions = {"GET": "payroll.view", "POST": "payroll.manage"}
 
     def get(self, request, person_id):
-        person = get_object_or_404(Person, pk=person_id)
+        person = get_visible_person(request.user, person_id)
         rows = SalaryAssignment.objects.filter(person=person).prefetch_related("lines__component")
         return Response([salary_json(a) for a in rows])
 
     @transaction.atomic
     def post(self, request, person_id):
-        person = get_object_or_404(Person, pk=person_id)
+        person = get_visible_person(request.user, person_id)
         data = SalaryInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
@@ -146,19 +150,22 @@ class RunList(APIView):
     method_permissions = {"GET": "payroll.view", "POST": "payroll.manage"}
 
     def get(self, request):
-        return Response([run_json(r) for r in PayrollRun.objects.select_related("plant")[:100]])
+        runs = in_plants(PayrollRun.objects.select_related("plant"), request.user)
+        return Response([run_json(r) for r in runs[:100]])
 
     @transaction.atomic
     def post(self, request):
         data = RunInput(data=request.data)
         data.is_valid(raise_exception=True)
+        require_plant(request.user, data.validated_data["plant"].id)
         run = _rules(services.create_run, created_by=request.user.id, **data.validated_data)
         _audit(request, "payroll.run.create", "payroll.payrollrun", run.id, {"month": f"{run.year}-{run.month:02d}"})
         return Response(run_json(run), status=status.HTTP_201_CREATED)
 
 
-def _run(pk) -> PayrollRun:
-    return get_object_or_404(PayrollRun.objects.select_related("plant"), pk=pk)
+def _run(request, pk) -> PayrollRun:
+    """The run, if it is for a plant this login may see."""
+    return get_object_or_404(in_plants(PayrollRun.objects.select_related("plant"), request.user), pk=pk)
 
 
 class RunDetail(APIView):
@@ -166,7 +173,7 @@ class RunDetail(APIView):
     method_permissions = {"GET": "payroll.view"}
 
     def get(self, request, pk):
-        run = _run(pk)
+        run = _run(request, pk)
         slips = run.payslips.select_related("person").order_by("person__employee_code")
         return Response({**run_json(run), "payslips": [payslip_row(s) for s in slips]})
 
@@ -177,7 +184,7 @@ class RunGenerate(APIView):
 
     @transaction.atomic
     def post(self, request, pk):
-        run = _run(pk)
+        run = _run(request, pk)
         allow = request.data.get("allow_unresolved") is True
         summary = _rules(services.generate, run, allow_unresolved=allow, generated_by=request.user.id)
         _audit(
@@ -196,7 +203,7 @@ class RunApprove(APIView):
 
     @transaction.atomic
     def post(self, request, pk):
-        run = _rules(services.approve, _run(pk), approved_by=request.user.id)
+        run = _rules(services.approve, _run(request, pk), approved_by=request.user.id)
         _audit(request, "payroll.run.approve", "payroll.payrollrun", run.id, {"month": f"{run.year}-{run.month:02d}"})
         return Response(run_json(run))
 
@@ -206,9 +213,8 @@ class PayslipDetail(APIView):
     method_permissions = {"GET": "payroll.view"}
 
     def get(self, request, pk):
-        slip = get_object_or_404(
-            Payslip.objects.select_related("person", "run__plant").prefetch_related("lines"), pk=pk
-        )
+        slips = Payslip.objects.select_related("person", "run__plant").prefetch_related("lines")
+        slip = get_object_or_404(in_plants(slips, request.user, "run__plant_id"), pk=pk)
         return Response(payslip_json(slip))
 
 
@@ -228,9 +234,8 @@ class PayslipPdf(APIView):
     method_permissions = {"GET": "payroll.view"}
 
     def get(self, request, pk):
-        slip = get_object_or_404(
-            Payslip.objects.select_related("person", "run__plant", "tenant").prefetch_related("lines"), pk=pk
-        )
+        slips = Payslip.objects.select_related("person", "run__plant", "tenant").prefetch_related("lines")
+        slip = get_object_or_404(in_plants(slips, request.user, "run__plant_id"), pk=pk)
         _approved(slip.run)
         name = f"payslip-{slip.person.employee_code}-{slip.run.year}-{slip.run.month:02d}.pdf"
         return _pdf(pdf.payslip_pdf([slip]), name)
@@ -241,7 +246,7 @@ class RunPayslipsPdf(APIView):
     method_permissions = {"GET": "payroll.view"}
 
     def get(self, request, pk):
-        run = get_object_or_404(PayrollRun.objects.select_related("plant"), pk=pk)
+        run = _run(request, pk)
         _approved(run)
         slips = list(
             run.payslips.select_related("person", "run__plant", "tenant")
@@ -263,7 +268,7 @@ def _safe_cell(value) -> str:
 def _advice(request, pk):
     if "people.sensitive.view" not in permissions_for(request.user):
         raise PermissionDenied("You may not see bank account details.")
-    run = get_object_or_404(PayrollRun.objects.select_related("plant"), pk=pk)
+    run = _run(request, pk)
     rows, skipped = _rules(services.bank_advice, run)
     return run, rows, skipped
 
@@ -305,7 +310,7 @@ class BankAdviceCsv(APIView):
 def _returns(request, pk):
     if "people.sensitive.view" not in permissions_for(request.user):
         raise PermissionDenied("You may not see statutory numbers.")
-    run = get_object_or_404(PayrollRun.objects.select_related("plant"), pk=pk)
+    run = _run(request, pk)
     return run, _rules(services.return_files, run)
 
 

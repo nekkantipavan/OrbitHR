@@ -5,6 +5,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from apps.accounts.permissions import PermissionByAction
+from apps.accounts.scope import require_company_wide, require_plant
 from apps.core import audit
 
 from . import selectors, services
@@ -29,9 +30,11 @@ class PersonViewSet(
     }
 
     def get_queryset(self):
-        return selectors.people_with_current_job(self.request.query_params.get("search", ""))
+        people = selectors.people_with_current_job(self.request.query_params.get("search", ""))
+        return selectors.visible_people(self.request.user, people)
 
     def perform_create(self, serializer):
+        require_company_wide(self.request.user)  # a new person has no plant yet
         # The serializer already rejects a used code; this covers two people saving the same code at once.
         try:
             with transaction.atomic():
@@ -72,6 +75,7 @@ class PersonViewSet(
         data.is_valid(raise_exception=True)
         fields = dict(data.validated_data)
         effective_from = fields.pop("effective_from")
+        require_plant(request.user, fields["plant"].id)
         try:
             services.change_employment(person, effective_from=effective_from, **fields)
             audit.record(
@@ -84,4 +88,6 @@ class PersonViewSet(
             )
         except services.EmploymentError as error:
             return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(PersonSerializer(self.get_queryset().get(pk=person.pk)).data, status=status.HTTP_201_CREATED)
+        return Response(
+            PersonSerializer(selectors.people_with_current_job().get(pk=person.pk)).data, status=status.HTTP_201_CREATED
+        )

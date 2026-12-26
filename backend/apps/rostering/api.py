@@ -7,9 +7,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import PermissionByMethod
+from apps.accounts.scope import require_plant
 from apps.core import audit
 from apps.org.models import Plant
 from apps.people.models import Person
+from apps.people.selectors import get_visible_person
 from apps.shifts.models import Shift
 
 from . import services
@@ -31,6 +33,7 @@ class RosterView(APIView):
             week = serializers.DateField().run_validation(raw) if raw else date.today()
         except serializers.ValidationError:
             return Response({"detail": "Give a plant and, optionally, a week as YYYY-MM-DD."}, status=400)
+        require_plant(request.user, plant_id)
         plant = get_object_or_404(Plant, pk=plant_id)
         data = services.weekly_roster(plant.id, week)
         return Response(
@@ -81,6 +84,7 @@ class OverrideView(APIView):
         data = OverrideSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         person, day, shift = data.validated_data["person"], data.validated_data["date"], data.validated_data["shift"]
+        get_visible_person(request.user, person.id)
         if services.job_on(list(services.jobs_between(day, day, person=person)), day) is None:
             raise serializers.ValidationError({"date": "This person has no job on that date."})
         RosterOverride.objects.update_or_create(
@@ -102,6 +106,7 @@ class OverrideView(APIView):
             day = serializers.DateField().run_validation(request.query_params.get("date"))
         except serializers.ValidationError:
             return Response({"detail": "Give person and date."}, status=status.HTTP_400_BAD_REQUEST)
+        get_visible_person(request.user, person_id)
         override = get_object_or_404(RosterOverride, person_id=person_id, date=day)
         audit.record(
             actor=request.user,

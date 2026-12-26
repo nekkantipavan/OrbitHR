@@ -105,11 +105,13 @@ Why employment is separate from the person: a promotion, transfer or shift chang
 | `accounts_userrole` | Which user holds which role | One row per user and role |
 | `core_auditlog` | Who (`actor_id`), what (`action`, `object_type`, `object_id`), the details (`changes`), when | The database refuses UPDATE and DELETE on it, for everyone |
 
-Permissions are a fixed list in code (`people.view`, `people.manage`, `people.sensitive.view`, `people.sensitive.manage`, `org.view`, `access.manage`, `audit.view`). After a release adds permissions, run `python manage.py sync_roles` to update every company's built-in roles. Until user administration screens exist, `python manage.py grant_role <company> <username> <role>` (with `--revoke` to remove) assigns roles. A viewset names the permission each action needs; an action with no entry is refused. Not yet built: limiting a role to one plant or department, and screens and API calls to create custom roles and assign them (today roles are granted by code and by `create_tenant`).
+Permissions are a fixed list in code (`people.view`, `people.manage`, `people.sensitive.view`, `people.sensitive.manage`, `org.view`, `access.manage`, `audit.view`). After a release adds permissions, run `python manage.py sync_roles` to update every company's built-in roles. Until user administration screens exist, `python manage.py grant_role <company> <username> <role>` (with `--revoke` to remove) assigns roles. A viewset names the permission each action needs; an action with no entry is refused. Not yet built: limiting a role to one department, and screens and API calls to create custom roles and assign them (today roles are granted by code and by `create_tenant`).
 
 ### 5.1a User and role administration (Built, API and web screen)
 
 Permission `access.manage`. `GET /permissions` (the catalogue with plain descriptions); `/roles` (list, create, change, delete: built-in roles are fixed, a custom role cannot be deleted while someone holds it); `/users` (list, create with a starting password checked by Django's validators, change email, roles and active flag; `POST /users/<id>/password` to reset). Switching a user off ends their open sessions at once (`get_user` refuses inactive users). A change that would leave nobody able to manage access is undone, and nobody can switch off their own login. Every change is audited by name and role, never by password. Web: Settings, Users and roles.
+
+**Plant scoping:** `accounts_userplant` limits a login to some plants (no rows means all), set with `PUT /users/<id>/plants` (`access.manage`; never your own). `apps/accounts/scope.py` and `people.selectors.visible_people` apply it in every view that reaches a person or a plant; another plant's records answer 404. A person belongs to the plant of their job today (else their last, else their first coming one); someone with no job is visible only company-wide. A limited login never holds `access.manage`, `audit.view` or `shifts.manage`, and cannot add people or change pay components, statutory rules, leave types, all-plant holidays or attendance rules. **A new endpoint that reaches a person or a plant must use these checks.**
 
 ### 5.2 Employee record (Built, API and web screen)
 
@@ -176,7 +178,7 @@ Not yet: see 6.4.
 Column lists are intentionally short. Full column design happens when each module is built, test first. All tables below are tenant tables with row-level security.
 
 ### 6.1 Access and audit (core built, see 5.1)
-- Still planned: roles limited to a plant or department, custom roles, user administration screens and API, audit entries for every sensitive table (today: person create, job change, role grant and revoke).
+- Plant limits, custom roles and user administration are built. Still planned: roles limited to a department, audit entries for every sensitive table (today: person create, job change, role grant and revoke).
 
 ### 6.2 Employee record (contacts, statutory, bank built, see 5.2)
 - Documents and field encryption are built (see 5.2). Still planned: Aadhaar only if the pilot requires it (encrypted), `people_family`, `people_education`, `people_experience` as needed.
