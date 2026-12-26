@@ -208,6 +208,36 @@ describe("employee detail", () => {
     expect(posts[0].account_number).toBe("123456783456");
   });
 
+  it("lists documents with a download link and uploads a file as a multipart form", async () => {
+    const uploads: FormData[] = [];
+    mockApi(
+      baseHandler(["people.view", "people.sensitive.view", "people.sensitive.manage"], (url, init) => {
+        if (url.endsWith("/statutory")) return { body: { pan: "", uan: "", pf_number: "", esi_number: "" } };
+        if (url.endsWith("/bank-accounts")) return { body: [] };
+        if (url.endsWith("/documents") && init?.method === "POST") {
+          uploads.push(init.body as FormData);
+          return { status: 201, body: {} };
+        }
+        if (url.endsWith("/documents"))
+          return {
+            body: [{ id: "d1", doc_type: "offer_letter", title: "Offer letter", original_name: "o.pdf", content_type: "application/pdf", size: 2048, expires_on: "2020-01-01", is_expired: true, created_at: "2026-01-01T00:00:00Z" }],
+          };
+        return { status: 404 };
+      }),
+    );
+    renderApp("/employees/p1");
+    const link = await screen.findByRole("link", { name: "Offer letter" });
+    expect(link).toHaveAttribute("href", "/api/v1/people/p1/documents/d1/download");
+    expect(screen.getByText(/Expired 2020-01-01/)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Title"), "PAN card");
+    await user.upload(screen.getByLabelText(/^File/), new File(["%PDF-1.4"], "pan.pdf", { type: "application/pdf" }));
+    await user.click(screen.getByRole("button", { name: "Upload document" }));
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    expect(uploads[0].get("title")).toBe("PAN card");
+    expect((uploads[0].get("file") as File).name).toBe("pan.pdf");
+  });
+
   it("adds an emergency contact only after asking for a name", async () => {
     const posts: Record<string, unknown>[] = [];
     mockApi(

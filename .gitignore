@@ -25,3 +25,6 @@ agent/agent
 .idea/
 .vscode/
 .DS_Store
+
+# uploaded files
+backend/private_files/

@@ -86,3 +86,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LANGUAGE_CODE = "en-in"
 TIME_ZONE = "Asia/Kolkata"
 USE_TZ = True
+
+# Uploaded papers. Private: there is deliberately no MEDIA_URL and no route that serves this folder.
+MEDIA_ROOT = os.environ.get("ORBIT_FILES_DIR", str(BASE_DIR / "private_files"))

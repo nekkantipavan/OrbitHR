@@ -12,11 +12,11 @@ Last updated: 26 Dec 2026 (employee record: contacts, statutory, bank built)
 | --- | --- | --- |
 | Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, employee detail (job, contacts, statutory, bank), command palette |
 | Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, org, people |
-| Database | PostgreSQL 16 | Built: 17 tables with row-level security |
+| Database | PostgreSQL 16 | Built: 18 tables with row-level security |
 | Device gateway | Go (`gateway/`) | Built: accepts and validates punches; does not store them yet |
 | Plant agent | Go (`agent/`) | Planned: runs inside a plant, talks to devices on the local network and buffers punches when the internet is down |
 | Queue and cache | Redis | Planned: punch stream, background jobs, caching |
-| File storage | S3-compatible (MinIO locally) | Planned: employee documents, payslips, exports |
+| File storage | Private folder on disk now (`ORBIT_FILES_DIR`); S3-compatible (MinIO locally) planned for the server | Built for employee documents; payslips and exports later |
 
 ```
 Browser ──HTTPS──> Django API ──> PostgreSQL
@@ -103,17 +103,20 @@ Why employment is separate from the person: a promotion, transfer or shift chang
 
 Permissions are a fixed list in code (`people.view`, `people.manage`, `people.sensitive.view`, `people.sensitive.manage`, `org.view`, `access.manage`, `audit.view`). After a release adds permissions, run `python manage.py sync_roles` to update every company's built-in roles. Until user administration screens exist, `python manage.py grant_role <company> <username> <role>` (with `--revoke` to remove) assigns roles. A viewset names the permission each action needs; an action with no entry is refused. Not yet built: limiting a role to one plant or department, and screens and API calls to create custom roles and assign them (today roles are granted by code and by `create_tenant`).
 
-### 5.2 Employee record (Built, API and web screen, except documents)
+### 5.2 Employee record (Built, API and web screen)
 
 | Table | Holds | Key rules |
 | --- | --- | --- |
 | `people_personcontact` | Mobile, email, current and permanent address, emergency contact (with name and relation) | Mobile must be a valid Indian number, stored as 10 digits (+91 and spaces dropped). Emergency contact needs a name. One primary per kind |
 | `people_personstatutory` | PAN, UAN, PF number, ESI number; one row per person | PAN format `AAAPL1234C`, UAN 12 digits, ESI 10 or 17 digits. Stored in capitals |
 | `people_personbankaccount` | Holder, bank, account number, IFSC, primary flag | The API accepts the full number but only ever returns it masked (`XXXXXXXX3456`). One primary account per person; the same account cannot be added twice |
+| `people_persondocument` | Type (offer letter, ID proof, certificate, ...), title, file, original name, size, optional expiry date, who uploaded | Only PDF, PNG and JPG whose content matches the extension; 5 MB limit. Stored under a random name in `documents/<company>/<person>/`, never the uploaded name. No public URL: download goes through the API, which checks the permission and sends it as an attachment. Deleting removes the file too |
+
+Documents use the same permissions as statutory numbers, because an ID proof is as sensitive as the number on it. Uploads and removals are audited (type and title, never content).
 
 Contacts need `people.view` to read and `people.manage` to change. Statutory numbers and bank accounts need `people.sensitive.view` and `people.sensitive.manage`, which the viewer role does not have. The audit log records which statutory fields changed but never their values, and only the last four digits of an account.
 
-**Not yet protected well enough for real data:** account numbers and identity numbers are stored as plain text in the database. Field-level encryption with a managed key is required before any real employee data goes in. Aadhaar is deliberately not stored. Documents (files such as offer letters, ID proofs) need file storage and come next.
+**Not yet protected well enough for real data:** account numbers and identity numbers are stored as plain text in the database. Field-level encryption with a managed key is required before any real employee data goes in. Aadhaar is deliberately not stored. Uploaded files are not yet virus-scanned or encrypted at rest; the server will use S3-compatible storage with encryption turned on.
 
 **Known shortcut:** `default_shift` is a text field limited to SS, MS and GS, and the web app has those three built in. It will be replaced by the shift master in section 6.
 

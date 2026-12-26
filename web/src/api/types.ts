@@ -41,3 +41,15 @@ export interface BankAccount {
   ifsc: string;
   is_primary: boolean;
 }
+
+export interface PersonDocument {
+  id: string;
+  doc_type: string;
+  title: string;
+  original_name: string;
+  content_type: string;
+  size: number;
+  expires_on: string | null;
+  is_expired: boolean;
+  created_at: string;
+}

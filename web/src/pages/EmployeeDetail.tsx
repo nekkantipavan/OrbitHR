@@ -6,11 +6,14 @@ import {
   useAddContact,
   useBankAccounts,
   useContacts,
+  useDocuments,
   useMe,
   usePerson,
   useRemoveContact,
+  useRemoveDocument,
   useSaveStatutory,
   useStatutory,
+  useUploadDocument,
 } from "../api/hooks";
 import type { Contact } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
@@ -73,6 +76,7 @@ export function EmployeeDetail() {
       <ContactsPanel id={id} canManage={can("people.manage")} />
       {can("people.sensitive.view") && <StatutoryPanel id={id} canManage={can("people.sensitive.manage")} />}
       {can("people.sensitive.view") && <BankPanel id={id} canManage={can("people.sensitive.manage")} />}
+      {can("people.sensitive.view") && <DocumentsPanel id={id} canManage={can("people.sensitive.manage")} />}
     </div>
   );
 }
@@ -249,6 +253,104 @@ function BankPanel({ id, canManage }: { id: string; canManage: boolean }) {
               Add bank account
             </button>
             {add.isError && !Object.keys(errors).length && <FormError message={add.error.message} />}
+          </div>
+        </form>
+      )}
+    </Panel>
+  );
+}
+
+const DOC_TYPES: Record<string, string> = {
+  offer_letter: "Offer letter",
+  appointment_letter: "Appointment letter",
+  id_proof: "ID proof",
+  address_proof: "Address proof",
+  education: "Education certificate",
+  experience: "Experience letter",
+  medical: "Medical or fitness certificate",
+  other: "Other",
+};
+
+const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+function DocumentsPanel({ id, canManage }: { id: string; canManage: boolean }) {
+  const documents = useDocuments(id, true);
+  const upload = useUploadDocument(id);
+  const remove = useRemoveDocument(id);
+  const [form, setForm] = useState({ doc_type: "offer_letter", title: "", expires_on: "" });
+  const [file, setFile] = useState<File | null>(null);
+  const errors = fieldsOf(upload.error);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const body = new FormData();
+    body.append("doc_type", form.doc_type);
+    body.append("title", form.title);
+    if (form.expires_on) body.append("expires_on", form.expires_on);
+    if (file) body.append("file", file);
+    upload.mutate(body, {
+      onSuccess: () => {
+        setForm({ doc_type: "offer_letter", title: "", expires_on: "" });
+        setFile(null);
+      },
+    });
+  }
+
+  return (
+    <Panel title="Documents">
+      {documents.data?.length === 0 && <p className="text-sm text-ink-soft">No documents yet.</p>}
+      <ul className="divide-y divide-line text-sm">
+        {documents.data?.map((d) => (
+          <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <a className="font-medium text-action underline" href={`/api/v1/people/${id}/documents/${d.id}/download`}>
+              {d.title}
+            </a>
+            <span className="text-ink-soft">
+              {DOC_TYPES[d.doc_type] ?? d.doc_type}, {sizeText(d.size)}
+            </span>
+            {d.expires_on && (
+              <span className={d.is_expired ? "text-danger" : "text-ink-soft"}>
+                {d.is_expired ? "Expired" : "Valid until"} {d.expires_on}
+              </span>
+            )}
+            {canManage && (
+              <button
+                type="button"
+                className="ml-auto text-sm text-danger underline"
+                onClick={() => remove.mutate(d.id)}
+                aria-label={`Remove ${d.title}`}
+              >
+                Remove
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {canManage && (
+        <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2" noValidate>
+          <Field label="Document type" error={errors.doc_type}>
+            <select className={inputClass} value={form.doc_type} onChange={(e) => setForm({ ...form, doc_type: e.target.value })}>
+              {Object.entries(DOC_TYPES).map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Title" error={errors.title}>
+            <input className={inputClass} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          </Field>
+          <Field label="Valid until (optional)" error={errors.expires_on}>
+            <input type="date" className={inputClass} value={form.expires_on} onChange={(e) => setForm({ ...form, expires_on: e.target.value })} />
+          </Field>
+          <Field label="File (PDF, PNG or JPG, up to 5 MB)" error={errors.file}>
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg" className={inputClass} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          </Field>
+          <div className="sm:col-span-2">
+            <button type="submit" disabled={upload.isPending} className={buttonClass}>
+              Upload document
+            </button>
+            {upload.isError && !Object.keys(errors).length && <FormError message={upload.error.message} />}
           </div>
         </form>
       )}

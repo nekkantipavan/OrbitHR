@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
-import type { BankAccount, Contact, Me, Page, Person, Plant, Statutory } from "./types";
+import type { BankAccount, Contact, Me, Page, Person, PersonDocument, Plant, Statutory } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -96,5 +96,23 @@ export function useAddBankAccount(id: string) {
   return useMutation({
     mutationFn: (body: Record<string, unknown>) => api<BankAccount>(`/people/${id}/bank-accounts`, { method: "POST", body }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["bank", id] }),
+  });
+}
+
+export function useDocuments(id: string, enabled: boolean) {
+  return useQuery({ queryKey: ["documents", id], enabled, queryFn: () => api<PersonDocument[]>(`/people/${id}/documents`) });
+}
+export function useUploadDocument(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: FormData) => api<PersonDocument>(`/people/${id}/documents`, { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["documents", id] }),
+  });
+}
+export function useRemoveDocument(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (documentId: string) => api<void>(`/people/${id}/documents/${documentId}`, { method: "DELETE" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["documents", id] }),
   });
 }

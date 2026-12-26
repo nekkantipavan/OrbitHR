@@ -1,3 +1,6 @@
+import uuid
+from pathlib import PurePosixPath
+
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateRangeField, RangeBoundary, RangeOperators
 from django.db import models
@@ -137,3 +140,34 @@ class PersonBankAccount(TenantModel):
                 fields=["person"], condition=models.Q(is_primary=True), name="one_primary_account_per_person"
             ),
         ]
+
+
+def document_path(instance, filename):
+    """Random name inside the company's own folder: the uploaded name is never used on disk."""
+    ext = PurePosixPath(filename).suffix.lower()
+    return f"documents/{instance.person.tenant_id}/{instance.person_id}/{uuid.uuid4().hex}{ext}"
+
+
+class PersonDocument(TenantModel):
+    """A scanned or uploaded paper about a person (offer letter, ID proof, certificate).
+    Files are private: they are only ever served through an API call that checks permission."""
+
+    class DocType(models.TextChoices):
+        OFFER_LETTER = "offer_letter", "Offer letter"
+        APPOINTMENT_LETTER = "appointment_letter", "Appointment letter"
+        ID_PROOF = "id_proof", "ID proof"
+        ADDRESS_PROOF = "address_proof", "Address proof"
+        EDUCATION = "education", "Education certificate"
+        EXPERIENCE = "experience", "Experience letter"
+        MEDICAL = "medical", "Medical or fitness certificate"
+        OTHER = "other", "Other"
+
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="documents")
+    doc_type = models.CharField(max_length=30, choices=DocType.choices)
+    title = models.CharField(max_length=150)
+    file = models.FileField(upload_to=document_path, max_length=255)
+    original_name = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=60)
+    size = models.PositiveIntegerField()
+    expires_on = models.DateField(null=True, blank=True)
+    uploaded_by_id = models.UUIDField(null=True, blank=True)

@@ -1,13 +1,15 @@
 from django.db import transaction
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
-from rest_framework import generics, status
+from rest_framework import generics, parsers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import PermissionByMethod
 from apps.core import audit
 
-from .models import Person, PersonBankAccount, PersonContact, PersonStatutory
+from .document_serializers import DocumentSerializer
+from .models import Person, PersonBankAccount, PersonContact, PersonDocument, PersonStatutory
 from .record_serializers import BankAccountSerializer, ContactSerializer, StatutorySerializer, mask
 
 
@@ -113,3 +115,63 @@ class BankAccountList(PersonScoped, generics.ListCreateAPIView):
             object_id=person.id,
             changes={"bank": account.bank_name, "account": mask(account.account_number)[-4:]},
         )
+
+
+class DocumentList(PersonScoped, generics.ListCreateAPIView):
+    """Papers are as sensitive as the numbers on them, so they use the same permissions."""
+
+    serializer_class = DocumentSerializer
+    pagination_class = None
+    parser_classes = [parsers.MultiPartParser]
+    method_permissions = {"GET": "people.sensitive.view", "POST": "people.sensitive.manage"}
+
+    def get_queryset(self):
+        return PersonDocument.objects.filter(person=self.person()).order_by("-created_at")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        person = self.person()
+        document = serializer.save(person=person, uploaded_by_id=self.request.user.id)
+        audit.record(
+            actor=self.request.user,
+            action="people.document.add",
+            object_type="people.person",
+            object_id=person.id,
+            changes={"doc_type": document.doc_type, "title": document.title},
+        )
+
+
+class DocumentDetail(PersonScoped, generics.DestroyAPIView):
+    method_permissions = {"DELETE": "people.sensitive.manage"}
+
+    def get_queryset(self):
+        return PersonDocument.objects.filter(person=self.person())
+
+    @transaction.atomic
+    def perform_destroy(self, document):
+        audit.record(
+            actor=self.request.user,
+            action="people.document.remove",
+            object_type="people.person",
+            object_id=document.person_id,
+            changes={"doc_type": document.doc_type, "title": document.title},
+        )
+        stored = document.file
+        document.delete()
+        stored.delete(save=False)
+
+
+class DocumentDownload(PersonScoped, APIView):
+    method_permissions = {"GET": "people.sensitive.view"}
+
+    def get(self, request, person_id, pk):
+        document = get_object_or_404(PersonDocument, pk=pk, person=self.person())
+        response = FileResponse(
+            document.file.open("rb"),
+            as_attachment=True,
+            filename=document.original_name,
+            content_type=document.content_type,
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        return response
