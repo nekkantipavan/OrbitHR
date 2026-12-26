@@ -1,0 +1,87 @@
+from django.contrib.auth import authenticate, login, logout
+from django.views.decorators.csrf import ensure_csrf_cookie
+from rest_framework import serializers
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+
+from apps.core.models import Tenant
+from common.middleware import TENANT_SESSION_KEY
+from common.tenancy import set_current_tenant
+
+INVALID = {"detail": "Invalid company, username or password."}
+
+
+class CsrfOnlySessionAuthentication(SessionAuthentication):
+    """Enforces CSRF on endpoints that have no logged-in user yet (login).
+
+    DRF only checks CSRF for authenticated sessions, which would leave login open to
+    login-CSRF. This authenticator checks the token and never authenticates anyone.
+    """
+
+    def authenticate(self, request):
+        self.enforce_csrf(request)
+        return None
+
+
+class LoginSerializer(serializers.Serializer):
+    tenant = serializers.CharField(max_length=40)
+    username = serializers.CharField(max_length=150)
+    password = serializers.CharField(max_length=256, trim_whitespace=False)
+
+
+class MeSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    username = serializers.CharField()
+    email = serializers.EmailField()
+    tenant = serializers.SerializerMethodField()
+
+    def get_tenant(self, user):
+        return {"id": str(user.tenant_id), "code": user.tenant.code, "name": user.tenant.name}
+
+
+@ensure_csrf_cookie
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def csrf(_request):
+    """The single-page app calls this once so the browser holds a CSRF cookie."""
+    return Response(status=204)
+
+
+@api_view(["POST"])
+@authentication_classes([CsrfOnlySessionAuthentication])
+@permission_classes([AllowAny])
+def login_view(request):
+    data = LoginSerializer(data=request.data)
+    data.is_valid(raise_exception=True)
+    tenant = Tenant.objects.filter(
+        code=data.validated_data["tenant"].strip().lower(), status=Tenant.Status.ACTIVE
+    ).first()
+    if tenant is None:
+        return Response(INVALID, status=401)  # same answer as a wrong password
+    set_current_tenant(tenant.id)
+    user = authenticate(
+        request._request,
+        username=data.validated_data["username"],
+        password=data.validated_data["password"],
+    )
+    if user is None:
+        return Response(INVALID, status=401)
+    login(request._request, user)
+    request._request.session[TENANT_SESSION_KEY] = str(tenant.id)
+    return Response(MeSerializer(user).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def logout_view(request):
+    logout(request._request)
+    return Response(status=204)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def me(request):
+    return Response(MeSerializer(request.user).data)

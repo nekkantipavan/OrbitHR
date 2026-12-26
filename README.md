@@ -1,0 +1,28 @@
+# OrbitHR
+
+Multi-tenant HRMS for manufacturing companies in India. Django core, Go device gateway, React web app (in progress).
+
+## Layout
+- `backend/` Django modular monolith (`core`, `accounts`, `org`, `people`)
+- `gateway/` Go service that receives attendance punches from devices
+- `web/` React + TypeScript app (Phase 0, in progress)
+- `docs/adr/` architecture decisions
+
+## Run the checks
+    make test      # backend (needs PostgreSQL, see below) and gateway
+    make lint
+
+The backend tests need a PostgreSQL 16 where the application role is **not** a superuser
+(otherwise row-level security is bypassed and the tenancy tests fail on purpose).
+Set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `DJANGO_DEBUG=1`.
+The role also needs CREATEDB so pytest can create its test database.
+
+## Try it locally
+    cp .env.example .env   # then edit the secrets
+    docker compose up --build
+    docker compose exec backend python manage.py create_tenant acme "Acme Industries" --admin hr
+    docker compose exec backend python manage.py seed_demo acme
+
+Log in with company code `acme`, the admin username and the password you chose.
+
+Note: the Compose and Docker files have not been run yet (no Docker available where they were written).

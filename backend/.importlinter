@@ -1,0 +1,21 @@
+[importlinter]
+root_packages =
+    apps
+    common
+include_external_packages = False
+
+[importlinter:contract:layers]
+name = Apps only depend on apps below them
+type = layers
+layers =
+    apps.people | apps.accounts
+    apps.org
+    apps.core
+
+[importlinter:contract:common-is-foundation]
+name = The shared package never imports an app
+type = forbidden
+source_modules =
+    common
+forbidden_modules =
+    apps

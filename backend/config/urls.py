@@ -1,0 +1,14 @@
+from django.http import JsonResponse
+from django.urls import include, path
+
+
+def healthz(_request):
+    return JsonResponse({"status": "ok"})
+
+
+urlpatterns = [
+    path("healthz", healthz),
+    path("api/v1/auth/", include("apps.accounts.urls")),
+    path("api/v1/", include("apps.org.urls")),
+    path("api/v1/", include("apps.people.urls")),
+]
