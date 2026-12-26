@@ -23,7 +23,7 @@ Before ending a change, update `PROJECT.md` (Status, Ongoing, Upcoming, History)
 - Every tenant table extends `TenantModel` and calls `enable_tenant_rls()` in a migration. The test
   `test_every_tenant_table_has_row_level_security` enforces this.
 - The runtime database role is never a superuser and never has BYPASSRLS, or tenant isolation silently stops.
-- Module direction is `core -> accounts -> org -> shifts -> people -> rostering`; `lint-imports` enforces it. Cross-app access goes through ids, services or events.
+- Module direction is `core -> accounts -> org -> shifts -> people -> rostering -> attendance`; `lint-imports` enforces it. Cross-app access goes through ids, services or events.
 - Write the failing test first, then the code. Run `make test` and `make lint` before every commit.
 
 ## Status and what comes next

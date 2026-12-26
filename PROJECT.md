@@ -1,7 +1,7 @@
 # OrbitHR: project state
 
 **Read this file before making any change. Update it in the same commit as the change.**
-Last updated: 26 Dec 2026 (after shifts and roster)
+Last updated: 26 Dec 2026 (after attendance)
 Full structure of the platform and its database: `docs/ARCHITECTURE.md` (read it before touching models or adding a module).
 
 ## Goal
@@ -23,6 +23,7 @@ transport, students, teaching) are out. India only.
 | Org structure (plants, departments, designations, grades, cost centres) | Done, read-only API |
 | People and dated employment history | Done: list, create, edit basic details and change job, in the API and the web detail page. Not yet: ending employment (exit), correcting past job periods |
 | Go punch gateway (`POST /v1/punches`) | Done: device tokens carry the company (`company/device:token`); punches go to the Redis stream `punches` (tested against a real Redis; 503 when Redis is down so devices retry); without `REDIS_ADDR` it only logs, for local work |
+| Attendance | Done, API and web: punches read from the stream by `consume_punches` (repeat-safe, bad entries to a dead-letter stream), daily attendance with late, early out, overtime, missing punch, corrections that need a second person to approve, overtime report, devices, badges, rules (grace, half and full day, overtime threshold) edited in the app; 203 backend tests, 36 web tests. Not yet: leave and holidays feeding the status, weekly offs by rule, grace and break minutes per shift, run in Docker or against a real device |
 | React shell: sign-in, employee list, employee detail, command palette | Done |
 | CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
 | Shift master, rotation patterns and weekly roster | Done, API and web (Shifts settings page, Roster page, job form uses the shift master). Shifts are company data; SS, MS and GS are only starting rows. Shift times are empty until entered. Not yet: rest rule at the MS to SS changeover, grace and break minutes |
@@ -33,10 +34,9 @@ transport, students, teaching) are out. India only.
 Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
 
 ## Upcoming, in order
-1. Attendance: consume gateway punches through a Redis stream, daily attendance, regularisation, overtime.
-2. Leave and holidays.
-3. Payroll and statutory compliance.
-4. User and role administration screens, plant scoping, then remaining Build Plan phases, then CLMS.
+1. Leave and holidays (these decide whether a day with no punches is Absent, on leave or a holiday).
+2. Payroll and statutory compliance.
+3. User and role administration screens, plant scoping, then remaining Build Plan phases, then CLMS.
 
 ## Open questions (do not guess)
 - Start and end times for SS, MS and GS: no longer blocking. They become data entered in the shift master; enter them for the pilot when known.
@@ -48,10 +48,11 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - The Django app is `core`, not `platform` (it shadows a standard library module).
 - Base columns are only id, tenant, created_at, updated_at. Add is_deleted, version, custom_fields, created_by when first needed.
 - Primary keys are UUIDv7 from `common/uuid7.py`.
-- Shifts are per-company settings (shift master), not code. The current SS, MS and GS in `Employment.default_shift` and `web/src/lib/shift.ts` are a known shortcut to remove in the roster step.
+- Shifts are per-company settings (shift master), not code. SS, MS and GS exist only as starting rows a company can edit.
+- Punches are never edited; attendance days are derived from them and can be rebuilt at any time. A correction replaces a day's punches only after a second person approves it.
 - Domain and server are deferred until the app is about 30% built; demos use a temporary tunnel link with fake data.
 - Employment is effective-dated; the database rejects overlapping periods.
-- Module direction is `core -> org -> people/accounts`, enforced by `lint-imports`.
+- Module direction is `core -> accounts -> org -> shifts -> people -> rostering -> attendance`, enforced by `lint-imports`.
 
 ## Rules for any agent
 - Commits are authored by the owner. No `Co-authored-by`, no Claude attribution.
@@ -64,6 +65,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Attendance: new app `attendance` (6 tables, row-level security); `consume_punches` worker reads the Redis stream and `compute_attendance` rebuilds a day; day rules (shift window with night shifts, grace, half and full day, overtime threshold); corrections with a second-person approval; overtime report; devices, badges and rules screens; four new permissions | Second of the two steps asked for |
 | 26 Dec 2026 | Gateway publishes punches to a Redis stream; device tokens now name the company; compose gets a `worker` service and CI a Redis service | First part of the attendance step |
 | 26 Dec 2026 | Shifts and roster: new apps `shifts` (shift master, rotation patterns) and `rostering` (weekly roster, day overrides); `Employment.default_shift` replaced by a shift link or a rotation pattern, existing values converted by the migration; four new permissions; hardcoded SS, MS and GS removed from the web app; layer order now core, accounts, org, shifts, people, rostering | Next step in the plan; shift times are now data, which removed the blocker |
 | 26 Dec 2026 | Edit a person's basic details (`PATCH /people/<id>`, audited by field name only; status and a full replace are refused) and change job from the web (new Basic details and Change job panels) | Next step in the plan |

@@ -10,12 +10,12 @@ Last updated: 26 Dec 2026 (employee record: contacts, statutory, bank built)
 
 | Part | Technology | State |
 | --- | --- | --- |
-| Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, employee detail (job, contacts, statutory, bank), command palette |
-| Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, org, people |
-| Database | PostgreSQL 16 | Built: 22 tables with row-level security |
-| Device gateway | Go (`gateway/`) | Built: accepts and validates punches; does not store them yet |
+| Web app | React, TypeScript, Tailwind (`web/`) | Built: sign-in, employee list, employee detail (job, contacts, statutory, bank, documents, badges), shifts, roster, attendance (daily, corrections, overtime, settings), command palette |
+| Core backend | Django + Django REST Framework (`backend/`) | Built: tenants, login, roles, org, people, shifts, roster, attendance |
+| Database | PostgreSQL 16 | Built: 28 tables, 27 with row-level security (all but `core_tenant`) |
+| Device gateway | Go (`gateway/`) | Built: accepts and validates punches and publishes them to the Redis stream (503 to the device when Redis is down, so it retries) |
 | Plant agent | Go (`agent/`) | Planned: runs inside a plant, talks to devices on the local network and buffers punches when the internet is down |
-| Queue and cache | Redis | Planned: punch stream, background jobs, caching |
+| Queue and cache | Redis | Built: the punch stream, read by the `worker` (`consume_punches`). Planned: background jobs, caching |
 | File storage | Private folder on disk now (`ORBIT_FILES_DIR`); S3-compatible (MinIO locally) planned for the server | Built for employee documents; payslips and exports later |
 
 ```
@@ -47,7 +47,7 @@ Plant agent (Planned) ──> Go gateway   (for plants with local-only devices)
 Django apps under `backend/apps/`, one per business area. Dependencies point one way, checked by `lint-imports`:
 
 ```
-core  ->  accounts  ->  org  ->  shifts  ->  people  ->  rostering      (later apps sit above these)
+core  ->  accounts  ->  org  ->  shifts  ->  people  ->  rostering  ->  attendance      (later apps sit above these)
 ```
 
 An app never imports one above it. Cross-app access goes through ids, service functions or events, so that
@@ -57,7 +57,7 @@ Shared code is in `backend/common/`: UUIDv7 ids, tenant helpers, the `BaseModel`
 
 ## 5. Database: what exists today (Built)
 
-Seventeen tables: the ten below, the access and audit tables in 5.1 and the employee record tables in 5.2.
+Twenty-eight tables in all: the core, org and people tables below, then access and audit (5.1), the employee record (5.2), shifts and roster (5.3) and attendance (5.4).
 
 Every table has `id` (UUIDv7), `created_at`, `updated_at`. Every table except `core_tenant` also has `tenant_id`.
 
@@ -132,6 +132,23 @@ A job (`people_employment`) carries either one fixed `shift` or a `rotation_patt
 
 Not yet: a minimum-rest rule at the MS to SS changeover, grace and break minutes on a shift, bulk roster edits.
 
+### 5.4 Attendance (Built, API and web screens)
+
+| Table | Holds | Key rules |
+| --- | --- | --- |
+| `attendance_device` | A punching device: code, name, plant, in-use flag, last time it reported | Code unique per company and cannot change (the gateway token uses it) |
+| `attendance_badge` | A card or badge number given to a person | A badge number can be active for only one person at a time; stopping a badge keeps history |
+| `attendance_punch` | One raw event from a device, kept as received | Unique per company on the gateway's punch id, so a retry or a double delivery counts once. `person` is empty when nobody owns the badge yet |
+| `attendance_attendancepolicy` | One row per company: grace, half-day, full-day and overtime-threshold minutes | Defaults 10, 240, 480, 30; edited in the app |
+| `attendance_attendanceday` | The worked-out day per person: shift, status, first in, last out, worked, late, left early, overtime | One per person per date. Rebuilt from punches whenever they change, so it is safe to recompute |
+| `attendance_regularisation` | A request to correct one day (in and out time, reason) | One open request per person per day; out after in; the person who raised it cannot decide it |
+
+How a day is worked out (`apps/attendance/services.py`): the day's punches are those between 4 hours before its shift starts and 6 hours after it ends, cut halfway between neighbouring shifts so every punch belongs to exactly one day (a night shift's morning punch belongs to the day it started). A day without shift times uses the calendar day. First punch is in, last is out. No punch is Absent on a scheduled day and Off otherwise; one punch is Missing punch; worked time at or above the full-day minutes is Present, at or above the half-day minutes Half day, else Absent. Late and left-early are counted beyond the grace period and need shift times. Overtime is time beyond the shift length (beyond the full-day minutes when the shift has no times, all of it on a day off) and counts only once it reaches the threshold. An approved correction replaces the punches. Days that have not happened yet are not worked out.
+
+Flow: gateway, Redis stream `punches`, `consume_punches` (consumer group; a bad entry goes to `punches:dead` with the reason, a database failure is left pending and retried), `record_punch`, affected days recomputed. `compute_attendance --date` and the "Work out this day" button rebuild a day. Permissions: `attendance.view`, `.manage`, `.regularise`, `.approve`.
+
+Not yet: leave and holidays feeding the status (a leave day shows Absent until the leave module exists), weekly offs by rule, late-coming penalties, plant scoping, mobile or biometric enrolment.
+
 ## 6. Database: what is planned (Planned)
 
 Column lists are intentionally short. Full column design happens when each module is built, test first. All tables below are tenant tables with row-level security.
@@ -140,14 +157,10 @@ Column lists are intentionally short. Full column design happens when each modul
 - Still planned: roles limited to a plant or department, custom roles, user administration screens and API, audit entries for every sensitive table (today: person create, job change, role grant and revoke).
 
 ### 6.2 Employee record (contacts, statutory, bank built, see 5.2)
-- Still planned: `people_document` (type, file reference, expiry, needs file storage), field-level encryption, Aadhaar only if the pilot requires it (encrypted), `people_family`, `people_education`, `people_experience` as needed.
+- Documents and field encryption are built (see 5.2). Still planned: Aadhaar only if the pilot requires it (encrypted), `people_family`, `people_education`, `people_experience` as needed.
 
-### 6.3 Shifts and attendance
-- Shifts, rotation patterns and the roster are built (see 5.3). Still planned there: grace and break minutes, a rest rule at the MS to SS changeover.
-- `attendance_punch`: raw events from devices (device, badge, time, method, unique punch id so a retry does not double count).
-- `attendance_day`: the computed day per person: first in, last out, hours, late, early out, overtime, status.
-- `attendance_regularisation`: a request to correct a day, with approval.
-- `devices_device`: registered device, plant, token, last seen.
+### 6.3 Shifts and attendance (built, see 5.3 and 5.4)
+- Still planned: grace and break minutes per shift, a rest rule at the MS to SS changeover, weekly offs by rule, the plant agent for local-only devices.
 
 ### 6.4 Leave and holidays
 - `leave_type`, `leave_policy`, `leave_balance`, `leave_request`, `leave_ledger` (every credit and debit, so a balance can always be explained), `calendar_holiday` (per plant or state).
