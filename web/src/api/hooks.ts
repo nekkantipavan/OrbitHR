@@ -518,6 +518,35 @@ export function useExitPerson(personId: string) {
 export function useSettlement(personId: string, enabled: boolean) {
   return useQuery({ queryKey: ["settlement", personId], enabled, queryFn: () => api<Settlement>(`/people/${personId}/settlement`) });
 }
+export type Claim = {
+  id: string; person: { id: string; employee_code: string; name: string }; spent_on: string; category: string;
+  amount: string; description: string; status: "pending" | "approved" | "rejected" | "paid"; requested_by_id: string;
+};
+export function useClaims(enabled: boolean) {
+  return useQuery({ queryKey: ["claims"], enabled, queryFn: () => api<Claim[]>("/expense-claims") });
+}
+export function useAddClaim() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { person: string; spent_on: string; category: string; amount: string; description: string }) =>
+      api<Claim>("/expense-claims", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["claims"] }),
+  });
+}
+export function useClaimAction() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action }: { id: string; action: "approve" | "reject" | "paid" }) =>
+      action === "paid"
+        ? api<Claim>(`/expense-claims/${id}/paid`, { method: "POST" })
+        : api<Claim>(`/expense-claims/${id}/decide`, { method: "POST", body: { decision: action } }),
+    onSuccess: () => client.invalidateQueries(),
+  });
+}
+export type Approval = { kind: string; id: string; who: string; summary: string; link: string };
+export function useApprovals() {
+  return useQuery({ queryKey: ["approvals"], queryFn: () => api<{ count: number; items: Approval[] }>("/approvals") });
+}
 export function usePayrollRuns() {
   return useQuery({ queryKey: ["payroll-runs"], queryFn: () => api<PayrollRun[]>("/payroll-runs") });
 }

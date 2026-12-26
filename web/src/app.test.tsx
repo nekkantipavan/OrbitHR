@@ -1292,6 +1292,33 @@ describe("payroll", () => {
     await waitFor(() => expect(posts).toEqual([{ last_working_day: "2025-01-15" }]));
   });
 
+  it("lists what is waiting for approval", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["people.view"]) };
+      if (url.endsWith("/approvals")) return { body: { count: 1, items: [{ kind: "leave", id: "x1", who: "E1 Asha", summary: "Leave 2025-01-07 to 2025-01-07", link: "/leave" }] } };
+      return { status: 404 };
+    });
+    renderApp("/approvals");
+    expect(await screen.findByText("E1 Asha")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open/ })).toHaveAttribute("href", "/leave");
+  });
+
+  it("approves a claim someone else entered", async () => {
+    const posts: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["expenses.view", "expenses.approve"]) };
+      if (url.endsWith("/expense-claims/c1/decide")) {
+        posts.push(JSON.parse(String(init?.body)));
+        return { body: {} };
+      }
+      if (url.endsWith("/expense-claims")) return { body: [{ id: "c1", person: { id: "p1", employee_code: "E1", name: "Asha" }, spent_on: "2025-01-10", category: "Travel", amount: "450.00", description: "", status: "pending", requested_by_id: "someone" }] };
+      return { status: 404 };
+    });
+    renderApp("/expenses");
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(posts).toEqual([{ decision: "approve" }]));
+  });
+
   it("adds a Labour Welfare Fund rule with its months and state", async () => {
     const posts: unknown[] = [];
     mockApi((url, init) => {

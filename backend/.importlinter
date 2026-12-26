@@ -8,7 +8,9 @@ include_external_packages = False
 name = Apps only depend on apps below them
 type = layers
 layers =
+    apps.inbox
     apps.payroll
+    apps.expenses
     apps.attendance
     apps.leave
     apps.rostering

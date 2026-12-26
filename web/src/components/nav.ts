@@ -24,6 +24,7 @@ export const NAV: NavGroup[] = [
     label: "People",
     items: [
       { to: "/employees", label: "People", needs: "people.view", icon: Users },
+      { to: "/approvals", label: "Approvals", needs: "people.view", icon: ShieldCheck },
       { to: "/org-chart", label: "Org chart", needs: "people.view", icon: Network },
       { to: "/roster", label: "Roster", needs: "roster.view", icon: Network },
     ],
@@ -41,6 +42,7 @@ export const NAV: NavGroup[] = [
     label: "Pay",
     items: [
       { to: "/payroll", label: "Payroll", needs: "payroll.view", icon: Banknote },
+      { to: "/expenses", label: "Expenses", needs: "expenses.view", icon: Banknote },
       { to: "/payroll/reports", label: "Payroll reports", needs: "payroll.view", icon: Banknote },
     ],
   },
@@ -58,6 +60,8 @@ export const NAV: NavGroup[] = [
 
 const SECTION: Record<string, { group: string; label: string }> = {
   account: { group: "Account", label: "Account" },
+  approvals: { group: "People", label: "Approvals" },
+  expenses: { group: "Pay", label: "Expenses" },
   "org-chart": { group: "People", label: "Org chart" },
   dashboard: { group: "Overview", label: "Dashboard" },
   employees: { group: "People", label: "People" },

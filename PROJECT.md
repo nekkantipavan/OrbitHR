@@ -45,6 +45,7 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - Leave rules at the pilot: which leave types and yearly days, whether weekly offs count inside a leave range, accrual and carry forward, which holidays. The current defaults are in `docs/ARCHITECTURE.md` 5.5 and are all editable data except the counting rule.
 - Payroll at the pilot: which pay components and how salaries are split (basic, HRA and so on), the PF, ESI and Professional Tax figures for their states, whether weekly offs and holidays are paid, how overtime is paid, the pay cycle and cut-off day.
 - Pilot plants, go-live date, devices in use.
+- Expenses: categories, limits, whether a receipt is required, and whether claims are paid with salary (today they are only marked paid; receipts cannot be attached yet).
 - TDS: slabs, standard deduction, rebate limit and cess are entered as a rule; have an accountant check them and a sample payslip before real use. Not built: surcharge, old-regime investment declarations, income from a previous employer or from months paid outside this system, Form 16 and the quarterly return.
 - Bonus and gratuity: the pilot's rate, ceilings and qualifying periods (entered as rules), and whether they are paid through a payroll run or separately (today reports only). Bonus counts a month only when basic and dearness pay are within the eligibility wage.
 - Labour Welfare Fund: the amounts and months for the pilot's states, who is exempt (today only an optional gross pay limit), and whether any state needs a percentage with a cap (not built).
@@ -74,6 +75,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 26 Dec 2026 | Expense claims (new app `expenses`) and one approvals list (new app `inbox`); three `expenses.*` permissions, run `sync_roles` after updating. Change Log row still to be copied into the Build Plan | Reference areas |
 | 26 Dec 2026 | Exit: `POST /people/<id>/exit` and `GET /people/<id>/settlement`, panel on the employee profile. Change Log row still to be copied into the Build Plan | Reference area; payroll and returns already use the last working day |
 | 26 Dec 2026 | Org chart by department (`GET /org-chart`) and Account and security page (`POST /auth/password`). Change Log row still to be copied into the Build Plan | First of the remaining reference areas |
 | 26 Dec 2026 | TDS: dated `tds` rule (rate slabs, standard deduction, rebate limit, cess) spread over the financial year on payslips. Change Log row still to be copied into the Build Plan | Last planned payroll part |

@@ -1,0 +1,106 @@
+import { useState, type FormEvent } from "react";
+import { useAddClaim, useClaimAction, useClaims, useMe, usePeople } from "../api/hooks";
+import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
+import { PageHeader, Pill, Select } from "../components/ui";
+import { rupees } from "../lib/money";
+
+const TONE = { pending: "warn", approved: "good", paid: "good", rejected: "soft" } as const;
+
+export function Expenses() {
+  const { data: me } = useMe();
+  const can = (p: string) => me?.permissions.includes(p) ?? false;
+  const claims = useClaims(can("expenses.view"));
+  const act = useClaimAction();
+  return (
+    <div className="max-w-5xl space-y-5">
+      <PageHeader title="Expenses" subtitle="Claims are entered here, approved by someone else, then marked paid." />
+      {can("expenses.request") && <AddClaim />}
+      <Panel title="Claims">
+        <FormError message={claims.error?.message ?? act.error?.message} />
+        {claims.data?.length === 0 && <p className="text-sm text-ink-soft">No claims yet.</p>}
+        <ul className="divide-y divide-line text-sm">
+          {(claims.data ?? []).map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <span>
+                <span className="font-medium">
+                  {c.person.employee_code} {c.person.name}
+                </span>
+                <span className="block text-ink-soft">
+                  {c.spent_on}, {c.category}, {rupees(c.amount)}
+                  {c.description && `: ${c.description}`}
+                </span>
+              </span>
+              <span className="flex items-center gap-3">
+                <Pill tone={TONE[c.status]}>{c.status}</Pill>
+                {can("expenses.approve") && c.status === "pending" && c.requested_by_id !== me?.id && (
+                  <>
+                    <button type="button" className="underline" onClick={() => act.mutate({ id: c.id, action: "approve" })}>
+                      Approve
+                    </button>
+                    <button type="button" className="underline" onClick={() => act.mutate({ id: c.id, action: "reject" })}>
+                      Reject
+                    </button>
+                  </>
+                )}
+                {can("expenses.approve") && c.status === "approved" && (
+                  <button type="button" className="underline" onClick={() => act.mutate({ id: c.id, action: "paid" })}>
+                    Mark paid
+                  </button>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </div>
+  );
+}
+
+function AddClaim() {
+  const [search, setSearch] = useState("");
+  const people = usePeople(search, 1);
+  const add = useAddClaim();
+  const [form, setForm] = useState({ person: "", spent_on: "", category: "", amount: "", description: "" });
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    add.mutate(form, { onSuccess: () => setForm({ ...form, amount: "", description: "" }) });
+  }
+  return (
+    <Panel title="New claim">
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-3" noValidate>
+        <Field label="Find employee">
+          <input className={inputClass} value={search} onChange={(e) => setSearch(e.target.value)} />
+        </Field>
+        <Field label="Employee">
+          <Select value={form.person} onChange={set("person")}>
+            <option value="">Choose</option>
+            {(people.data?.results ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.employee_code} {p.full_name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Spent on">
+          <input type="date" className={inputClass} value={form.spent_on} onChange={set("spent_on")} />
+        </Field>
+        <Field label="Category">
+          <input className={inputClass} value={form.category} onChange={set("category")} placeholder="Travel" />
+        </Field>
+        <Field label="Amount">
+          <input inputMode="decimal" className={inputClass} value={form.amount} onChange={set("amount")} />
+        </Field>
+        <Field label="What it was for">
+          <input className={inputClass} value={form.description} onChange={set("description")} />
+        </Field>
+        <div className="sm:col-span-3">
+          <button type="submit" className={buttonClass} disabled={add.isPending}>
+            Add claim
+          </button>
+          <FormError message={add.error?.message} />
+        </div>
+      </form>
+    </Panel>
+  );
+}

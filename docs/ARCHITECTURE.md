@@ -177,6 +177,8 @@ Not yet: see 6.4.
 
 `POST /people/<id>/exit` closes the open job the day after the last working day and marks the person exited, or on notice if the day is still to come. `GET /people/<id>/settlement` (`payroll.view`) shows gratuity, loans owed and leave left.
 
+`expenses_expenseclaim` (`/expense-claims`, `/{id}/decide`, `/{id}/paid`; a second person decides) and `GET /approvals`, one list of pending leave, corrections, claims and payroll runs that this login may decide. Layers: `expenses` sits above attendance, `inbox` on top.
+
 ## 6. Database: what is planned (Planned)
 
 Column lists are intentionally short. Full column design happens when each module is built, test first. All tables below are tenant tables with row-level security.

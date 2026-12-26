@@ -25,6 +25,9 @@ PERMISSIONS = {
     "payroll.view": "View pay components, salaries, statutory rules, payroll runs and payslips",
     "payroll.manage": "Manage pay components, salaries and statutory rules; prepare payroll runs",
     "payroll.approve": "Approve payroll runs",
+    "expenses.view": "View expense claims",
+    "expenses.request": "Enter an expense claim for an employee",
+    "expenses.approve": "Approve, reject and mark expense claims paid",
     "access.manage": "See roles and decide who holds them",
     "audit.view": "View the audit trail",
 }
