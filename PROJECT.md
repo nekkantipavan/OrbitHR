@@ -40,6 +40,9 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 1. The owner tries each screen and answers the open questions below; then deepen the areas to match the pilot.
 2. Run CI and Docker (not yet run), remaining Build Plan phases, then CLMS.
 
+## Competitor comparison
+See `docs/COMPETITIVE-GAPS.md` (greytHR, Keka, factory needs; complaints and the planned answer; build order). Build order: helpdesk and announcements, CSV export, Factories Act checks, self-service payslips, then notifications, MFA, comp-off, Form 16.
+
 ## Reference-screen gaps (checked 28 Dec against all 43 reference screens; campus items ignored)
 Employee page: (personal details block built 28 Dec) Aadhaar name and date of birth, photo upload, one Save in the header, ID card tab (QR and RFID payload, print queue), Leave rules tab (personal notice days, default shift), Portal access details (can sign in, reset link).
 People list: probation ends, notice and basic columns, plant and department filters, page size.
