@@ -320,6 +320,40 @@ describe("employee detail", () => {
     expect(await screen.findByRole("heading", { name: "Asha Rao" })).toBeInTheDocument();
   });
 
+  it("issues equipment from stock on the employee's Equipment tab and marks it returned", async () => {
+    const posts: string[] = [];
+    mockApi(
+      baseHandler(["people.view", "assets.view", "assets.manage"], (url, init) => {
+        if (url.endsWith("/people/p1")) return { body: person() };
+        if (url.endsWith("/people/p1/assets") && init?.method === "POST") {
+          posts.push(String(init.body));
+          return { status: 201, body: {} };
+        }
+        if (url.endsWith("/people/p1/assets"))
+          return {
+            body: [
+              { id: "i1", asset: { id: "a2", tag: "PH-009", kind: "Phone", make_model: "" }, issued_on: "2025-01-06", returned_on: null, note: "", condition_back: "" },
+            ],
+          };
+        if (url.endsWith("/assets"))
+          return { body: [{ id: "a1", tag: "LT-001", kind: "Laptop", make_model: "Dell", serial_no: "", notes: "", status: "in_stock", holder: null, issue_id: null }] };
+        if (url.endsWith("/asset-issues/i1/return") && init?.method === "POST") {
+          posts.push("return");
+          return { body: {} };
+        }
+        return { status: 404 };
+      }),
+    );
+    renderApp("/employees/p1?tab=equipment");
+    const user = userEvent.setup();
+    await screen.findByRole("option", { name: /LT-001/ });
+    await user.selectOptions(screen.getByLabelText("Issue equipment"), "a1");
+    await user.click(screen.getByRole("button", { name: "Issue" }));
+    await waitFor(() => expect(posts[0]).toContain('"asset":"a1"'));
+    await user.click(await screen.findByRole("button", { name: "Mark returned PH-009" }));
+    await waitFor(() => expect(posts).toContain("return"));
+  });
+
   it("shows no edit forms to a user who may only view", async () => {
     mockApi(baseHandler(["people.view", "org.view"]));
     renderApp("/employees/p1");

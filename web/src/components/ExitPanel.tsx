@@ -41,6 +41,8 @@ export function ExitPanel({ id, canManage, canSeePay }: { id: string; canManage:
           <dd>{rupees(s.loans_outstanding)}</dd>
           <dt className="text-ink-soft">Leave not taken</dt>
           <dd>{s.leave_left.map((x) => `${x.name}: ${x.days}`).join(", ") || "None"}</dd>
+          <dt className="text-ink-soft">Equipment not returned</dt>
+          <dd>{s.assets_not_returned?.length ? s.assets_not_returned.map((x) => `${x.tag} ${x.kind}`).join(", ") : "None"}</dd>
         </dl>
       )}
     </Panel>

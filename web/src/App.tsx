@@ -13,6 +13,7 @@ import { Employees } from "./pages/Employees";
 import { Payroll } from "./pages/Payroll";
 import { Analytics, Appraisal, Hiring, Letters, Posh, Training } from "./pages/Records";
 import { Approvals } from "./pages/Approvals";
+import { Assets } from "./pages/Assets";
 import { Expenses } from "./pages/Expenses";
 import { Account } from "./pages/Account";
 import { OrgChartPage } from "./pages/OrgChartPage";
@@ -65,6 +66,7 @@ export function App() {
           <Route path="/posh" element={<Posh />} />
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/expenses" element={<Expenses />} />
+          <Route path="/assets" element={<Assets />} />
           <Route path="/account" element={<Account />} />
           <Route path="/org-chart" element={<OrgChartPage />} />
           <Route path="/payroll/reports" element={<PayrollReports />} />

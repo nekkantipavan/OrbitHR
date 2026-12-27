@@ -515,6 +515,7 @@ export type Settlement = {
   gratuity: { years: number; eligible: boolean; amount: string } | null;
   loans_outstanding: string;
   leave_left: { code: string; name: string; days: string }[];
+  assets_not_returned?: { tag: string; kind: string; make_model: string }[];
 };
 export function useExitPerson(personId: string) {
   const client = useQueryClient();
@@ -694,5 +695,58 @@ export function useDeleteAccessRole() {
   return useMutation({
     mutationFn: (id: string) => api<void>(`/roles/${id}`, { method: "DELETE" }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["access-roles"] }),
+  });
+}
+
+export type Asset = {
+  id: string; tag: string; kind: string; make_model: string; serial_no: string; notes: string;
+  status: "in_stock" | "issued" | "retired"; holder: { id: string; employee_code: string; name: string } | null;
+  issue_id: string | null;
+};
+export type AssetIssue = {
+  id: string; asset: { id: string; tag: string; kind: string; make_model: string };
+  issued_on: string; returned_on: string | null; note: string; condition_back: string;
+};
+function refreshAssets(client: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: ["assets"] }),
+    client.invalidateQueries({ queryKey: ["person-assets"] }),
+    client.invalidateQueries({ queryKey: ["settlement"] }),
+  ]);
+}
+export function useAssets(enabled: boolean) {
+  return useQuery({ queryKey: ["assets"], enabled, queryFn: () => api<Asset[]>("/assets") });
+}
+export function useAddAsset() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<Asset>) => api<Asset>("/assets", { method: "POST", body }),
+    onSuccess: () => refreshAssets(client),
+  });
+}
+export function useRetireAsset() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<Asset>(`/assets/${id}`, { method: "PATCH", body: { is_retired: true } }),
+    onSuccess: () => refreshAssets(client),
+  });
+}
+export function usePersonAssets(personId: string, enabled = true) {
+  return useQuery({ queryKey: ["person-assets", personId], enabled, queryFn: () => api<AssetIssue[]>(`/people/${personId}/assets`) });
+}
+export function useIssueAsset(personId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { asset: string; issued_on?: string; note?: string }) =>
+      api<AssetIssue>(`/people/${personId}/assets`, { method: "POST", body }),
+    onSuccess: () => refreshAssets(client),
+  });
+}
+export function useReturnAsset() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ issue, ...body }: { issue: string; returned_on?: string; condition?: string }) =>
+      api<AssetIssue>(`/asset-issues/${issue}/return`, { method: "POST", body }),
+    onSuccess: () => refreshAssets(client),
   });
 }

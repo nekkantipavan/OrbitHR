@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.leave",
     "apps.attendance",
     "apps.expenses",
+    "apps.assets",
     "apps.talent",
     "apps.payroll",
 ]

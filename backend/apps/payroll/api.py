@@ -529,5 +529,6 @@ class Settlement(APIView):
                 else {"years": int(owed["years"]), "eligible": owed["eligible"], "amount": f"{owed['amount']:.2f}"},
                 "loans_outstanding": f"{data['loans']:.2f}",
                 "leave_left": [x | {"days": f"{x['days']:.1f}"} for x in data["leave"]],
+                "assets_not_returned": data["assets"],
             }
         )

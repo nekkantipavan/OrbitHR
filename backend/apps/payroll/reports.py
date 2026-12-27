@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from django.db.models import Q
 
+from apps.assets.models import AssetIssue
 from apps.leave import services as leave_services
 from apps.leave.models import LeaveType
 from apps.people.models import Employment, Person
@@ -134,4 +135,10 @@ def settlement(person, on: date) -> dict:
     for leave_type in LeaveType.objects.filter(is_active=True, annual_days__isnull=False).order_by("code"):
         left = leave_services.balance(person, leave_type, on.year)["remaining"]
         leave.append({"code": leave_type.code, "name": leave_type.name, "days": left})
-    return {"gratuity": gratuity_owed, "loans": loans, "leave": leave}
+    held = (
+        AssetIssue.objects.filter(person=person, returned_on__isnull=True)
+        .select_related("asset")
+        .order_by("asset__tag")
+    )
+    assets = [{"tag": i.asset.tag, "kind": i.asset.kind, "make_model": i.asset.make_model} for i in held]
+    return {"gratuity": gratuity_owed, "loans": loans, "leave": leave, "assets": assets}

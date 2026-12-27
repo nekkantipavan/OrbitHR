@@ -177,6 +177,8 @@ Not yet: see 6.4.
 
 `POST /people/<id>/exit` closes the open job the day after the last working day and marks the person exited, or on notice if the day is still to come. `GET /people/<id>/settlement` (`payroll.view`) shows gratuity, loans owed and leave left.
 
+`apps/assets` (Built; tables `assets_asset`, `assets_assetissue`): equipment register and who holds what. `GET/POST /assets`, `PATCH /assets/{id}` (retire only when nobody holds it), `GET/POST /people/{id}/assets` (issue), `POST /asset-issues/{id}/return`; one open issue per asset (database constraint); `assets.view` / `assets.manage`; plant-limited logins see stock and their own people's kit. Layer: between `expenses` and `talent`; the payroll exit settlement reads it for `assets_not_returned`.
+
 `expenses_expenseclaim` (`/expense-claims`, `/{id}/decide`, `/{id}/paid`, `/{id}/receipt` for one private PDF, PNG or JPG up to 5 MB, replaceable while pending, stored under `receipts/<company>/` with a random name; a second person decides) and `GET /approvals`, one list of pending leave, corrections, claims and payroll runs that this login may decide. Layers: `expenses` sits above attendance, `inbox` on top.
 
 `apps/talent` holds openings, candidates, training, appraisal, letter templates and POSH complaints (tables `talent_*`), plant- or person-scoped. POSH fields are encrypted and need `posh.manage`, held by the `posh_committee` role, not `hr_admin`. Letters replace a fixed set of `{placeholders}` and print with reportlab. `GET /analytics` gives headcount and movement.
@@ -245,7 +247,7 @@ Expenses, appraisal, hiring and onboarding, documents and letters, exit and full
 ## 7. Future modules: CLMS and Asset Management (Planned)
 
 - **CLMS** (contract labour): contractors, contract workers (the existing `workforce_type` of `contract` already marks them), work orders, licences, wage compliance for contract labour. It reuses people, org, attendance and payroll.
-- **Asset Management** (deferred, no date): assets, categories, custody. It reuses the allocation pattern: one generic "this thing is allocated to this person for this period" table so that tools, uniforms and laptops need no special code.
+- **Asset Management** (full module deferred, no date; the simple employee equipment register is built, see `apps/assets`): assets, categories, custody. It reuses the allocation pattern: one generic "this thing is allocated to this person for this period" table so that tools, uniforms and laptops need no special code.
 - Both link to existing data through ids and events, not by editing the HR tables.
 
 ## 8. API conventions (Built for current endpoints)

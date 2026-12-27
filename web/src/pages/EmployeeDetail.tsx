@@ -31,6 +31,7 @@ import {
 import type { Contact, Person } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { ExitPanel } from "../components/ExitPanel";
+import { AssetsPanel } from "../components/AssetsPanel";
 import { LoansPanel } from "../components/LoansPanel";
 import { ShiftChip } from "../components/ShiftChip";
 import { Avatar, Pill, Tabs } from "../components/ui";
@@ -46,7 +47,7 @@ const KIND: Record<Contact["kind"], string> = {
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
 
-type TabKey = "profile" | "records" | "documents" | "leave" | "attendance" | "payroll";
+type TabKey = "profile" | "records" | "documents" | "leave" | "attendance" | "payroll" | "equipment";
 const STATUS_TONE = { active: "good", notice: "warn", exited: "soft" } as const;
 const STATUS_TEXT = { active: "Active", notice: "On notice", exited: "Exited" } as const;
 
@@ -77,6 +78,7 @@ export function EmployeeDetail() {
       : []),
     ...(can("leave.view") ? [{ key: "leave" as TabKey, label: "Leave" }] : []),
     ...(can("attendance.view") ? [{ key: "attendance" as TabKey, label: "Attendance" }] : []),
+    ...(can("assets.view") ? [{ key: "equipment" as TabKey, label: "Equipment" }] : []),
     ...(can("payroll.view") ? [{ key: "payroll" as TabKey, label: "Payroll" }] : []),
   ];
   const asked = params.get("tab") as TabKey | null;
@@ -142,6 +144,7 @@ export function EmployeeDetail() {
         )}
         {tab === "documents" && <DocumentsPanel id={id} canManage={can("people.sensitive.manage")} />}
         {tab === "leave" && <LeaveBalancesPanel id={id} />}
+        {tab === "equipment" && <AssetsPanel id={id} canManage={can("assets.manage")} />}
         {tab === "attendance" && (
           <>
             <Link to={`/attendance/calendar?person=${id}`} className="inline-flex items-center gap-2 rounded-full border border-line-strong px-4 py-2.5 text-sm font-medium hover:bg-wash">
