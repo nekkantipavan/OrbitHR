@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
-import { buttonClass } from "../components/Form";
+import { buttonClass, ghostButtonClass } from "../components/Form";
+import { downloadCsv } from "../lib/csv";
 import { useMe, usePeople } from "../api/hooks";
 import type { Person } from "../api/types";
 import { ShiftChip } from "../components/ShiftChip";
@@ -51,11 +52,27 @@ export function Employees() {
         subtitle="Open a person for profile, documents, leave, attendance and pay."
         onRefresh={() => refetch()}
         actions={
-          me?.permissions.includes("people.manage") ? (
-            <Link to="/employees/new" className={buttonClass}>
-              Add employee
-            </Link>
-          ) : undefined
+          <>
+            <button
+              type="button"
+              className={ghostButtonClass}
+              disabled={rows.length === 0}
+              onClick={() =>
+                downloadCsv(
+                  "people.csv",
+                  ["Employee code", "Name", "Plant", "Department", "Designation", "Status"],
+                  rows.map((p) => [p.employee_code, p.full_name, p.current_job?.plant, p.current_job?.department, p.current_job?.designation, p.status]),
+                )
+              }
+            >
+              Export CSV
+            </button>
+            {me?.permissions.includes("people.manage") && (
+              <Link to="/employees/new" className={buttonClass}>
+                Add employee
+              </Link>
+            )}
+          </>
         }
       />
       <SearchBox label="Search employees" placeholder="Search by name or employee code" value={text} onChange={onSearch} />

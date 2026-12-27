@@ -91,6 +91,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | CSV export helper (`lib/csv.ts`, formula-safe) and Export CSV on the People list | Customisable reports and export is the top complaint about greytHR and Keka; more lists follow |
 | 28 Dec 2026 | Helpdesk and announcements: new `comms` app, employees raise and follow tickets (Help), HR answers with internal notes and status/priority (Helpdesk), plant-aware notices | Both greytHR and Keka have a helpdesk; answers the slow-support complaint |
 | 28 Dec 2026 | Onboarding and offboarding checklists: new `checklists` app, templates (starting rows for a new company), per-person tasks, Onboarding tab and desk page, exit checklist on the profile | Reference onboarding desk and exit screens |
 | 28 Dec 2026 | Personal details on the profile: middle and display name, work and personal email, work phone, marital status, nationality, mother tongue, home state, T-shirt size, addresses, background | Reference employee page |
