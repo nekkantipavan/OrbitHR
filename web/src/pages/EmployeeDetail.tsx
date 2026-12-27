@@ -32,6 +32,7 @@ import type { Contact, Person } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { ExitPanel } from "../components/ExitPanel";
 import { AssetsPanel } from "../components/AssetsPanel";
+import { PortalAccessPanel } from "../components/PortalAccessPanel";
 import { LoansPanel } from "../components/LoansPanel";
 import { ShiftChip } from "../components/ShiftChip";
 import { Avatar, Pill, Tabs } from "../components/ui";
@@ -47,7 +48,7 @@ const KIND: Record<Contact["kind"], string> = {
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
 
-type TabKey = "profile" | "records" | "documents" | "leave" | "attendance" | "payroll" | "equipment";
+type TabKey = "profile" | "records" | "documents" | "leave" | "attendance" | "payroll" | "portal";
 const STATUS_TONE = { active: "good", notice: "warn", exited: "soft" } as const;
 const STATUS_TEXT = { active: "Active", notice: "On notice", exited: "Exited" } as const;
 
@@ -78,7 +79,7 @@ export function EmployeeDetail() {
       : []),
     ...(can("leave.view") ? [{ key: "leave" as TabKey, label: "Leave" }] : []),
     ...(can("attendance.view") ? [{ key: "attendance" as TabKey, label: "Attendance" }] : []),
-    ...(can("assets.view") ? [{ key: "equipment" as TabKey, label: "Equipment" }] : []),
+    ...(can("access.manage") ? [{ key: "portal" as TabKey, label: "Portal access" }] : []),
     ...(can("payroll.view") ? [{ key: "payroll" as TabKey, label: "Payroll" }] : []),
   ];
   const asked = params.get("tab") as TabKey | null;
@@ -100,7 +101,7 @@ export function EmployeeDetail() {
       </div>
       <Tabs tabs={tabs} active={tab} onChange={(key) => setParams(key === "profile" ? {} : { tab: key }, { replace: true })} />
 
-      <div className="space-y-5">
+      <div className="[&_section]:rounded-none [&_section]:border-0 [&_section]:border-t [&_section]:border-line [&_section]:bg-transparent [&_section]:px-0 [&_section]:py-7 [&_section:first-child]:border-t-0">
         {tab === "profile" && (
           <>
             <Panel title="Current job">
@@ -134,6 +135,7 @@ export function EmployeeDetail() {
             {can("people.manage") && <BasicDetailsPanel person={p} />}
             {can("people.manage") && can("org.view") && <ChangeJobPanel person={p} canShifts={can("shifts.view")} />}
             <ContactsPanel id={id} canManage={can("people.manage")} />
+            {can("assets.view") && <AssetsPanel id={id} canManage={can("assets.manage")} />}
           </>
         )}
         {tab === "records" && (
@@ -144,7 +146,7 @@ export function EmployeeDetail() {
         )}
         {tab === "documents" && <DocumentsPanel id={id} canManage={can("people.sensitive.manage")} />}
         {tab === "leave" && <LeaveBalancesPanel id={id} />}
-        {tab === "equipment" && <AssetsPanel id={id} canManage={can("assets.manage")} />}
+        {tab === "portal" && <PortalAccessPanel id={id} />}
         {tab === "attendance" && (
           <>
             <Link to={`/attendance/calendar?person=${id}`} className="inline-flex items-center gap-2 rounded-full border border-line-strong px-4 py-2.5 text-sm font-medium hover:bg-wash">

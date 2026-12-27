@@ -48,7 +48,7 @@ export function NewEmployee() {
                 joined_on: person.joined_on || null,
                 job: { designation, plant, org_unit: org_unit || null },
               },
-              { onSuccess: (made) => navigate(`/employees/${made.id}?tab=equipment`) },
+              { onSuccess: (made) => navigate(`/employees/${made.id}`) },
             );
           }}
           className="grid gap-3 sm:grid-cols-2"

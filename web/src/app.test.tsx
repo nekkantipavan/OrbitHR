@@ -320,7 +320,7 @@ describe("employee detail", () => {
     expect(await screen.findByRole("heading", { name: "Asha Rao" })).toBeInTheDocument();
   });
 
-  it("issues equipment from stock on the employee's Equipment tab and marks it returned", async () => {
+  it("assigns assets from the employee profile and marks it returned", async () => {
     const posts: string[] = [];
     mockApi(
       baseHandler(["people.view", "assets.view", "assets.manage"], (url, init) => {
@@ -344,10 +344,10 @@ describe("employee detail", () => {
         return { status: 404 };
       }),
     );
-    renderApp("/employees/p1?tab=equipment");
+    renderApp("/employees/p1");
     const user = userEvent.setup();
     await screen.findByRole("option", { name: /LT-001/ });
-    await user.selectOptions(screen.getByLabelText("Issue equipment"), "a1");
+    await user.selectOptions(screen.getByLabelText("Or issue from stock"), "a1");
     await user.click(screen.getByRole("button", { name: "Issue" }));
     await waitFor(() => expect(posts[0]).toContain('"asset":"a1"'));
     await user.click(await screen.findByRole("button", { name: "Mark returned PH-009" }));

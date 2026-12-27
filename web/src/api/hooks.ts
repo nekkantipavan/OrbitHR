@@ -750,3 +750,22 @@ export function useReturnAsset() {
     onSuccess: () => refreshAssets(client),
   });
 }
+
+export function usePersonLogin(personId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["person-login", personId],
+    enabled,
+    queryFn: () => api<{ user: string | null; username: string | null }>(`/people/${personId}/login`),
+  });
+}
+export function useLinkLogin(personId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (user: string | null) => api(`/people/${personId}/login`, { method: "PUT", body: { user } }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["person-login", personId] }),
+        client.invalidateQueries({ queryKey: ["users"] }),
+      ]),
+  });
+}

@@ -40,6 +40,7 @@ class MeSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     username = serializers.CharField()
     email = serializers.EmailField()
+    person_id = serializers.UUIDField(allow_null=True)
     tenant = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
 

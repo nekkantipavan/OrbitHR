@@ -1,13 +1,14 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from . import record_views, views
+from . import login_link, record_views, views
 
 router = DefaultRouter(trailing_slash=False)
 router.register("people", views.PersonViewSet, basename="person")
 
 urlpatterns = [
     path("org-chart", views.OrgChart.as_view()),
+    path("people/<uuid:person_id>/login", login_link.PersonLogin.as_view()),
     path("people/<uuid:person_id>/contacts", record_views.ContactList.as_view()),
     path("people/<uuid:person_id>/contacts/<uuid:pk>", record_views.ContactDetail.as_view()),
     path("people/<uuid:person_id>/statutory", record_views.StatutoryDetail.as_view()),

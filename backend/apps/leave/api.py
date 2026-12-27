@@ -3,7 +3,8 @@ from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
-from rest_framework.exceptions import APIException, PermissionDenied
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -11,6 +12,7 @@ from apps.accounts.permissions import PermissionByAction, PermissionByMethod
 from apps.accounts.scope import require_company_wide, require_plant
 from apps.accounts.services import plant_scope
 from apps.core import audit
+from apps.people.models import Person
 from apps.people.selectors import get_visible_person, visible_people
 
 from . import services
@@ -212,6 +214,67 @@ class Preview(APIView):
         return Response({"days": one(services.count_days(person, start, end, half)), "year": start.year})
 
 
+def balance_rows(person, year: int) -> list[dict]:
+    rows = []
+    for leave_type in LeaveType.objects.filter(is_active=True).order_by("code"):
+        b = services.balance(person, leave_type, year)
+        rows.append(
+            {
+                "leave_type": {"id": str(leave_type.id), "code": leave_type.code, "name": leave_type.name},
+                "quota": one(b["quota"]),
+                "used": one(b["used"]),
+                "pending": one(b["pending"]),
+                "remaining": one(b["remaining"]),
+            }
+        )
+    return rows
+
+
+class MyLeave(APIView):
+    """An employee's own leave: balances and requests, and a way to ask for leave. It needs a login linked to an
+    employee and no permission, because it only ever touches that one person; a second person still decides."""
+
+    permission_classes = [IsAuthenticated]
+
+    def _person(self, request):
+        if not request.user.person_id:
+            raise NotFound("This login is not linked to an employee.")
+        return get_object_or_404(Person, pk=request.user.person_id)
+
+    def get(self, request):
+        person = self._person(request)
+        rows = LeaveRequest.objects.filter(person=person).select_related("person", "leave_type")
+        return Response(
+            {
+                "balances": balance_rows(person, timezone.localdate().year),
+                "requests": [leave_request_json(r) for r in rows.order_by("-start_date", "-created_at")[:100]],
+                "types": [
+                    {"id": str(t.id), "code": t.code, "name": t.name}
+                    for t in LeaveType.objects.filter(is_active=True).order_by("code")
+                ],
+            }
+        )
+
+    @transaction.atomic
+    def post(self, request):
+        person = self._person(request)
+        data = LeaveRequestCreateSerializer(data={**request.data, "person": str(person.id)})
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        req = _rules(
+            services.request_leave,
+            person=person,
+            leave_type=v["leave_type"],
+            start=v["start_date"],
+            end=v["end_date"],
+            half_day=v["half_day"],
+            reason=v["reason"],
+            requested_by=request.user.id,
+        )
+        _audit(request, "leave.request.create", "leave.leaverequest", req.id, {"start": req.start_date.isoformat()})
+        return Response(leave_request_json(req), status=status.HTTP_201_CREATED)
+
+
 class Balances(APIView):
     permission_classes = [PermissionByMethod]
     method_permissions = {"GET": "leave.view"}
@@ -223,16 +286,5 @@ class Balances(APIView):
             year = int(raw) if raw else timezone.localdate().year
         except ValueError:
             return Response({"detail": "Give the year as a number."}, status=400)
-        rows = []
-        for leave_type in LeaveType.objects.filter(is_active=True).order_by("code"):
-            b = services.balance(person, leave_type, year)
-            rows.append(
-                {
-                    "leave_type": {"id": str(leave_type.id), "code": leave_type.code, "name": leave_type.name},
-                    "quota": one(b["quota"]),
-                    "used": one(b["used"]),
-                    "pending": one(b["pending"]),
-                    "remaining": one(b["remaining"]),
-                }
-            )
+        rows = balance_rows(person, year)
         return Response(rows)

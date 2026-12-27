@@ -8,6 +8,7 @@ router.register("leave-types", api.LeaveTypeViewSet, basename="leave-type")
 router.register("holidays", api.HolidayViewSet, basename="holiday")
 
 urlpatterns = [
+    path("me/leave", api.MyLeave.as_view()),
     path("leave-requests", api.RequestList.as_view()),
     path("leave-requests/preview", api.Preview.as_view()),
     path("leave-requests/<uuid:pk>/decide", api.RequestDecide.as_view()),
