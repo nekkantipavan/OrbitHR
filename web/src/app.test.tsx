@@ -293,6 +293,33 @@ describe("employee detail", () => {
     expect(posts[0]).toEqual({ effective_from: "2025-04-01", designation: "d1", plant: "pl1", org_unit: "u1", shift: "s2" });
   });
 
+  it("adds an employee with their first job and opens their page", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockApi(
+      baseHandler(["people.view", "people.manage", "org.view"], (url, init) => {
+        if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+        if (url.endsWith("/designations")) return { body: [{ id: "d1", name: "Shift In-charge" }] };
+        if (url.endsWith("/org-units")) return { body: [] };
+        if (url.endsWith("/people") && init?.method === "POST") {
+          posts.push(JSON.parse(String(init.body)));
+          return { status: 201, body: person() };
+        }
+        return { status: 404 };
+      }),
+    );
+    renderApp("/employees/new");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Employee code"), "E9");
+    await user.type(screen.getByLabelText("First name"), "Neha");
+    await user.selectOptions(screen.getByLabelText("Plant"), "pl1");
+    await user.selectOptions(screen.getByLabelText("Designation"), "d1");
+    await user.click(screen.getByRole("button", { name: "Add employee" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatchObject({ employee_code: "E9", first_name: "Neha", joined_on: null });
+    expect(posts[0].job).toEqual({ designation: "d1", plant: "pl1", org_unit: null });
+    expect(await screen.findByRole("heading", { name: "Asha Rao" })).toBeInTheDocument();
+  });
+
   it("shows no edit forms to a user who may only view", async () => {
     mockApi(baseHandler(["people.view", "org.view"]));
     renderApp("/employees/p1");

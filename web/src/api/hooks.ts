@@ -160,6 +160,14 @@ export function useOrgLists(enabled: boolean) {
   return { units: units.data ?? [], designations: designations.data ?? [], plants: plants.data ?? [] };
 }
 
+export function useCreatePerson() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api<Person>("/people", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["people"] }),
+  });
+}
+
 export function useUpdatePerson(id: string) {
   const client = useQueryClient();
   return useMutation({

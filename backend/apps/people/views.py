@@ -9,7 +9,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import PermissionByAction, PermissionByMethod
-from apps.accounts.scope import require_company_wide, require_plant
+from apps.accounts.scope import require_plant
+from apps.accounts.services import plant_scope
 from apps.core import audit
 from apps.org.models import OrgUnit, Plant
 
@@ -44,8 +45,33 @@ class PersonViewSet(
         people = selectors.people_with_current_job(self.request.query_params.get("search", ""))
         return selectors.visible_people(self.request.user, people)
 
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        person = self.perform_create(serializer)
+        shown = selectors.people_with_current_job().get(pk=person.pk)
+        return Response(PersonSerializer(shown).data, status=status.HTTP_201_CREATED)
+
+    def _first_job(self, serializer) -> dict | None:
+        """The job a new person starts in. A login limited to some plants must give one, in its own plants,
+        or nobody it can see would find the person."""
+        limited = plant_scope(self.request.user) is not None
+        raw = self.request.data.get("job")
+        if raw is None:
+            if limited:
+                raise ValidationError({"job": "Say which plant and designation this person starts in."})
+            return None
+        if not isinstance(raw, dict):
+            raise ValidationError({"job": "Send the job as an object."})
+        start = raw.get("effective_from") or serializer.validated_data.get("joined_on") or timezone.localdate()
+        data = ChangeEmploymentSerializer(data={**raw, "effective_from": str(start)})
+        data.is_valid(raise_exception=True)
+        fields = dict(data.validated_data)
+        require_plant(self.request.user, fields["plant"].id)
+        return fields
+
     def perform_create(self, serializer):
-        require_company_wide(self.request.user)  # a new person has no plant yet
+        job = self._first_job(serializer)
         # The serializer already rejects a used code; this covers two people saving the same code at once.
         try:
             with transaction.atomic():
@@ -57,8 +83,19 @@ class PersonViewSet(
                     object_id=person.id,
                     changes={"employee_code": person.employee_code, "name": person.full_name},
                 )
+                if job:
+                    effective_from = job.pop("effective_from")
+                    services.change_employment(person, effective_from=effective_from, **job)
+                    audit.record(
+                        actor=self.request.user,
+                        action="people.employment.change",
+                        object_type="people.person",
+                        object_id=person.id,
+                        changes={"effective_from": effective_from.isoformat(), "plant": str(job["plant"].pk)},
+                    )
         except IntegrityError as error:
             raise ValidationError({"employee_code": "This employee code is already in use."}) from error
+        return person
 
     def perform_update(self, serializer):
         try:

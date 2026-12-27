@@ -111,7 +111,7 @@ Permissions are a fixed list in code (`people.view`, `people.manage`, `people.se
 
 Permission `access.manage`. `GET /permissions` (the catalogue with plain descriptions); `/roles` (list, create, change, delete: built-in roles are fixed, a custom role cannot be deleted while someone holds it); `/users` (list, create with a starting password checked by Django's validators, change email, roles and active flag; `POST /users/<id>/password` to reset). Switching a user off ends their open sessions at once (`get_user` refuses inactive users). A change that would leave nobody able to manage access is undone, and nobody can switch off their own login. Every change is audited by name and role, never by password. Web: Settings, Users and roles.
 
-**Plant scoping:** `accounts_userplant` limits a login to some plants (no rows means all), set with `PUT /users/<id>/plants` (`access.manage`; never your own). `apps/accounts/scope.py` and `people.selectors.visible_people` apply it in every view that reaches a person or a plant; another plant's records answer 404. A person belongs to the plant of their job today (else their last, else their first coming one); someone with no job is visible only company-wide. A limited login never holds `access.manage`, `audit.view` or `shifts.manage`, and cannot add people or change pay components, statutory rules, leave types, all-plant holidays or attendance rules. **A new endpoint that reaches a person or a plant must use these checks.**
+**Plant scoping:** `accounts_userplant` limits a login to some plants (no rows means all), set with `PUT /users/<id>/plants` (`access.manage`; never your own). `apps/accounts/scope.py` and `people.selectors.visible_people` apply it in every view that reaches a person or a plant; another plant's records answer 404. A person belongs to the plant of their job today (else their last, else their first coming one); someone with no job is visible only company-wide. A limited login never holds `access.manage`, `audit.view` or `shifts.manage`, and cannot change pay components, statutory rules, leave types, all-plant holidays or attendance rules. A limited login adds a person only together with their first job (`job` in `POST /people`) in one of its own plants. **A new endpoint that reaches a person or a plant must use these checks.**
 
 ### 5.2 Employee record (Built, API and web screen)
 
@@ -159,7 +159,7 @@ Flow: gateway, Redis stream `punches`, `consume_punches` (consumer group; a bad 
 
 Read endpoints beyond the day list: `GET /people/<id>/attendance?from=&to=` (one person's days, feeds the month calendar) and `GET /attendance/report?plant=&from=&to=` (per-person status counts, marked days and late totals for a date range, permission `attendance.view`).
 
-Leave and holidays feed the status (see 5.5). Not yet: weekly offs by rule, late-coming penalties, plant scoping, mobile or biometric enrolment.
+Leave and holidays feed the status (see 5.5). Not yet: weekly offs by rule, late-coming penalties, mobile or biometric enrolment.
 
 ### 5.5 Leave and holidays (Built, API and web screens)
 

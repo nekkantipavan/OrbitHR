@@ -7,6 +7,7 @@ import { AttendanceReport } from "./pages/AttendanceReport";
 import { AttendanceSettings } from "./pages/AttendanceSettings";
 import { Dashboard } from "./pages/Dashboard";
 import { Corrections } from "./pages/Corrections";
+import { NewEmployee } from "./pages/NewEmployee";
 import { EmployeeDetail } from "./pages/EmployeeDetail";
 import { Employees } from "./pages/Employees";
 import { Payroll } from "./pages/Payroll";
@@ -43,6 +44,7 @@ export function App() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/holidays" element={<Holidays />} />
           <Route path="/employees" element={<Employees />} />
+          <Route path="/employees/new" element={<NewEmployee />} />
           <Route path="/employees/:id" element={<EmployeeDetail />} />
           <Route path="/roster" element={<Roster />} />
           <Route path="/attendance" element={<Attendance />} />

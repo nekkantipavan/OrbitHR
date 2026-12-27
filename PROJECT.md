@@ -1,7 +1,7 @@
 # OrbitHR: project state
 
 **Read this file before making any change. Update it in the same commit as the change.**
-Last updated: 26 Dec 2026 (first versions of the remaining reference areas)
+Last updated: 27 Dec 2026 (add employee screen)
 Full structure of the platform and its database: `docs/ARCHITECTURE.md` (read it before touching models or adding a module).
 
 ## Goal
@@ -52,7 +52,7 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - TDS: slabs, standard deduction, rebate limit and cess are entered as a rule; have an accountant check them and a sample payslip before real use. Not built: surcharge, old-regime investment declarations, income from a previous employer or from months paid outside this system, Form 16 and the quarterly return.
 - Bonus and gratuity: the pilot's rate, ceilings and qualifying periods (entered as rules), and whether they are paid through a payroll run or separately (today reports only). Bonus counts a month only when basic and dearness pay are within the eligibility wage.
 - Labour Welfare Fund: the amounts and months for the pilot's states, who is exempt (today only an optional gross pay limit), and whether any state needs a percentage with a cap (not built).
-- Plant-limited logins: should a plant HR person be able to add new employees? Today only company-wide logins can, because a new person has no plant yet.
+- Plant-limited logins can add employees to their own plants (a new person is created with their first job). Confirm this is wanted.
 
 ## Decisions that shape the code
 - Tenant isolation is done by PostgreSQL row-level security, not by app filters (ADR 0002). The app's DB role must not be a superuser or BYPASSRLS.
@@ -78,6 +78,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 27 Dec 2026 | Add employee screen (web had none): person and first job created together; a plant-limited login may add people to its own plants only | Closes the plant-limited question; people could only be added through the API |
 | 27 Dec 2026 | Browser check of the newer screens at desktop and phone widths; dropdowns in forms now stack under their label like other fields | Closes the open check noted after the talent screens |
 | 26 Dec 2026 | Added `RUNNING.md` and `backend/demo_data.py` (local demo records). Change Log row still to be copied into the Build Plan | So the owner can run and check the screens |
 | 26 Dec 2026 | Phone-width and label fixes on the newer screens, from reading the code. Change Log row still to be copied into the Build Plan | No browser could be installed where the work was done |

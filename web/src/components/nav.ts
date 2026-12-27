@@ -104,6 +104,7 @@ const SECTION: Record<string, { group: string; label: string }> = {
   settings: { group: "Settings", label: "Settings" },
 };
 const LEAF: Record<string, string> = {
+  new: "Add employee",
   corrections: "Corrections",
   calendar: "Calendar",
   report: "Reports",

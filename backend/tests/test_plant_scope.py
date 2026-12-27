@@ -75,7 +75,7 @@ def test_the_people_list_and_every_record_stop_at_the_plant(world):
 def test_only_company_wide_users_add_people_or_move_them_out(world):
     local, here, there = world["local"], world["here"], world["there"]
     body = {"employee_code": "E9", "first_name": "New"}
-    assert local.post(f"{API}/people", body, format="json").status_code == 403
+    assert local.post(f"{API}/people", body, format="json").status_code == 400  # a limited login must place the person
     move = {"effective_from": "2025-02-01", "designation": str(world["role"].id), "plant": str(there.id)}
     url = f"{API}/people/{world['people']['E1'].id}/employment"
     assert local.post(url, move, format="json").status_code == 404
@@ -171,3 +171,26 @@ def test_setting_plants(world, acme, globex):
     assert hr.put(f"{API}/users/{own['id']}/plants", {"plants": [str(here.id)]}, format="json").status_code == 400
     assert hr.put(url, {"plants": []}, format="json").status_code == 200
     assert codes(world["local"].get(f"{API}/people")) == ["E1", "E2", "E3"]
+
+
+def test_a_limited_login_adds_people_to_its_own_plants_with_their_first_job(world):
+    local, hr, here, there = world["local"], world["hr"], world["here"], world["there"]
+    job = {"designation": str(world["role"].id), "plant": str(here.id), "effective_from": "2025-03-03"}
+    made = local.post(f"{API}/people", {"employee_code": "E9", "first_name": "New", "job": job}, format="json")
+    assert made.status_code == 201, made.content
+    assert made.json()["current_job"]["plant"] == here.name
+    assert "E9" in codes(local.get(f"{API}/people"))  # visible to the person who added them
+    elsewhere = {**job, "plant": str(there.id)}
+    refused = local.post(f"{API}/people", {"employee_code": "E8", "first_name": "No", "job": elsewhere}, format="json")
+    assert refused.status_code == 404
+    assert "E8" not in codes(hr.get(f"{API}/people"))  # nothing half-made
+    # a company-wide login may still add someone with no job yet
+    assert hr.post(f"{API}/people", {"employee_code": "E7", "first_name": "Later"}, format="json").status_code == 201
+    # without a start date the job begins on the joining date
+    joined = {
+        "employee_code": "E6",
+        "first_name": "Dated",
+        "joined_on": "2025-04-01",
+        "job": {"designation": job["designation"], "plant": job["plant"]},
+    }
+    assert local.post(f"{API}/people", joined, format="json").status_code == 201

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
-import { usePeople } from "../api/hooks";
+import { buttonClass } from "../components/Form";
+import { useMe, usePeople } from "../api/hooks";
 import type { Person } from "../api/types";
 import { ShiftChip } from "../components/ShiftChip";
 import { Avatar, PageHeader, Pagination, Pill, SearchBox, tdClass, thClass } from "../components/ui";
@@ -30,6 +31,7 @@ export function Employees() {
   const search = useDebounced(urlQuery, 250);
   const [page, setPage] = useState(1);
   const { data, isPending, isError, error, isFetching, refetch } = usePeople(search, page);
+  const { data: me } = useMe();
 
   useEffect(() => setText(urlQuery), [urlQuery]);
   useEffect(() => setPage(1), [search]);
@@ -48,6 +50,13 @@ export function Employees() {
         count={data?.count}
         subtitle="Open a person for profile, documents, leave, attendance and pay."
         onRefresh={() => refetch()}
+        actions={
+          me?.permissions.includes("people.manage") ? (
+            <Link to="/employees/new" className={buttonClass}>
+              Add employee
+            </Link>
+          ) : undefined
+        }
       />
       <SearchBox label="Search employees" placeholder="Search by name or employee code" value={text} onChange={onSearch} />
 
