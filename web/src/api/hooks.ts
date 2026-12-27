@@ -75,13 +75,14 @@ export function useLogout() {
   });
 }
 
-export function usePeople(search: string, page: number) {
+export function usePeople(search: string, page: number, filters: Record<string, string> = {}) {
   return useQuery({
-    queryKey: ["people", search, page],
+    queryKey: ["people", search, page, filters],
     placeholderData: keepPreviousData,
     queryFn: () => {
       const params = new URLSearchParams({ page: String(page) });
       if (search) params.set("search", search);
+      for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
       return api<Page<Person>>(`/people?${params}`);
     },
   });

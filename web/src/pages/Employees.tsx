@@ -4,10 +4,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { buttonClass, ghostButtonClass } from "../components/Form";
 import { downloadCsv } from "../lib/csv";
-import { useMe, usePeople } from "../api/hooks";
+import { useMe, useOrgLists, usePeople } from "../api/hooks";
 import type { Person } from "../api/types";
 import { ShiftChip } from "../components/ShiftChip";
-import { Avatar, PageHeader, Pagination, Pill, SearchBox, tdClass, thClass } from "../components/ui";
+import { Avatar, PageHeader, Pagination, Pill, SearchBox, Select, tdClass, thClass } from "../components/ui";
 
 const STATUS: Record<Person["status"], { label: string; tone: "good" | "warn" | "soft" }> = {
   active: { label: "Active", tone: "good" },
@@ -31,8 +31,15 @@ export function Employees() {
   const [text, setText] = useState(urlQuery);
   const search = useDebounced(urlQuery, 250);
   const [page, setPage] = useState(1);
-  const { data, isPending, isError, error, isFetching, refetch } = usePeople(search, page);
+  const [filters, setFilters] = useState({ plant: "", department: "", status: "", probation: "" });
+  const { data, isPending, isError, error, isFetching, refetch } = usePeople(search, page, filters);
   const { data: me } = useMe();
+  const lists = useOrgLists(me?.permissions.includes("org.view") ?? false);
+  const narrow = (key: keyof typeof filters) => (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setFilters({ ...filters, [key]: e.target.value });
+    setPage(1);
+  };
+  const filtered = Object.values(filters).some(Boolean);
 
   useEffect(() => setText(urlQuery), [urlQuery]);
   useEffect(() => setPage(1), [search]);
@@ -76,6 +83,34 @@ export function Employees() {
         }
       />
       <SearchBox label="Search employees" placeholder="Search by name or employee code" value={text} onChange={onSearch} />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Select aria-label="Filter by plant" value={filters.plant} onChange={narrow("plant")}>
+          <option value="">All plants</option>
+          {(lists.plants ?? []).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </Select>
+        <Select aria-label="Filter by department" value={filters.department} onChange={narrow("department")}>
+          <option value="">All departments</option>
+          {(lists.units ?? []).map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+        </Select>
+        <Select aria-label="Filter by status" value={filters.status} onChange={narrow("status")}>
+          <option value="">Any status</option>
+          <option value="active">Active</option>
+          <option value="notice">On notice</option>
+          <option value="exited">Exited</option>
+        </Select>
+        <Select aria-label="Filter by probation" value={filters.probation} onChange={narrow("probation")}>
+          <option value="">Probation or not</option>
+          <option value="1">On probation</option>
+        </Select>
+      </div>
 
       <div className="mt-5 overflow-x-auto rounded-panel border border-line bg-surface">
         <table className="w-full min-w-[52rem] text-left text-sm">
@@ -138,7 +173,7 @@ export function Employees() {
         )}
         {!isPending && !isError && rows.length === 0 && (
           <p className="px-4 py-8 text-sm text-ink-soft">
-            {search ? `No employee matches “${search}”.` : "No employees yet. Add the first one through the API or run seed_demo."}
+            {search ? `No employee matches “${search}”.` : filtered ? "No employee matches these filters." : "No employees yet. Add the first one through the API or run seed_demo."}
           </p>
         )}
       </div>

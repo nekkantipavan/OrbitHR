@@ -15,8 +15,15 @@ from apps.core import audit
 from apps.org.models import OrgUnit, Plant
 
 from . import selectors, services
-from .models import Employment
+from .models import Employment, Person
 from .serializers import ChangeEmploymentSerializer, PersonSerializer
+
+
+class ListFilters(serializers.Serializer):
+    plant = serializers.UUIDField(required=False)
+    department = serializers.UUIDField(required=False)
+    status = serializers.ChoiceField(choices=Person.Status.choices, required=False)
+    probation = serializers.BooleanField(required=False, default=False)
 
 
 class ExitInput(serializers.Serializer):
@@ -43,7 +50,26 @@ class PersonViewSet(
 
     def get_queryset(self):
         people = selectors.people_with_current_job(self.request.query_params.get("search", ""))
+        if self.action == "list":
+            people = self._filtered(people)
         return selectors.visible_people(self.request.user, people)
+
+    def _filtered(self, people):
+        data = ListFilters(data=self.request.query_params.dict())
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        open_job = {"employments__valid_to__isnull": True}
+        if v.get("plant"):
+            open_job["employments__plant_id"] = v["plant"]
+        if v.get("department"):
+            open_job["employments__org_unit_id"] = v["department"]
+        if v.get("plant") or v.get("department"):
+            people = people.filter(**open_job)
+        if v.get("status"):
+            people = people.filter(status=v["status"])
+        if v.get("probation"):
+            people = people.filter(probation_ends__gte=timezone.localdate())
+        return people
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
