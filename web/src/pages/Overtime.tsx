@@ -4,6 +4,7 @@ import { AttendanceTabs } from "../components/AttendanceTabs";
 import { pillInputClass } from "../components/Form";
 import { usePlantChoice } from "../components/PlantSelect";
 import { PageHeader, Select, tdClass, thClass } from "../components/ui";
+import { ExportCsv } from "../components/ExportCsv";
 import { minutesText } from "../lib/attendance";
 import { isoDate } from "../lib/shift";
 
@@ -35,6 +36,13 @@ export function Overtime() {
         <p role="alert" className="text-sm">
           Choose a range of at most 93 days, with the end date not before the start.
         </p>
+      )}
+      {report.data && (
+        <ExportCsv
+          name={`overtime-${from}-to-${to}`}
+          header={["Employee code", "Name", "Days with overtime", "Overtime minutes"]}
+          rows={report.data.rows.map((r) => [r.person.employee_code, r.person.name, r.days, r.overtime_minutes])}
+        />
       )}
       {report.data && (
         <div className="max-w-3xl overflow-x-auto rounded-panel border border-line bg-surface">

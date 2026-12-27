@@ -12,6 +12,7 @@ import {
 } from "../api/hooks";
 import type { LeaveRequestRow } from "../api/types";
 import { buttonClass, Field, FormError, ghostButtonClass, inputClass, Panel } from "../components/Form";
+import { ExportCsv } from "../components/ExportCsv";
 import { MonthCalendar, MonthSwitch, thisMonth } from "../components/MonthCalendar";
 import { PersonPicker } from "../components/PersonPicker";
 import { Avatar, EmptyState, PageHeader, Pill, Select, Tabs, tdClass, thClass } from "../components/ui";
@@ -87,6 +88,11 @@ export function Leave() {
               ))}
             </Select>
           </div>
+          <ExportCsv
+            name="leave-requests"
+            header={["Employee code", "Name", "Type", "From", "To", "Days", "Status", "Reason"]}
+            rows={(list.data ?? []).map((r) => [r.person.employee_code, r.person.name, r.leave_type.name, r.start_date, r.end_date, r.days, r.status, r.reason])}
+          />
           <div className="overflow-x-auto rounded-panel border border-line bg-surface">
             <table className="w-full min-w-[52rem] text-left text-sm">
               <thead className="bg-wash">

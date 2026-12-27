@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useApproveRun, useBankAdvice, useBuildRun, useMe, usePayrollRun, useReturnFiles , useVariance } from "../api/hooks";
 import { buttonClass, FormError, ghostButtonClass, Panel } from "../components/Form";
+import { ExportCsv } from "../components/ExportCsv";
 import { PageHeader, Pill, StatCard, tdClass, thClass } from "../components/ui";
 import { monthName, rupees } from "../lib/money";
 
@@ -178,6 +179,11 @@ export function PayrollRunPage() {
           <p className="text-sm text-ink-soft">Nothing built yet.</p>
         ) : (
           <div className="overflow-x-auto">
+            <ExportCsv
+              name={`payroll-${r.year}-${String(r.month).padStart(2, "0")}`}
+              header={["Employee code", "Name", "Paid days", "Gross", "Deductions", "Net pay"]}
+              rows={r.payslips.map((p) => [p.person.employee_code, p.person.name, p.paid_days, p.gross, p.deductions, p.net])}
+            />
             <table className="w-full min-w-[40rem] text-left text-sm tabular-nums">
               <thead className="bg-wash">
                 <tr>

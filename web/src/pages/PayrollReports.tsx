@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { usePayrollReport, usePlants, type BonusReport, type GratuityReport } from "../api/hooks";
 import { Field, FormError, inputClass, Panel } from "../components/Form";
+import { ExportCsv } from "../components/ExportCsv";
 import { PageHeader, Select, Tabs, tdClass, thClass } from "../components/ui";
 import { rupees } from "../lib/money";
 
@@ -69,6 +70,7 @@ function Table({ heads, rows, total }: { heads: string[]; rows: string[][]; tota
   if (rows.length === 0) return <p className="text-sm text-ink-soft">No one to show.</p>;
   return (
     <div className="overflow-x-auto">
+      <ExportCsv name="payroll-report" header={heads} rows={rows} />
       <table className="w-full text-left text-sm">
         <thead className="bg-wash">
           <tr>

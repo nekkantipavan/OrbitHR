@@ -91,6 +91,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Export CSV on leave requests, attendance, attendance report, overtime, payroll run, payroll reports and expenses. Change Log row still to be copied into the Build Plan | Export is a common complaint about the competitors |
 | 28 Dec 2026 | CSV export helper (`lib/csv.ts`, formula-safe) and Export CSV on the People list | Customisable reports and export is the top complaint about greytHR and Keka; more lists follow |
 | 28 Dec 2026 | Helpdesk and announcements: new `comms` app, employees raise and follow tickets (Help), HR answers with internal notes and status/priority (Helpdesk), plant-aware notices | Both greytHR and Keka have a helpdesk; answers the slow-support complaint |
 | 28 Dec 2026 | Onboarding and offboarding checklists: new `checklists` app, templates (starting rows for a new company), per-person tasks, Onboarding tab and desk page, exit checklist on the profile | Reference onboarding desk and exit screens |

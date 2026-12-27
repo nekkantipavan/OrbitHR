@@ -5,6 +5,7 @@ import { AttendanceTabs } from "../components/AttendanceTabs";
 import { pillInputClass } from "../components/Form";
 import { usePlantChoice } from "../components/PlantSelect";
 import { PageHeader, SearchBox, Select, StatCard, tdClass, thClass } from "../components/ui";
+import { ExportCsv } from "../components/ExportCsv";
 import { minutesText } from "../lib/attendance";
 import { isoDate } from "../lib/shift";
 
@@ -61,6 +62,11 @@ export function AttendanceReport() {
           <div className="mb-4">
             <SearchBox label="Search staff" placeholder="Search by name or code" value={search} onChange={setSearch} />
           </div>
+          <ExportCsv
+            name={`attendance-${from}-to-${to}`}
+            header={["Employee code", "Name", "Present", "Absent", "Leave", "Half day", "Missing punch", "Late days", "Late minutes"]}
+            rows={rows.map((r) => [r.person.employee_code, r.person.name, r.present, r.absent, r.leave, r.half_day, r.missing_punch, r.late_days, r.late_minutes])}
+          />
           <div className="overflow-x-auto rounded-panel border border-line bg-surface">
             <table className="w-full min-w-[48rem] text-left text-sm">
               <thead className="bg-wash">

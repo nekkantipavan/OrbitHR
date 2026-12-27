@@ -8,6 +8,7 @@ import { buttonClass, Field, FormError, ghostButtonClass, inputClass, pillInputC
 import { usePlantChoice } from "../components/PlantSelect";
 import { ShiftChip } from "../components/ShiftChip";
 import { PageHeader, SearchBox, Select, StatCard, StatusPill, tdClass, thClass } from "../components/ui";
+import { ExportCsv } from "../components/ExportCsv";
 import { clock, correctionTimes, minutesText, STATUS_LABEL } from "../lib/attendance";
 import { addDays, isoDate } from "../lib/shift";
 
@@ -128,6 +129,11 @@ export function Attendance() {
         </ul>
       )}
 
+      <ExportCsv
+        name={`attendance-${date}`}
+        header={["Employee code", "Name", "Status", "Worked minutes", "Late minutes", "Overtime minutes"]}
+        rows={rows.map((r) => [r.person.employee_code, r.person.name, r.status, r.worked_minutes, r.late_minutes, r.overtime_minutes])}
+      />
       <div className="overflow-x-auto rounded-panel border border-line bg-surface">
         <table className="w-full min-w-[56rem] text-left text-sm">
           <thead className="bg-wash">

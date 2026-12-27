@@ -1466,6 +1466,22 @@ describe("payroll", () => {
     expect(await screen.findByRole("link", { name: "3 waiting for your approval" })).toHaveAttribute("href", "/approvals");
   });
 
+  it("offers a spreadsheet of the claims on screen, and nothing when there are none", async () => {
+    let rows = [{ id: "c1", person: { id: "p1", employee_code: "E1", name: "Asha" }, spent_on: "2025-01-10", category: "Travel", amount: "450.00", description: "", status: "pending", requested_by_id: "x", has_receipt: false }];
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["expenses.view"]) };
+      if (url.endsWith("/expense-claims")) return { body: rows };
+      return { status: 404 };
+    });
+    const first = renderApp("/expenses");
+    expect(await screen.findByRole("button", { name: "Export CSV" })).toBeInTheDocument();
+    first.unmount();
+    rows = [];
+    renderApp("/expenses");
+    expect(await screen.findByText("No claims yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export CSV" })).not.toBeInTheDocument();
+  });
+
   it("adds a Labour Welfare Fund rule with its months and state", async () => {
     const posts: unknown[] = [];
     mockApi((url, init) => {

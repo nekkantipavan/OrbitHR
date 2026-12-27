@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useAddClaim, useAttachReceipt, useClaimAction, useClaims, useMe, usePeople } from "../api/hooks";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
+import { ExportCsv } from "../components/ExportCsv";
 import { PageHeader, Pill, Select } from "../components/ui";
 import { rupees } from "../lib/money";
 
@@ -19,6 +20,11 @@ export function Expenses() {
       <Panel title="Claims">
         <FormError message={claims.error?.message ?? act.error?.message ?? attach.error?.message} />
         {claims.data?.length === 0 && <p className="text-sm text-ink-soft">No claims yet.</p>}
+        <ExportCsv
+          name="expense-claims"
+          header={["Employee code", "Name", "Spent on", "Category", "Amount", "Status", "For"]}
+          rows={(claims.data ?? []).map((c) => [c.person.employee_code, c.person.name, c.spent_on, c.category, c.amount, c.status, c.description])}
+        />
         <ul className="divide-y divide-line text-sm">
           {(claims.data ?? []).map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
