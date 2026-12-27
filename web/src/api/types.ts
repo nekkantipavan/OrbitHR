@@ -191,6 +191,7 @@ export interface LeaveType {
   max_days_per_request: string | null;
   reason_required: boolean;
   allowed_in_probation: boolean;
+  carry_forward_max: string;
 }
 export interface Holiday {
   id: string;

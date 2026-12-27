@@ -289,3 +289,25 @@ class Balances(APIView):
             return Response({"detail": "Give the year as a number."}, status=400)
         rows = balance_rows(person, year)
         return Response(rows)
+
+
+class Rollover(APIView):
+    """The year-end run. It touches everyone, so only a login that covers the whole company may do it."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"POST": "leave.manage"}
+
+    def post(self, request):
+        require_company_wide(request.user)
+        this_year = timezone.localdate().year
+        field = serializers.IntegerField(min_value=this_year - 2, max_value=this_year)
+        try:
+            year = field.run_validation(request.data.get("year"))
+        except serializers.ValidationError:
+            return Response({"year": [f"Choose a year from {this_year - 2} to {this_year}."]}, status=400)
+        credited = services.roll_over(year)
+        audit.record(
+            actor=request.user, action="leave.rollover", object_type="leave.leavetype", object_id=None,
+            changes={"year": year, "credited": credited},
+        )  # fmt: skip
+        return Response({"year": year, "credited": credited})

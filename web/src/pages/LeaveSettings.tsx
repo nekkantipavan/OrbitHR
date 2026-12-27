@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { ApiError } from "../api/client";
+import { useMutation } from "@tanstack/react-query";
+import { api, ApiError } from "../api/client";
 import { useLeaveTypes, useMe, useSaveLeaveType } from "../api/hooks";
 import type { LeaveType } from "../api/types";
 import { buttonClass, Field, inputClass, Panel } from "../components/Form";
@@ -21,7 +22,31 @@ export function LeaveSettings() {
     <div className="max-w-4xl space-y-5">
       <PageHeader title="Leave settings" subtitle="Leave types and their yearly limits. Holidays are on the Holidays page." />
       <TypesPanel types={types.data ?? []} canManage={canManage} />
+      {canManage && <YearEnd />}
     </div>
+  );
+}
+
+function YearEnd() {
+  const thisYear = new Date().getFullYear();
+  const [year, setYear] = useState(new Date().getMonth() === 11 ? thisYear : thisYear - 1);
+  const run = useMutation({ mutationFn: () => api<{ year: number; credited: number }>("/leave-rollover", { method: "POST", body: { year } }) });
+  return (
+    <Panel title="Year end">
+      <p className="mb-3 text-sm text-ink-soft">
+        Moves unused days into the next year, up to each type's limit. Running it again replaces what it moved before.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Year that is ending">
+          <input type="number" className={inputClass} value={year} onChange={(e) => setYear(Number(e.target.value))} />
+        </Field>
+        <button type="button" className={buttonClass} disabled={run.isPending} onClick={() => run.mutate()}>
+          Carry leave forward
+        </button>
+      </div>
+      {run.data && <p className="mt-2 text-sm">Carried {run.data.credited} balances into {run.data.year + 1}.</p>}
+      {run.isError && <p role="alert" className="mt-2 text-sm">{run.error.message}</p>}
+    </Panel>
   );
 }
 
@@ -67,6 +92,7 @@ function TypeRules({ type }: { type: LeaveType }) {
   const [form, setForm] = useState({
     notice_days: String(type.notice_days ?? 0),
     max_days_per_request: type.max_days_per_request ?? "",
+    carry_forward_max: type.carry_forward_max ?? "0",
     reason_required: type.reason_required ?? false,
     allowed_in_probation: type.allowed_in_probation ?? true,
   });
@@ -76,6 +102,7 @@ function TypeRules({ type }: { type: LeaveType }) {
     save.mutate({
       ...form,
       notice_days: Number(form.notice_days || 0),
+      carry_forward_max: form.carry_forward_max || "0",
       max_days_per_request: form.max_days_per_request === "" ? null : form.max_days_per_request,
     });
   }
@@ -89,7 +116,10 @@ function TypeRules({ type }: { type: LeaveType }) {
         <Field label="Most days at a time" error={errors.max_days_per_request}>
           <input type="number" min={0.5} step="0.5" className={inputClass} value={form.max_days_per_request} onChange={(e) => setForm({ ...form, max_days_per_request: e.target.value })} />
         </Field>
-        <label className="flex items-center gap-2">
+        <Field label="Days carried to next year" error={errors.carry_forward_max}>
+          <input type="number" min={0} step="0.5" className={inputClass} value={form.carry_forward_max} onChange={(e) => setForm({ ...form, carry_forward_max: e.target.value })} />
+        </Field>
+        <label className="flex items-center gap-2 sm:col-start-1">
           <input type="checkbox" checked={form.reason_required} onChange={(e) => setForm({ ...form, reason_required: e.target.checked })} />
           A reason is needed
         </label>

@@ -191,6 +191,8 @@ Not yet: see 6.4.
 
 `GET /attendance/compliance` checks worked-out days against the working-time limits held in the attendance policy; `GET /attendance/muster?month=` gives a mark per person per day. Both are read-only and plant-scoped (`attendance/compliance.py`).
 
+Leave carried forward is held in `LeaveCredit` (one row per person, type and year), written by `POST /leave-rollover`; a type's `carry_forward_max` caps it.
+
 ## 6. Database: what is planned (Planned)
 
 Column lists are intentionally short. Full column design happens when each module is built, test first. All tables below are tenant tables with row-level security.

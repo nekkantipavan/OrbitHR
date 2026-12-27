@@ -17,7 +17,7 @@ from apps.people.models import Person
 from apps.rostering import services as roster
 from apps.rostering.models import RosterOverride
 
-from .models import Holiday, LeaveRequest, LeaveType
+from .models import Holiday, LeaveCredit, LeaveRequest, LeaveType
 
 MAX_DAYS = 366
 
@@ -83,12 +83,37 @@ def balance(person, leave_type: LeaveType, year: int) -> dict:
 
     used, pending = total(Status.APPROVED), total(Status.PENDING)
     quota = leave_type.annual_days
+    if quota is not None:
+        carried = LeaveCredit.objects.filter(person=person, leave_type=leave_type, year=year)
+        quota += carried.aggregate(t=Sum("days"))["t"] or Decimal("0.0")
     return {
         "quota": quota,
         "used": used,
         "pending": pending,
         "remaining": None if quota is None else quota - used - pending,
     }
+
+
+@transaction.atomic
+def roll_over(year: int) -> int:
+    """Move what is left of `year` into the next year for everyone employed on 31 December. Returns the number of
+    balances carried."""
+    end = date(year, 12, 31)
+    jobs = roster.jobs_between(end, end).select_related("person")
+    people = {j.person_id: j.person for j in jobs}.values()
+    types = LeaveType.objects.filter(is_active=True, annual_days__isnull=False, carry_forward_max__gt=0)
+    credited = 0
+    for leave_type in types:
+        for person in people:
+            days = min(max(balance(person, leave_type, year)["remaining"], Decimal("0")), leave_type.carry_forward_max)
+            if days > 0:
+                LeaveCredit.objects.update_or_create(
+                    person=person, leave_type=leave_type, year=year + 1, defaults={"days": days}
+                )
+                credited += 1
+            else:
+                LeaveCredit.objects.filter(person=person, leave_type=leave_type, year=year + 1).delete()
+    return credited
 
 
 def _check_type_rules(person, leave_type: LeaveType, start: date, days: Decimal, reason: str, own: bool) -> None:

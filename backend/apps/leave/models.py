@@ -21,6 +21,9 @@ class LeaveType(TenantModel):
     )
     reason_required = models.BooleanField(default=False)
     allowed_in_probation = models.BooleanField(default=True)
+    carry_forward_max = models.DecimalField(
+        max_digits=4, decimal_places=1, default=0, help_text="Most unused days moved into the next year."
+    )
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["tenant", "code"], name="uniq_leavetype_code_per_tenant")]
@@ -73,3 +76,19 @@ class LeaveRequest(TenantModel):
             ),
         ]
         indexes = [models.Index(fields=["person", "start_date"], name="leave_person_start")]
+
+
+class LeaveCredit(TenantModel):
+    """Days carried into `year` from the year before. Written by the year-end run; running it again replaces them."""
+
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="leave_credits")
+    leave_type = models.ForeignKey(LeaveType, on_delete=models.CASCADE, related_name="credits")
+    year = models.PositiveSmallIntegerField()
+    days = models.DecimalField(max_digits=5, decimal_places=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "person", "leave_type", "year"], name="uniq_leave_credit_per_year"
+            )
+        ]
