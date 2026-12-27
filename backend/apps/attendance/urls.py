@@ -12,6 +12,7 @@ urlpatterns = [
     path("attendance/overtime", api.OvertimeView.as_view()),
     path("attendance/report", api.ReportView.as_view()),
     path("attendance/compliance", api.ComplianceView.as_view()),
+    path("attendance/comp-off", api.CompOffView.as_view()),
     path("attendance/muster", api.MusterView.as_view()),
     path("attendance/policy", api.PolicyView.as_view()),
     path("attendance/unmatched-punches", api.UnmatchedPunchView.as_view()),

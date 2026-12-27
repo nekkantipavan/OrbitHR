@@ -58,6 +58,7 @@ Settings: leave rules (reason required, block in probation, minimum notice, maxi
 - Leave rules at the pilot: which leave types and yearly days, whether weekly offs count inside a leave range, accrual and carry forward, which holidays. The current defaults are in `docs/ARCHITECTURE.md` 5.5 and are all editable data except the counting rule.
 - Payroll at the pilot: which pay components and how salaries are split (basic, HRA and so on), the PF, ESI and Professional Tax figures for their states, whether weekly offs and holidays are paid, how overtime is paid, the pay cycle and cut-off day.
 - Pilot plants, go-live date, devices in use.
+- Comp-off: today work on a day off still counts as overtime as well. Does comp-off replace overtime pay for that day, and does comp-off expire?
 - Working-time limits: the defaults are 48 hours a week, 10.5 a day, 10 days in a row, 8 hours' rest and 75 overtime hours a quarter. Confirm each for the pilot's state (the overtime limit in particular is often higher).
 - The newer screens (org chart to POSH) were checked in a real browser at desktop and phone widths on 27 Dec 2026 with demo data: layouts hold; the one fault found (dropdowns inside forms sitting beside their label) is fixed. Not checked with real pilot data.
 - Hiring, training, appraisal, letters, POSH: these are first versions built without a written specification. Confirm the fields, stages, rating scale, letter wording, and who sits on the POSH committee. An HR administrator can grant the committee role (it is audited); decide whether that is acceptable.
@@ -92,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Comp-off for work on a day off or holiday, given by someone else, adds to leave balance (`/attendance/comp-off`, new table). Change Log row still to be copied into the Build Plan | Comp-off gap |
 | 28 Dec 2026 | Year-end leave carry forward with a limit per leave type (`POST /leave-rollover`, new table). Change Log row still to be copied into the Build Plan | Year rollover gap |
 | 28 Dec 2026 | Leave types can require notice, a reason, a longest request and bar probation (migration); all off by default. Change Log row still to be copied into the Build Plan | Company leave policy |
 | 28 Dec 2026 | Employees see their own approved payslips and download the PDF (`/me/payslips`). Change Log row still to be copied into the Build Plan | Self-service |

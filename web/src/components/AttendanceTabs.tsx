@@ -8,6 +8,7 @@ const TABS = [
   { to: "/attendance/overtime", label: "Overtime" },
   { to: "/attendance/compliance", label: "Compliance" },
   { to: "/attendance/muster", label: "Muster roll" },
+  { to: "/attendance/comp-off", label: "Comp-off" },
 ];
 
 export function AttendanceTabs() {

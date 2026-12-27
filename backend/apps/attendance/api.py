@@ -11,12 +11,13 @@ from apps.accounts.permissions import PermissionByAction, PermissionByMethod
 from apps.accounts.scope import in_plants, require_company_wide, require_plant
 from apps.accounts.services import plant_scope
 from apps.core import audit
+from apps.leave.models import LeaveType
 from apps.org.models import Plant
 from apps.people.models import Person
 from apps.people.selectors import get_visible_person, visible_people
 from apps.rostering import services as roster
 
-from . import compliance, services
+from . import compliance, compoff, services
 from .models import AttendanceDay, Badge, Device, Punch, Regularisation
 from .serializers import (
     BadgeSerializer,
@@ -459,3 +460,40 @@ class MusterView(APIView):
         plant = _plant(request.user, plant_id)
         days, rows = compliance.muster(plant, month)
         return Response({"days": days, "rows": [r | {"person": _person_json(r["person"])} for r in rows]})
+
+
+class CompOffView(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "attendance.view", "POST": "leave.approve"}
+
+    def get(self, request):
+        window = _range(request.query_params)
+        try:
+            plant_id = serializers.UUIDField().run_validation(request.query_params.get("plant"))
+        except serializers.ValidationError:
+            plant_id = None
+        if window is None or plant_id is None:
+            return Response(BAD_RANGE, status=400)
+        rows = compoff.candidates(_plant(request.user, plant_id), *window)
+        return Response([r | {"person": _person_json(r["person"]), "days": f"{r['days']:.1f}"} for r in rows])
+
+    def post(self, request):
+        try:
+            person_id = serializers.UUIDField().run_validation(request.data.get("person"))
+            type_id = serializers.UUIDField().run_validation(request.data.get("leave_type"))
+            day = serializers.DateField().run_validation(request.data.get("date"))
+        except serializers.ValidationError:
+            return Response({"detail": "Give a person, a date and a leave type."}, status=400)
+        person = get_visible_person(request.user, person_id)
+        if request.user.person_id == person.id:
+            raise PermissionDenied("Someone else has to give you comp-off.")
+        leave_type = get_object_or_404(LeaveType, pk=type_id, is_active=True)
+        try:
+            made = compoff.grant(person, day, leave_type, request.user.id)
+        except compoff.CompOffError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        audit.record(
+            actor=request.user, action="leave.comp_off.grant", object_type="leave.compoff", object_id=made.id,
+            changes={"date": str(day), "days": str(made.days)},
+        )  # fmt: skip
+        return Response({"id": str(made.id)}, status=201)

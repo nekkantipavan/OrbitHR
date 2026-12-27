@@ -17,7 +17,7 @@ from apps.people.models import Person
 from apps.rostering import services as roster
 from apps.rostering.models import RosterOverride
 
-from .models import Holiday, LeaveCredit, LeaveRequest, LeaveType
+from .models import CompOff, Holiday, LeaveCredit, LeaveRequest, LeaveType
 
 MAX_DAYS = 366
 
@@ -86,6 +86,8 @@ def balance(person, leave_type: LeaveType, year: int) -> dict:
     if quota is not None:
         carried = LeaveCredit.objects.filter(person=person, leave_type=leave_type, year=year)
         quota += carried.aggregate(t=Sum("days"))["t"] or Decimal("0.0")
+        earned = CompOff.objects.filter(person=person, leave_type=leave_type, worked_on__year=year)
+        quota += earned.aggregate(t=Sum("days"))["t"] or Decimal("0.0")
     return {
         "quota": quota,
         "used": used,

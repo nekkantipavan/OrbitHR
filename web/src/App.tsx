@@ -1,6 +1,7 @@
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useMe } from "./api/hooks";
 import { Shell } from "./components/Shell";
+import { CompOffPage } from "./pages/CompOff";
 import { Compliance, Muster } from "./pages/Compliance";
 import { Attendance } from "./pages/Attendance";
 import { AttendanceCalendar } from "./pages/AttendanceCalendar";
@@ -60,6 +61,7 @@ export function App() {
           <Route path="/attendance/report" element={<AttendanceReport />} />
           <Route path="/attendance/corrections" element={<Corrections />} />
           <Route path="/attendance/compliance" element={<Compliance />} />
+          <Route path="/attendance/comp-off" element={<CompOffPage />} />
           <Route path="/attendance/muster" element={<Muster />} />
           <Route path="/attendance/overtime" element={<Overtime />} />
           <Route path="/settings/attendance" element={<AttendanceSettings />} />

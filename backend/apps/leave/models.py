@@ -92,3 +92,16 @@ class LeaveCredit(TenantModel):
                 fields=["tenant", "person", "leave_type", "year"], name="uniq_leave_credit_per_year"
             )
         ]
+
+
+class CompOff(TenantModel):
+    """Leave earned by working a day off or a holiday. One per person and day worked."""
+
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="comp_offs")
+    leave_type = models.ForeignKey(LeaveType, on_delete=models.PROTECT, related_name="comp_offs")
+    worked_on = models.DateField()
+    days = models.DecimalField(max_digits=3, decimal_places=1)
+    granted_by_id = models.UUIDField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tenant", "person", "worked_on"], name="uniq_comp_off_per_day")]
