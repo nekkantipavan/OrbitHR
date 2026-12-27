@@ -221,6 +221,7 @@ function AddRule() {
   const [from, setFrom] = useState("");
   const [nums, setNums] = useState<Record<string, string>>({});
   const [slabs, setSlabs] = useState("");
+  const [surcharge, setSurcharge] = useState("");
   const fields = kind === "pf" ? PF_FIELDS : kind === "esi" ? ESI_FIELDS : kind === "ot" ? OT_FIELDS : kind === "lwf" ? LWF_FIELDS : kind === "bonus" ? BONUS_FIELDS : kind === "gratuity" ? GRATUITY_FIELDS : kind === "tds" ? TDS_FIELDS : [];
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -233,7 +234,13 @@ function AddRule() {
         : kind === "lwf"
           ? { ...numbers, months: months.split(",").map((m) => Number(m.trim())).filter(Boolean) }
           : kind === "tds"
-            ? { ...numbers, slabs: parseSlabs(slabs).map(({ amount, ...slab }) => ({ ...slab, rate: amount })) }
+            ? {
+                ...numbers,
+                slabs: parseSlabs(slabs).map(({ amount, ...slab }) => ({ ...slab, rate: amount })),
+                ...(surcharge.trim()
+                  ? { surcharge: surcharge.trim().split("\n").map((line) => line.split(",")).map(([above, rate]) => ({ above: above?.trim() ?? "", rate: rate?.trim() ?? "" })) }
+                  : {}),
+              }
             : numbers;
     add.mutate(
       { kind, state: byState(kind) ? state : "", effective_from: from, rules },
@@ -241,6 +248,7 @@ function AddRule() {
         onSuccess: () => {
           setNums({});
           setSlabs("");
+          setSurcharge("");
         },
       },
     );
@@ -281,6 +289,13 @@ function AddRule() {
         <div className="sm:col-span-4">
           <Field label={`Slabs, one per line as: from, to, ${kind === "tds" ? "rate %" : "amount"} (leave to empty for the top slab)`}>
             <textarea className={inputClass} rows={4} value={slabs} onChange={(e) => setSlabs(e.target.value)} placeholder={"0, 15000, 0\n15000, , 200"} />
+          </Field>
+        </div>
+      )}
+      {kind === "tds" && (
+        <div className="sm:col-span-4">
+          <Field label="Surcharge, one per line as: income above, rate % (optional)">
+            <textarea className={inputClass} rows={3} value={surcharge} onChange={(e) => setSurcharge(e.target.value)} />
           </Field>
         </div>
       )}

@@ -288,23 +288,56 @@ def _check_tds(rules: dict) -> None:
         raise PayrollRuleError("A tax rate cannot be above 100.")
     for key in ("standard_deduction", "rebate_limit", "cess_rate"):
         _number(rules, key)
+    steps = rules.get("surcharge", [])
+    if not isinstance(steps, list) or not all(isinstance(s, dict) for s in steps):
+        raise PayrollRuleError("Each surcharge line needs an income and a rate.")
+    above = [_number(s, "above") for s in steps]
+    for step in steps:
+        _number(step, "rate")
+    if above != sorted(set(above)):
+        raise PayrollRuleError("List surcharge lines from the lowest income up, each income once.")
 
 
-def annual_tax(income, rules: dict) -> Decimal:
-    """Tax for a year's salary income: slabs on what is left after the standard deduction; nothing up to the
-    rebate limit, and just above it never more than the excess; then the cess."""
-    taxable = max(Decimal(str(income)) - Decimal(str(rules["standard_deduction"])), ZERO)
-    limit = Decimal(str(rules["rebate_limit"]))
-    if taxable <= limit:
-        return ZERO
+def _slab_tax(taxable: Decimal, slabs: list) -> Decimal:
     tax = ZERO
-    for slab in rules["slabs"]:
+    for slab in slabs:
         low = Decimal(str(slab["from"]))
         high = taxable if slab.get("to") is None else min(taxable, Decimal(str(slab["to"])))
         if high > low:
             tax += (high - low) * Decimal(str(slab["rate"])) / 100
+    return tax
+
+
+def _with_surcharge(tax: Decimal, taxable: Decimal, rules: dict) -> Decimal:
+    """Tax plus the surcharge of the highest income line passed. Marginal relief: crossing a line never costs more
+    than the income above it."""
+    below = ZERO  # surcharge rate on the line before
+    passed = None
+    for step in rules.get("surcharge", []):
+        above, rate = Decimal(str(step["above"])), Decimal(str(step["rate"]))
+        if taxable <= above:
+            break
+        if passed:
+            below = passed[1]
+        passed = (above, rate)
+    if passed is None:
+        return tax
+    above, rate = passed
+    at_line = _slab_tax(above, rules["slabs"]) * (100 + below) / 100
+    return min(tax * (100 + rate) / 100, at_line + (taxable - above))
+
+
+def annual_tax(income, rules: dict) -> Decimal:
+    """Tax for a year's salary income: slabs on what is left after the standard deduction; nothing up to the
+    rebate limit, and just above it never more than the excess; then surcharge on high incomes; then the cess."""
+    taxable = max(Decimal(str(income)) - Decimal(str(rules["standard_deduction"])), ZERO)
+    limit = Decimal(str(rules["rebate_limit"]))
+    if taxable <= limit:
+        return ZERO
+    tax = _slab_tax(taxable, rules["slabs"])
     if limit > 0:
         tax = min(tax, taxable - limit)
+    tax = _with_surcharge(tax, taxable, rules)
     return rupee(tax * (100 + Decimal(str(rules["cess_rate"]))) / 100)
 
 

@@ -67,3 +67,25 @@ def test_tax_is_spread_over_the_months_left_in_the_financial_year(acme, world): 
     # taxable 10,25,000, tax 42,500 plus cess 44,200, over the 2 months left
     tds = [x for x in run_month(2)["lines"] if x["code"] == "TDS"]
     assert [x["amount"] for x in tds] == ["22100.00"]
+
+
+SURCHARGE = {**RULES, "surcharge": [{"above": 5000000, "rate": 10}, {"above": 10000000, "rate": 15}]}
+
+
+@pytest.mark.parametrize(
+    "income,tax",
+    [
+        (5075000, 457600),  # exactly at the first threshold: no surcharge yet
+        (6075000, 617760),  # 5,40,000 tax, 10% surcharge, 4% cess
+        (5085000, 468000),  # just over: the extra tax is never more than the extra income
+    ],
+)
+def test_surcharge_on_high_incomes(income, tax):
+    assert services.annual_tax(income, SURCHARGE) == tax
+
+
+def test_surcharge_lines_are_checked(acme, world):  # noqa: F811
+    client = logged_in_client(acme)
+    body = {"kind": "tds", "effective_from": "2024-04-01", "rules": {**RULES, "surcharge": [{"above": 1, "rate": 500}]}}
+    assert client.post(f"{API}/statutory-rules", body, format="json").status_code == 400
+    assert client.post(f"{API}/statutory-rules", {**body, "rules": SURCHARGE}, format="json").status_code == 201
