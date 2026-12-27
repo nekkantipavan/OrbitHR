@@ -40,6 +40,15 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 1. The owner tries each screen and answers the open questions below; then deepen the areas to match the pilot.
 2. Run CI and Docker (not yet run), remaining Build Plan phases, then CLMS.
 
+## Reference-screen gaps (checked 28 Dec against all 43 reference screens; campus items ignored)
+Employee page: middle and display name, work email and phone, marital status, nationality, mother tongue, home state, T-shirt size, Aadhaar name and date of birth, personal email, current and permanent address, professional summary, photo upload, one Save in the header, Onboarding tab, ID card tab (QR and RFID payload, print queue), Leave rules tab (personal notice days, default shift), Portal access details (can sign in, reset link).
+People list: probation ends, notice and basic columns, plant and department filters, page size.
+Dashboard and analytics: the seven cards (pending leave, present today, open openings, payroll drafts, onboarding), attendance donut, headcount trend, joins and exits, gender mix, recruitment funnel, tenure, time to hire.
+Attendance: bulk mark on Today, check-in methods and geofence settings, Excel and PDF export.
+Payroll: publish step, add payslip by hand, bank CSV and ECR buttons on the run page, per-row payslip PDF, salary structures and salary revisions.
+Hiring and exit: pipeline board, new opening drawer, onboarding desk with task templates, documents vault with approve and reject, resignations with approval, offboarding checklist (asset return, clearances, F&F).
+Settings: leave rules (reason required, block in probation, minimum notice, maximum days), year rollover, monthly accrual, comp-off, approval policies with SLA, devices registry, password and sessions, authenticator, notification channels and opt-outs.
+
 ## Open questions (do not guess)
 - Start and end times for SS, MS and GS: no longer blocking. They become data entered in the shift master; enter them for the pilot when known.
 - Do General-shift staff ever rotate to SS or MS? Becomes a rotation-pattern setting; the current code assumes no.
