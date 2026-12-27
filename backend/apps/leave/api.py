@@ -263,6 +263,7 @@ class MyLeave(APIView):
         v = data.validated_data
         req = _rules(
             services.request_leave,
+            own=True,
             person=person,
             leave_type=v["leave_type"],
             start=v["start_date"],

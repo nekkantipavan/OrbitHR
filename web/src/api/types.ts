@@ -187,6 +187,10 @@ export interface LeaveType {
   is_paid: boolean;
   annual_days: string | null;
   is_active: boolean;
+  notice_days: number;
+  max_days_per_request: string | null;
+  reason_required: boolean;
+  allowed_in_probation: boolean;
 }
 export interface Holiday {
   id: string;

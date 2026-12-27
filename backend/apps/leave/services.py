@@ -91,8 +91,22 @@ def balance(person, leave_type: LeaveType, year: int) -> dict:
     }
 
 
+def _check_type_rules(person, leave_type: LeaveType, start: date, days: Decimal, reason: str, own: bool) -> None:
+    """The rules a company put on this kind of leave. Notice is only asked of the employee's own requests, so HR
+    can still record leave that has already happened."""
+    if leave_type.reason_required and not reason.strip():
+        raise LeaveRuleError(f"Give a reason for {leave_type.name} leave.")
+    longest = leave_type.max_days_per_request
+    if longest is not None and days > longest:
+        raise LeaveRuleError(f"{leave_type.name} leave can be at most {longest.normalize():f} days at a time.")
+    if not leave_type.allowed_in_probation and person.probation_ends and start <= person.probation_ends:
+        raise LeaveRuleError(f"{leave_type.name} leave cannot be taken during probation.")
+    if own and leave_type.notice_days and (start - timezone.localdate()).days < leave_type.notice_days:
+        raise LeaveRuleError(f"Ask for {leave_type.name} leave at least {leave_type.notice_days} days ahead.")
+
+
 @transaction.atomic
-def request_leave(*, person, leave_type, start, end, half_day, reason, requested_by) -> LeaveRequest:
+def request_leave(*, person, leave_type, start, end, half_day, reason, requested_by, own: bool = False) -> LeaveRequest:
     if end < start:
         raise LeaveRuleError("The first day must not be after the last day.")
     if (end - start).days >= MAX_DAYS:
@@ -115,6 +129,7 @@ def request_leave(*, person, leave_type, start, end, half_day, reason, requested
     )
     if clash.exists():
         raise LeaveRuleError("This person already has leave requested for some of these days.")
+    _check_type_rules(person, leave_type, start, days, reason, own)
     left = balance(person, leave_type, start.year)["remaining"]
     if left is not None and days > left:
         raise LeaveRuleError(f"Not enough leave balance: {left} days left in {start.year}.")

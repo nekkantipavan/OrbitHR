@@ -57,7 +57,54 @@ function TypeRow({ type, canManage }: { type: LeaveType; canManage: boolean }) {
           {type.is_active ? `Stop using ${type.code}` : `Use ${type.code} again`}
         </button>
       )}
+      {canManage && <TypeRules type={type} />}
     </li>
+  );
+}
+
+function TypeRules({ type }: { type: LeaveType }) {
+  const save = useSaveLeaveType(type.id);
+  const [form, setForm] = useState({
+    notice_days: String(type.notice_days ?? 0),
+    max_days_per_request: type.max_days_per_request ?? "",
+    reason_required: type.reason_required ?? false,
+    allowed_in_probation: type.allowed_in_probation ?? true,
+  });
+  const errors = fieldsOf(save.error);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    save.mutate({
+      ...form,
+      notice_days: Number(form.notice_days || 0),
+      max_days_per_request: form.max_days_per_request === "" ? null : form.max_days_per_request,
+    });
+  }
+  return (
+    <details className="basis-full">
+      <summary className="cursor-pointer text-ink-soft">Rules for {type.code}</summary>
+      <form onSubmit={submit} className="mt-2 grid gap-3 sm:grid-cols-2" noValidate>
+        <Field label="Days of notice" error={errors.notice_days}>
+          <input type="number" min={0} className={inputClass} value={form.notice_days} onChange={(e) => setForm({ ...form, notice_days: e.target.value })} />
+        </Field>
+        <Field label="Most days at a time" error={errors.max_days_per_request}>
+          <input type="number" min={0.5} step="0.5" className={inputClass} value={form.max_days_per_request} onChange={(e) => setForm({ ...form, max_days_per_request: e.target.value })} />
+        </Field>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={form.reason_required} onChange={(e) => setForm({ ...form, reason_required: e.target.checked })} />
+          A reason is needed
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={form.allowed_in_probation} onChange={(e) => setForm({ ...form, allowed_in_probation: e.target.checked })} />
+          Allowed during probation
+        </label>
+        <div className="sm:col-span-2">
+          <button type="submit" className={buttonClass} disabled={save.isPending}>
+            Save rules for {type.code}
+          </button>
+          {save.isSuccess && <span className="ml-3 text-ink-soft">Saved</span>}
+        </div>
+      </form>
+    </details>
   );
 }
 

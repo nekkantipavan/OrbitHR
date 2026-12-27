@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from apps.org.models import Plant
@@ -16,9 +18,25 @@ class LeaveTypeSerializer(serializers.ModelSerializer):
         max_digits=5, decimal_places=1, min_value=0, max_value=366, allow_null=True, required=False
     )
 
+    max_days_per_request = serializers.DecimalField(
+        max_digits=4, decimal_places=1, min_value=Decimal("0.5"), max_value=366, allow_null=True, required=False
+    )
+    notice_days = serializers.IntegerField(min_value=0, max_value=365, required=False)
+
     class Meta:
         model = LeaveType
-        fields = ["id", "code", "name", "is_paid", "annual_days", "is_active"]
+        fields = [
+            "id",
+            "code",
+            "name",
+            "is_paid",
+            "annual_days",
+            "is_active",
+            "notice_days",
+            "max_days_per_request",
+            "reason_required",
+            "allowed_in_probation",
+        ]
         read_only_fields = ["id"]
 
     def validate_code(self, value):

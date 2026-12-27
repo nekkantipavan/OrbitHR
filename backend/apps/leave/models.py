@@ -15,6 +15,12 @@ class LeaveType(TenantModel):
         max_digits=5, decimal_places=1, null=True, blank=True, help_text="Days per calendar year; empty means no limit."
     )
     is_active = models.BooleanField(default=True)
+    notice_days = models.PositiveSmallIntegerField(default=0, help_text="Days ahead an employee has to ask.")
+    max_days_per_request = models.DecimalField(
+        max_digits=4, decimal_places=1, null=True, blank=True, help_text="Longest single request; empty means none."
+    )
+    reason_required = models.BooleanField(default=False)
+    allowed_in_probation = models.BooleanField(default=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["tenant", "code"], name="uniq_leavetype_code_per_tenant")]
