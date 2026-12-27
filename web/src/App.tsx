@@ -15,6 +15,7 @@ import { Analytics, Appraisal, Hiring, Letters, Posh, Training } from "./pages/R
 import { Approvals } from "./pages/Approvals";
 import { Assets } from "./pages/Assets";
 import { MyLeave } from "./pages/MyLeave";
+import { Onboarding } from "./pages/Onboarding";
 import { Expenses } from "./pages/Expenses";
 import { Account } from "./pages/Account";
 import { OrgChartPage } from "./pages/OrgChartPage";
@@ -69,6 +70,7 @@ export function App() {
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/expenses" element={<Expenses />} />
           <Route path="/assets" element={<Assets />} />
+          <Route path="/onboarding" element={<Onboarding />} />
           <Route path="/account" element={<Account />} />
           <Route path="/org-chart" element={<OrgChartPage />} />
           <Route path="/payroll/reports" element={<PayrollReports />} />

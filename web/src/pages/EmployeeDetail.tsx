@@ -32,6 +32,7 @@ import {
 import type { Contact, Person } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { ExitPanel } from "../components/ExitPanel";
+import { ChecklistPanel } from "../components/ChecklistPanel";
 import { AssetsPanel } from "../components/AssetsPanel";
 import { PortalAccessPanel } from "../components/PortalAccessPanel";
 import { LoansPanel } from "../components/LoansPanel";
@@ -49,7 +50,7 @@ const KIND: Record<Contact["kind"], string> = {
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
 
-type TabKey = "profile" | "records" | "documents" | "leave" | "attendance" | "payroll" | "portal";
+type TabKey = "profile" | "records" | "documents" | "leave" | "attendance" | "payroll" | "portal" | "onboarding";
 const STATUS_TONE = { active: "good", notice: "warn", exited: "soft" } as const;
 const STATUS_TEXT = { active: "Active", notice: "On notice", exited: "Exited" } as const;
 
@@ -80,6 +81,7 @@ export function EmployeeDetail() {
       : []),
     ...(can("leave.view") ? [{ key: "leave" as TabKey, label: "Leave" }] : []),
     ...(can("attendance.view") ? [{ key: "attendance" as TabKey, label: "Attendance" }] : []),
+    ...(can("checklists.view") ? [{ key: "onboarding" as TabKey, label: "Onboarding" }] : []),
     ...(can("access.manage") ? [{ key: "portal" as TabKey, label: "Portal access" }] : []),
     ...(can("payroll.view") ? [{ key: "payroll" as TabKey, label: "Payroll" }] : []),
   ];
@@ -158,6 +160,7 @@ export function EmployeeDetail() {
         {tab === "documents" && <DocumentsPanel id={id} canManage={can("people.sensitive.manage")} />}
         {tab === "leave" && <LeaveBalancesPanel id={id} />}
         {tab === "portal" && <PortalAccessPanel id={id} />}
+        {tab === "onboarding" && <ChecklistPanel id={id} kind="onboarding" canManage={can("checklists.manage")} />}
         {tab === "attendance" && (
           <>
             <Link to={`/attendance/calendar?person=${id}`} className="inline-flex items-center gap-2 rounded-full border border-line-strong px-4 py-2.5 text-sm font-medium hover:bg-wash">
@@ -173,6 +176,9 @@ export function EmployeeDetail() {
           </div>
         )}
         {tab === "profile" && <ExitPanel id={id} canManage={can("people.manage")} canSeePay={can("payroll.view")} />}
+        {tab === "profile" && can("checklists.view") && p.status !== "active" && (
+          <ChecklistPanel id={id} kind="offboarding" canManage={can("checklists.manage")} />
+        )}
       </div>
     </div>
   );

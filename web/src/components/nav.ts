@@ -1,6 +1,7 @@
 import {
   Banknote,
   Laptop,
+  ListChecks,
   BarChart3,
   CheckSquare,
   FileText,
@@ -42,6 +43,7 @@ export const NAV: NavGroup[] = [
     items: [
       { to: "/employees", label: "People", needs: "people.view", icon: Users },
       { to: "/org-chart", label: "Org chart", needs: "people.view", icon: Network },
+      { to: "/onboarding", label: "Onboarding", needs: "checklists.view", icon: ListChecks },
       { to: "/assets", label: "Equipment", needs: "assets.view", icon: Laptop },
       { to: "/roster", label: "Roster", needs: "roster.view", icon: Network },
     ],
@@ -97,6 +99,7 @@ const SECTION: Record<string, { group: string; label: string }> = {
   approvals: { group: "Overview", label: "Approvals" },
   expenses: { group: "Pay", label: "Expenses" },
   assets: { group: "People", label: "Equipment" },
+  onboarding: { group: "People", label: "Onboarding" },
   "org-chart": { group: "People", label: "Org chart" },
   dashboard: { group: "Overview", label: "Dashboard" },
   employees: { group: "People", label: "People" },

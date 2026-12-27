@@ -12,6 +12,7 @@ layers =
     apps.payroll
     apps.expenses
     apps.assets
+    apps.checklists
     apps.talent
     apps.attendance
     apps.leave

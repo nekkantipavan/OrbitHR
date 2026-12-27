@@ -1616,3 +1616,53 @@ describe("self-service", () => {
     await waitFor(() => expect(posts[0]).toContain('"leave_type":"t1"'));
   });
 });
+
+describe("checklists", () => {
+  it("starts an onboarding checklist and ticks a task", async () => {
+    const calls: string[] = [];
+    let started = false;
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me"))
+        return {
+          body: {
+            ...me,
+            permissions: [
+              "people.view",
+              "checklists.view",
+              "checklists.manage",
+            ],
+          },
+        };
+      if (url.endsWith("/people/p1")) return { body: person() };
+      if (url.endsWith("/people/p1/contacts")) return { body: [] };
+      if (url.includes("/people/p1/checklist") && init?.method === "POST") {
+        started = true;
+        calls.push("start");
+        return { status: 201, body: {} };
+      }
+      if (url.includes("/people/p1/checklist"))
+        return {
+          body: {
+            kind: "onboarding",
+            tasks: started
+              ? [{ id: "k1", title: "Issue equipment", done_on: null }]
+              : [],
+          },
+        };
+      if (url.endsWith("/checklist-tasks/k1/toggle")) {
+        calls.push("toggle");
+        return { body: {} };
+      }
+      return { status: 404 };
+    });
+    renderApp("/employees/p1?tab=onboarding");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Start onboarding checklist" }),
+    );
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Issue equipment" }),
+    );
+    await waitFor(() => expect(calls).toEqual(["start", "toggle"]));
+  });
+});

@@ -785,3 +785,55 @@ export function useAskLeave() {
     onSuccess: () => client.invalidateQueries({ queryKey: ["my-leave"] }),
   });
 }
+
+export type ChecklistKind = "onboarding" | "offboarding";
+export type ChecklistTask = { id: string; title: string; done_on: string | null };
+export function useChecklist(personId: string, kind: ChecklistKind, enabled = true) {
+  return useQuery({
+    queryKey: ["checklist", personId, kind],
+    enabled,
+    queryFn: () => api<{ kind: string; tasks: ChecklistTask[] }>(`/people/${personId}/checklist?kind=${kind}`),
+  });
+}
+export function useStartChecklist(personId: string, kind: ChecklistKind) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api(`/people/${personId}/checklist`, { method: "POST", body: { kind } }),
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ["checklist"] }), client.invalidateQueries({ queryKey: ["checklist-desk"] })]),
+  });
+}
+export function useToggleTask() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<ChecklistTask>(`/checklist-tasks/${id}/toggle`, { method: "POST", body: {} }),
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ["checklist"] }), client.invalidateQueries({ queryKey: ["checklist-desk"] })]),
+  });
+}
+export function useChecklistDesk(kind: ChecklistKind, enabled = true) {
+  return useQuery({
+    queryKey: ["checklist-desk", kind],
+    enabled,
+    queryFn: () => api<{ person: { id: string; employee_code: string; name: string }; done: number; total: number }[]>(`/checklists?kind=${kind}`),
+  });
+}
+export function useTemplates(kind: ChecklistKind, enabled = true) {
+  return useQuery({
+    queryKey: ["checklist-templates", kind],
+    enabled,
+    queryFn: () => api<{ id: string; kind: string; title: string }[]>(`/checklist-templates?kind=${kind}`),
+  });
+}
+export function useAddTemplate() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { kind: ChecklistKind; title: string }) => api("/checklist-templates", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["checklist-templates"] }),
+  });
+}
+export function useRemoveTemplate() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/checklist-templates/${id}`, { method: "DELETE" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["checklist-templates"] }),
+  });
+}

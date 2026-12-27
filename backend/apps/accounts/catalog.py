@@ -30,6 +30,8 @@ PERMISSIONS = {
     "expenses.approve": "Approve, reject and mark expense claims paid",
     "assets.view": "View company equipment and who holds it",
     "assets.manage": "Add equipment, issue it to employees and take it back",
+    "checklists.view": "View onboarding and offboarding checklists",
+    "checklists.manage": "Start checklists, tick tasks and edit the templates",
     "hiring.view": "View job openings and candidates",
     "hiring.manage": "Manage job openings and candidates",
     "training.view": "View training sessions and attendance",
