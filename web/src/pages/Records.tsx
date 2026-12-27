@@ -204,6 +204,9 @@ interface Figures {
   by_plant: { name: string; count: number }[];
   by_department: { name: string; count: number }[];
   by_type: { name: string; count: number }[];
+  by_gender?: { name: string; count: number }[];
+  by_tenure?: { name: string; count: number }[];
+  monthly?: { month: string; joined: number; left: number }[];
 }
 
 export function Analytics() {
@@ -213,7 +216,7 @@ export function Analytics() {
     <div className="max-w-5xl space-y-5">
       <PageHeader title="Analytics" subtitle={d ? `${d.headcount} people today. ${d.joined_last_year} joined and ${d.left_last_year} left in the past year.` : ""} />
       {d &&
-        ([["By plant", d.by_plant], ["By department", d.by_department], ["By type", d.by_type]] as const).map(([title, rows]) => (
+        ([["By plant", d.by_plant], ["By department", d.by_department], ["By type", d.by_type], ["By gender", d.by_gender ?? []], ["By time with the company", d.by_tenure ?? []]] as const).map(([title, rows]) => (
           <Panel key={title} title={title}>
             <ul className="space-y-2 text-sm">
               {rows.map((r) => (
@@ -229,6 +232,28 @@ export function Analytics() {
             </ul>
           </Panel>
         ))}
+      {d?.monthly && (
+        <Panel title="Joined and left, last six months">
+          <table className="w-full text-left text-sm tabular-nums">
+            <thead>
+              <tr className="text-ink-soft">
+                <th className="py-1 font-medium">Month</th>
+                <th className="py-1 font-medium">Joined</th>
+                <th className="py-1 font-medium">Left</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.monthly.map((m) => (
+                <tr key={m.month} className="border-t border-line">
+                  <td className="py-1">{m.month}</td>
+                  <td className="py-1">{m.joined}</td>
+                  <td className="py-1">{m.left}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      )}
     </div>
   );
 }

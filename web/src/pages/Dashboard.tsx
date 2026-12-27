@@ -1,5 +1,7 @@
-import { Banknote, CalendarOff, Clock, Users } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Banknote, Briefcase, CalendarOff, Clock, UserPlus, Users } from "lucide-react";
 import { Link } from "react-router-dom";
+import { api } from "../api/client";
 import { useDaily, useLeaveRequests, useMe, usePayrollRuns, usePeople } from "../api/hooks";
 import { usePlantChoice } from "../components/PlantSelect";
 import { Avatar, PageHeader, Pill, Select, StatCard } from "../components/ui";
@@ -30,6 +32,13 @@ export function Dashboard() {
   const pending = useLeaveRequests("pending");
   const approved = useLeaveRequests("approved");
   const runs = usePayrollRuns();
+  const figures = useQuery({
+    queryKey: ["analytics"],
+    enabled: can("people.view"),
+    queryFn: () => api<{ monthly?: { joined: number; left: number }[]; open_positions?: number | null }>("/analytics"),
+  });
+  const thisMonth = figures.data?.monthly?.at(-1);
+  const openPositions = figures.data?.open_positions;
 
   const summary = daily.data?.summary ?? {};
   const counted = ORDER.map((k) => ({ key: k, n: summary[k] ?? 0 })).filter((x) => x.n > 0);
@@ -82,6 +91,31 @@ export function Dashboard() {
             value={pending.data?.length ?? "–"}
             tag={`${outToday.length} out today`}
             footer={<Link className="underline" to="/leave">Open leave</Link>}
+            tone="neutral"
+          />
+        )}
+        {thisMonth && (
+          <StatCard
+            index={5}
+            icon={UserPlus}
+            title="Joined this month"
+            hint="Movement"
+            tint="blue"
+            value={thisMonth.joined}
+            tag={`${thisMonth.left} left`}
+            footer={<Link className="underline" to="/analytics">Open analytics</Link>}
+            tone="neutral"
+          />
+        )}
+        {typeof openPositions === "number" && (
+          <StatCard
+            index={6}
+            icon={Briefcase}
+            title="Open positions"
+            hint="Hiring"
+            tint="mint"
+            value={openPositions}
+            footer={<Link className="underline" to="/hiring">Open hiring</Link>}
             tone="neutral"
           />
         )}

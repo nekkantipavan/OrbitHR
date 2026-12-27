@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Dashboard cards for joins this month and open positions; analytics by gender, time with the company and six months of joins and exits. Change Log row still to be copied into the Build Plan | Reference-screen gap |
 | 28 Dec 2026 | People list filters by plant, department, status and probation. Change Log row still to be copied into the Build Plan | Reference-screen gap |
 | 28 Dec 2026 | Resignation with approval: employee sends or withdraws it, HR accepts (records the exit) or rejects; shows in Approvals (`/me/resignation`, `/resignations`, new table). Change Log row still to be copied into the Build Plan | Exit workflow gap |
 | 28 Dec 2026 | Comp-off for work on a day off or holiday, given by someone else, adds to leave balance (`/attendance/comp-off`, new table). Change Log row still to be copied into the Build Plan | Comp-off gap |

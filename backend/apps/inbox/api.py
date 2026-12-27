@@ -3,7 +3,7 @@
 from collections import Counter
 from datetime import timedelta
 
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
@@ -19,6 +19,7 @@ from apps.leave.models import LeaveRequest
 from apps.payroll.models import PayrollRun
 from apps.people.models import Employment, Resignation
 from apps.people.selectors import visible_people
+from apps.talent.models import Opening
 
 
 class Approvals(APIView):
@@ -79,9 +80,40 @@ class Analytics(APIView):
         def counted(names):
             return [{"name": n, "count": c} for n, c in sorted(Counter(names).items())]
 
+        def tenure(person):
+            if not person.joined_on:
+                return "Not recorded"
+            years = (on - person.joined_on).days / 365.25
+            return "Under 1 year" if years < 1 else "1 to 5 years" if years < 5 else "5 years or more"
+
+        order = ["Under 1 year", "1 to 5 years", "5 years or more", "Not recorded"]
+        lengths = Counter(tenure(j.person) for j in jobs)
+
+        month, months = on.replace(day=1), []
+        for _ in range(6):
+            months.append(month)
+            month = (month - timedelta(days=1)).replace(day=1)
+        monthly = [
+            {
+                "month": f"{m:%Y-%m}",
+                "joined": people.filter(joined_on__year=m.year, joined_on__month=m.month, joined_on__lte=on).count(),
+                "left": people.filter(exited_on__year=m.year, exited_on__month=m.month, exited_on__lte=on).count(),
+            }
+            for m in reversed(months)
+        ]
+
+        open_positions = None  # only for logins that may see hiring
+        if "hiring.view" in permissions_for(request.user):
+            openings = in_plants(Opening.objects.filter(status=Opening.Status.OPEN), request.user)
+            open_positions = openings.aggregate(t=Sum("positions"))["t"] or 0
+
         return Response(
             {
                 "on": on,
+                "by_gender": counted(j.person.gender or "Not recorded" for j in jobs),
+                "by_tenure": [{"name": n, "count": lengths[n]} for n in order if lengths[n]],
+                "monthly": monthly,
+                "open_positions": open_positions,
                 "headcount": len(jobs),
                 "by_plant": counted(j.plant.name for j in jobs),
                 "by_department": counted(j.org_unit.name if j.org_unit else "No department" for j in jobs),
