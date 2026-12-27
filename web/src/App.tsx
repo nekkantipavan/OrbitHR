@@ -15,6 +15,9 @@ import { Analytics, Appraisal, Hiring, Letters, Posh, Training } from "./pages/R
 import { Approvals } from "./pages/Approvals";
 import { Assets } from "./pages/Assets";
 import { MyLeave } from "./pages/MyLeave";
+import { Help } from "./pages/Help";
+import { Helpdesk } from "./pages/Helpdesk";
+import { Announcements } from "./pages/Announcements";
 import { Onboarding } from "./pages/Onboarding";
 import { Expenses } from "./pages/Expenses";
 import { Account } from "./pages/Account";
@@ -57,6 +60,9 @@ export function App() {
           <Route path="/attendance/overtime" element={<Overtime />} />
           <Route path="/settings/attendance" element={<AttendanceSettings />} />
           <Route path="/my-leave" element={<MyLeave />} />
+          <Route path="/help" element={<Help />} />
+          <Route path="/helpdesk" element={<Helpdesk />} />
+          <Route path="/announcements" element={<Announcements />} />
           <Route path="/leave" element={<Leave />} />
           <Route path="/settings/leave" element={<LeaveSettings />} />
           <Route path="/payroll" element={<Payroll />} />

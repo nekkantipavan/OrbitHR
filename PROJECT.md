@@ -60,7 +60,7 @@ Settings: leave rules (reason required, block in probation, minimum notice, maxi
 - Pilot plants, go-live date, devices in use.
 - The newer screens (org chart to POSH) were checked in a real browser at desktop and phone widths on 27 Dec 2026 with demo data: layouts hold; the one fault found (dropdowns inside forms sitting beside their label) is fixed. Not checked with real pilot data.
 - Hiring, training, appraisal, letters, POSH: these are first versions built without a written specification. Confirm the fields, stages, rating scale, letter wording, and who sits on the POSH committee. An HR administrator can grant the committee role (it is audited); decide whether that is acceptable.
-- Not built: notifications, documents beyond employee files and letters, helpdesk, announcements, appraisal self-review. (Expense receipts and training certificates are built.)
+- Not built: notifications, documents beyond employee files and letters, appraisal self-review. (Expense receipts and training certificates are built.)
 - Expenses: categories, limits, whether a receipt is required, and whether claims are paid with salary (today they are only marked paid; receipts cannot be attached yet).
 - TDS: slabs, standard deduction, rebate limit and cess are entered as a rule; have an accountant check them and a sample payslip before real use. Not built: surcharge, old-regime investment declarations, income from a previous employer or from months paid outside this system, Form 16 and the quarterly return.
 - Bonus and gratuity: the pilot's rate, ceilings and qualifying periods (entered as rules), and whether they are paid through a payroll run or separately (today reports only). Bonus counts a month only when basic and dearness pay are within the eligibility wage.
@@ -91,6 +91,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Helpdesk and announcements: new `comms` app, employees raise and follow tickets (Help), HR answers with internal notes and status/priority (Helpdesk), plant-aware notices | Both greytHR and Keka have a helpdesk; answers the slow-support complaint |
 | 28 Dec 2026 | Onboarding and offboarding checklists: new `checklists` app, templates (starting rows for a new company), per-person tasks, Onboarding tab and desk page, exit checklist on the profile | Reference onboarding desk and exit screens |
 | 28 Dec 2026 | Personal details on the profile: middle and display name, work and personal email, work phone, marital status, nationality, mother tongue, home state, T-shirt size, addresses, background | Reference employee page |
 | 28 Dec 2026 | Employment record on the profile: probation end, reports to, direct reports, quick links; My leave page for logins linked to an employee | Owner's reference screens; staff self-service |

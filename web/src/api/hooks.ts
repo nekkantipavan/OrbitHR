@@ -837,3 +837,79 @@ export function useRemoveTemplate() {
     onSuccess: () => client.invalidateQueries({ queryKey: ["checklist-templates"] }),
   });
 }
+
+export type TicketNote = { id: string; author: string; body: string; internal: boolean; created_at: string };
+export type Ticket = {
+  id: string;
+  person: { id: string; employee_code: string; name: string };
+  category: string;
+  subject: string;
+  body: string;
+  status: "open" | "in_progress" | "resolved" | "closed";
+  priority: "low" | "normal" | "high";
+  created_at: string;
+  resolved_at: string | null;
+  notes?: TicketNote[];
+};
+export function useMyTickets(enabled: boolean) {
+  return useQuery({ queryKey: ["my-tickets"], enabled, queryFn: () => api<Ticket[]>("/me/tickets") });
+}
+export function useMyTicket(id: string | null) {
+  return useQuery({ queryKey: ["my-ticket", id], enabled: !!id, queryFn: () => api<Ticket>(`/me/tickets/${id}`) });
+}
+export function useRaiseTicket() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api("/me/tickets", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["my-tickets"] }),
+  });
+}
+export function useReplyMine(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: string) => api(`/me/tickets/${id}/notes`, { method: "POST", body: { body } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["my-ticket", id] }),
+  });
+}
+export function useTicketDesk(status: string) {
+  return useQuery({ queryKey: ["tickets", status], queryFn: () => api<Ticket[]>(`/tickets${status ? `?status=${status}` : ""}`) });
+}
+export function useTicket(id: string | null) {
+  return useQuery({ queryKey: ["ticket", id], enabled: !!id, queryFn: () => api<Ticket>(`/tickets/${id}`) });
+}
+export function useUpdateTicket(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api(`/tickets/${id}`, { method: "PATCH", body }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["tickets"] });
+      client.invalidateQueries({ queryKey: ["ticket", id] });
+    },
+  });
+}
+export function useAnswerTicket(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { body: string; internal: boolean }) => api(`/tickets/${id}/notes`, { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["ticket", id] }),
+  });
+}
+
+export type Announcement = { id: string; title: string; body: string; starts_on: string | null; ends_on: string | null; plant: string | null; created_at: string };
+export function useAnnouncements(all = false) {
+  return useQuery({ queryKey: ["announcements", all], queryFn: () => api<Announcement[]>(`/announcements${all ? "?all=1" : ""}`) });
+}
+export function usePostAnnouncement() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api("/announcements", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["announcements"] }),
+  });
+}
+export function useRemoveAnnouncement() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/announcements/${id}`, { method: "DELETE" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["announcements"] }),
+  });
+}

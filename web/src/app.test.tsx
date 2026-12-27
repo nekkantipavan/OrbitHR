@@ -1666,3 +1666,43 @@ describe("checklists", () => {
     await waitFor(() => expect(calls).toEqual(["start", "toggle"]));
   });
 });
+
+describe("helpdesk", () => {
+  it("lets an employee raise a question", async () => {
+    const posts: string[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, person_id: "p1", permissions: [] } };
+      if (url.endsWith("/me/tickets") && init?.method === "POST") {
+        posts.push(String(init.body));
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/me/tickets")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/help");
+    const user = userEvent.setup();
+    await screen.findByText("You have not asked anything yet.");
+    await user.type(screen.getByLabelText("Subject"), "Wrong PF");
+    await user.click(screen.getByRole("button", { name: "Send to HR" }));
+    await waitFor(() => expect(posts[0]).toContain('"subject":"Wrong PF"'));
+  });
+
+  it("shows HR the open tickets", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["helpdesk.view", "helpdesk.manage"] } };
+      if (url.includes("/tickets?status=open"))
+        return {
+          body: [
+            {
+              id: "t1", person: { id: "p1", employee_code: "E1", name: "Asha Rao" }, category: "Payroll", subject: "Wrong PF",
+              body: "x", status: "open", priority: "high", created_at: "2025-01-02T00:00:00Z", resolved_at: null,
+            },
+          ],
+        };
+      return { status: 404 };
+    });
+    renderApp("/helpdesk");
+    expect(await screen.findByText("Wrong PF")).toBeInTheDocument();
+    expect(screen.getByText("High")).toBeInTheDocument();
+  });
+});
