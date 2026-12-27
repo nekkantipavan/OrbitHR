@@ -177,7 +177,7 @@ Not yet: see 6.4.
 
 `POST /people/<id>/exit` closes the open job the day after the last working day and marks the person exited, or on notice if the day is still to come. `GET /people/<id>/settlement` (`payroll.view`) shows gratuity, loans owed and leave left.
 
-`expenses_expenseclaim` (`/expense-claims`, `/{id}/decide`, `/{id}/paid`; a second person decides) and `GET /approvals`, one list of pending leave, corrections, claims and payroll runs that this login may decide. Layers: `expenses` sits above attendance, `inbox` on top.
+`expenses_expenseclaim` (`/expense-claims`, `/{id}/decide`, `/{id}/paid`, `/{id}/receipt` for one private PDF, PNG or JPG up to 5 MB, replaceable while pending, stored under `receipts/<company>/` with a random name; a second person decides) and `GET /approvals`, one list of pending leave, corrections, claims and payroll runs that this login may decide. Layers: `expenses` sits above attendance, `inbox` on top.
 
 `apps/talent` holds openings, candidates, training, appraisal, letter templates and POSH complaints (tables `talent_*`), plant- or person-scoped. POSH fields are encrypted and need `posh.manage`, held by the `posh_committee` role, not `hr_admin`. Letters replace a fixed set of `{placeholders}` and print with reportlab. `GET /analytics` gives headcount and movement.
 

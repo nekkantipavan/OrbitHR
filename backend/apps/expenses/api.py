@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -10,6 +11,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import PermissionByMethod
 from apps.core import audit
+from apps.people.document_serializers import MAX_BYTES, detect
 from apps.people.models import Person
 from apps.people.selectors import get_visible_person, visible_people
 
@@ -34,6 +36,8 @@ def claim_json(c: ExpenseClaim) -> dict:
         "description": c.description,
         "status": c.status,
         "requested_by_id": str(c.requested_by_id),
+        "has_receipt": bool(c.receipt),
+        "receipt_name": c.receipt_name,
     }
 
 
@@ -103,4 +107,42 @@ class ClaimPaid(APIView):
         claim.status = ExpenseClaim.Status.PAID
         claim.save()
         _audit(request, "paid", claim)
+        return Response(claim_json(claim))
+
+
+class ClaimReceipt(APIView):
+    """One receipt (PDF, PNG or JPG, up to 5 MB) per claim. Private: served only through this permission check."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "expenses.view", "POST": "expenses.request"}
+
+    def get(self, request, pk):
+        claim = get_object_or_404(visible_claims(request.user), pk=pk)
+        if not claim.receipt:
+            raise Http404
+        response = FileResponse(
+            claim.receipt.open("rb"), as_attachment=True, filename=claim.receipt_name, content_type=claim.receipt_type
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    @transaction.atomic
+    def post(self, request, pk):
+        claim = _locked(request, pk)
+        if claim.status != ExpenseClaim.Status.PENDING:
+            raise serializers.ValidationError({"detail": "A decided claim cannot change its receipt."})
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise serializers.ValidationError({"file": "Choose a file."})
+        if upload.size > MAX_BYTES:
+            raise serializers.ValidationError({"file": "The file is larger than 5 MB."})
+        content_type = detect(upload)
+        old_name = claim.receipt.name
+        claim.receipt.save(upload.name, upload, save=False)
+        claim.receipt_name, claim.receipt_type = upload.name[:255], content_type
+        claim.save()
+        if old_name and old_name != claim.receipt.name:
+            claim.receipt.storage.delete(old_name)
+        _audit(request, "receipt", claim)
         return Response(claim_json(claim))

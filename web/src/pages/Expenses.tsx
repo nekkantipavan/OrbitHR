@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useAddClaim, useClaimAction, useClaims, useMe, usePeople } from "../api/hooks";
+import { useAddClaim, useAttachReceipt, useClaimAction, useClaims, useMe, usePeople } from "../api/hooks";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { PageHeader, Pill, Select } from "../components/ui";
 import { rupees } from "../lib/money";
@@ -11,12 +11,13 @@ export function Expenses() {
   const can = (p: string) => me?.permissions.includes(p) ?? false;
   const claims = useClaims(can("expenses.view"));
   const act = useClaimAction();
+  const attach = useAttachReceipt();
   return (
     <div className="max-w-5xl space-y-5">
       <PageHeader title="Expenses" subtitle="Claims are entered here, approved by someone else, then marked paid." />
       {can("expenses.request") && <AddClaim />}
       <Panel title="Claims">
-        <FormError message={claims.error?.message ?? act.error?.message} />
+        <FormError message={claims.error?.message ?? act.error?.message ?? attach.error?.message} />
         {claims.data?.length === 0 && <p className="text-sm text-ink-soft">No claims yet.</p>}
         <ul className="divide-y divide-line text-sm">
           {(claims.data ?? []).map((c) => (
@@ -30,7 +31,28 @@ export function Expenses() {
                   {c.description && `: ${c.description}`}
                 </span>
               </span>
-              <span className="flex items-center gap-3">
+              <span className="flex flex-wrap items-center gap-3">
+                {c.has_receipt && (
+                  <a className="underline" href={`/api/v1/expense-claims/${c.id}/receipt`}>
+                    Receipt
+                  </a>
+                )}
+                {can("expenses.request") && c.status === "pending" && (
+                  <label className="cursor-pointer underline">
+                    {c.has_receipt ? "Replace receipt" : "Attach receipt"}
+                    <span className="sr-only"> for {c.person.name}</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) attach.mutate({ id: c.id, file });
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
                 <Pill tone={TONE[c.status]}>{c.status.charAt(0).toUpperCase() + c.status.slice(1)}</Pill>
                 {can("expenses.approve") && c.status === "pending" && c.requested_by_id !== me?.id && (
                   <>

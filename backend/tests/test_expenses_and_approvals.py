@@ -79,3 +79,55 @@ def test_the_approvals_list_shows_what_waits_for_you_and_not_your_own(acme, worl
     assert all(x["who"] == "E1 Asha" for x in items)
     make_user(acme, "view", roles=("viewer",))
     assert logged_in_client(acme, "view").get(f"{API}/approvals").json()["items"] == []
+
+
+# ---- receipts -------------------------------------------------------------------------------------------------
+
+PDF = b"%PDF-1.4\n%receipt\n"
+
+
+@pytest.fixture
+def private_files(settings, tmp_path):
+    settings.MEDIA_ROOT = str(tmp_path / "files")
+    return tmp_path / "files"
+
+
+def upload(client, url, name="bill.pdf", content=PDF):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    return client.post(url, {"file": SimpleUploadedFile(name, content)}, format="multipart")
+
+
+def test_a_receipt_is_attached_to_a_pending_claim_and_downloaded_with_permission(acme, world, private_files):
+    made = claim(world).json()
+    url = f"{API}/expense-claims/{made['id']}/receipt"
+    assert made["has_receipt"] is False
+    assert world["hr"].get(url).status_code == 404  # nothing attached yet
+    assert upload(world["hr"], url, "bill.exe").status_code == 400
+    assert upload(world["hr"], url, "bill.pdf", b"not a pdf at all").status_code == 400
+    assert upload(world["hr"], url, "big.pdf", PDF + b"0" * (5 * 1024 * 1024)).status_code == 400
+    attached = upload(world["hr"], url)
+    assert (
+        attached.status_code == 200 and attached.json()["has_receipt"] and attached.json()["receipt_name"] == "bill.pdf"
+    )
+    got = world["boss"].get(url)
+    assert got.status_code == 200 and b"".join(got.streaming_content) == PDF
+    assert got["X-Content-Type-Options"] == "nosniff" and "attachment" in got["Content-Disposition"]
+    assert all(str(made["id"]) not in p.name for p in private_files.rglob("*") if p.is_file())  # random names on disk
+    listed = world["hr"].get(f"{API}/expense-claims").json()
+    assert listed[0]["has_receipt"] is True
+    # replacing removes the old file
+    assert upload(world["hr"], url, "second.pdf", PDF + b"2").status_code == 200
+    assert len([p for p in private_files.rglob("*") if p.is_file()]) == 1
+    # once decided, the receipt is part of the record
+    world["boss"].post(f"{API}/expense-claims/{made['id']}/decide", {"decision": "approve"}, format="json")
+    assert upload(world["hr"], url).status_code == 400
+
+
+def test_a_receipt_follows_plant_scope_and_is_audited(acme, world, private_files):
+    made = claim(world).json()
+    url = f"{API}/expense-claims/{made['id']}/receipt"
+    upload(world["hr"], url)
+    with tenant_context(acme.id):
+        assert AuditLog.objects.filter(action="expenses.claim.receipt").count() == 1
+    assert upload(world["hr"], f"{API}/expense-claims/00000000-0000-0000-0000-000000000000/receipt").status_code == 404

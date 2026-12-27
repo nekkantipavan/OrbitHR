@@ -529,6 +529,7 @@ export function useSettlement(personId: string, enabled: boolean) {
 export type Claim = {
   id: string; person: { id: string; employee_code: string; name: string }; spent_on: string; category: string;
   amount: string; description: string; status: "pending" | "approved" | "rejected" | "paid"; requested_by_id: string;
+  has_receipt?: boolean; receipt_name?: string;
 };
 export function useClaims(enabled: boolean) {
   return useQuery({ queryKey: ["claims"], enabled, queryFn: () => api<Claim[]>("/expense-claims") });
@@ -538,6 +539,17 @@ export function useAddClaim() {
   return useMutation({
     mutationFn: (body: { person: string; spent_on: string; category: string; amount: string; description: string }) =>
       api<Claim>("/expense-claims", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["claims"] }),
+  });
+}
+export function useAttachReceipt() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) => {
+      const body = new FormData();
+      body.append("file", file);
+      return api<Claim>(`/expense-claims/${id}/receipt`, { method: "POST", body });
+    },
     onSuccess: () => client.invalidateQueries({ queryKey: ["claims"] }),
   });
 }

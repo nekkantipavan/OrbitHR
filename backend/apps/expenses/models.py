@@ -1,7 +1,16 @@
+import uuid
+from pathlib import PurePosixPath
+
 from django.db import models
 
 from apps.people.models import Person
 from common.models import TenantModel
+
+
+def receipt_path(instance, filename):
+    """Random name inside the company's own folder: the uploaded name is never used on disk."""
+    ext = PurePosixPath(filename).suffix.lower()
+    return f"receipts/{instance.tenant_id}/{uuid.uuid4().hex}{ext}"
 
 
 class ExpenseClaim(TenantModel):
@@ -22,6 +31,9 @@ class ExpenseClaim(TenantModel):
     requested_by_id = models.UUIDField()
     decided_by_id = models.UUIDField(null=True, blank=True)
     decided_at = models.DateTimeField(null=True, blank=True)
+    receipt = models.FileField(upload_to=receipt_path, max_length=255, blank=True)
+    receipt_name = models.CharField(max_length=255, blank=True)
+    receipt_type = models.CharField(max_length=60, blank=True)
 
     class Meta:
         ordering = ["-spent_on", "-created_at"]

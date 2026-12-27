@@ -1346,6 +1346,30 @@ describe("payroll", () => {
     await waitFor(() => expect(posts).toEqual([{ decision: "approve" }]));
   });
 
+  it("attaches a receipt to a pending claim and links the one already there", async () => {
+    const uploads: string[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["expenses.view", "expenses.request"]) };
+      if (url.endsWith("/expense-claims/c1/receipt") && init?.method === "POST") {
+        uploads.push((init.body as FormData).get("file") instanceof File ? "file" : "none");
+        return { body: {} };
+      }
+      if (url.endsWith("/expense-claims")) {
+        const base = { person: { id: "p1", employee_code: "E1", name: "Asha" }, spent_on: "2025-01-10", category: "Travel", amount: "450.00", description: "", status: "pending", requested_by_id: "someone" };
+        return { body: [{ ...base, id: "c1" }, { ...base, id: "c2", has_receipt: true, receipt_name: "bill.pdf" }] };
+      }
+      return { body: { count: 0, next: null, previous: null, results: [] } };
+    });
+    renderApp("/expenses");
+    const user = userEvent.setup();
+    await screen.findByRole("link", { name: "Receipt" });
+    expect(screen.getByRole("link", { name: "Receipt" })).toHaveAttribute("href", "/api/v1/expense-claims/c2/receipt");
+    const inputs = document.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    expect(inputs).toHaveLength(2);
+    await user.upload(inputs[0], new File(["%PDF-1.4"], "bill.pdf", { type: "application/pdf" }));
+    await waitFor(() => expect(uploads).toEqual(["file"]));
+  });
+
   it("adds a job opening, leaving empty boxes out, and moves a candidate along", async () => {
     const calls: unknown[] = [];
     mockApi((url, init) => {
