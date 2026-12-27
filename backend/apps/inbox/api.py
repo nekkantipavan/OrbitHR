@@ -17,7 +17,7 @@ from apps.attendance.models import Regularisation
 from apps.expenses.models import ExpenseClaim
 from apps.leave.models import LeaveRequest
 from apps.payroll.models import PayrollRun
-from apps.people.models import Employment
+from apps.people.models import Employment, Resignation
 from apps.people.selectors import visible_people
 
 
@@ -49,6 +49,9 @@ class Approvals(APIView):
         if "expenses.approve" in may:
             for r in waiting(ExpenseClaim):
                 add("expense", r, who(r.person), f"{r.category}, Rs. {r.amount}", "/expenses")
+        if "people.manage" in may:
+            for r in waiting(Resignation):
+                add("resignation", r, who(r.person), f"Resignation, last day {r.last_working_day}", "/resignations")
         if "payroll.approve" in may:
             runs = in_plants(PayrollRun.objects.filter(status="draft", generated_at__isnull=False), user)
             for run in runs.exclude(created_by_id=user.id).exclude(generated_by_id=user.id).select_related("plant"):

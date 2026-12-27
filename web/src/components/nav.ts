@@ -45,6 +45,8 @@ export const NAV: NavGroup[] = [
     items: [
       { to: "/employees", label: "People", needs: "people.view", icon: Users },
       { to: "/org-chart", label: "Org chart", needs: "people.view", icon: Network },
+      { to: "/resignation", label: "Resign", needs: "self", icon: FileText },
+      { to: "/resignations", label: "Resignations", needs: "people.manage", icon: FileText },
       { to: "/onboarding", label: "Onboarding", needs: "checklists.view", icon: ListChecks },
       { to: "/assets", label: "Equipment", needs: "assets.view", icon: Laptop },
       { to: "/roster", label: "Roster", needs: "roster.view", icon: Network },
@@ -108,6 +110,8 @@ const SECTION: Record<string, { group: string; label: string }> = {
   assets: { group: "People", label: "Equipment" },
   onboarding: { group: "People", label: "Onboarding" },
   "org-chart": { group: "People", label: "Org chart" },
+  resignation: { group: "People", label: "Resign" },
+  resignations: { group: "People", label: "Resignations" },
   dashboard: { group: "Overview", label: "Dashboard" },
   employees: { group: "People", label: "People" },
   roster: { group: "People", label: "Roster" },

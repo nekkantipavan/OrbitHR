@@ -3,7 +3,7 @@ import { useApprovals } from "../api/hooks";
 import { FormError, Panel } from "../components/Form";
 import { PageHeader, Pill } from "../components/ui";
 
-const KIND: Record<string, string> = { leave: "Leave", attendance: "Attendance", expense: "Expense", payroll: "Payroll" };
+const KIND: Record<string, string> = { resignation: "Resignation", leave: "Leave", attendance: "Attendance", expense: "Expense", payroll: "Payroll" };
 
 export function Approvals() {
   const approvals = useApprovals();

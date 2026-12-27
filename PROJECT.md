@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Resignation with approval: employee sends or withdraws it, HR accepts (records the exit) or rejects; shows in Approvals (`/me/resignation`, `/resignations`, new table). Change Log row still to be copied into the Build Plan | Exit workflow gap |
 | 28 Dec 2026 | Comp-off for work on a day off or holiday, given by someone else, adds to leave balance (`/attendance/comp-off`, new table). Change Log row still to be copied into the Build Plan | Comp-off gap |
 | 28 Dec 2026 | Year-end leave carry forward with a limit per leave type (`POST /leave-rollover`, new table). Change Log row still to be copied into the Build Plan | Year rollover gap |
 | 28 Dec 2026 | Leave types can require notice, a reason, a longest request and bar probation (migration); all off by default. Change Log row still to be copied into the Build Plan | Company leave policy |

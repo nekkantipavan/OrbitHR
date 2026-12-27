@@ -1,12 +1,16 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from . import login_link, record_views, views
+from . import login_link, record_views, resignation, views
 
 router = DefaultRouter(trailing_slash=False)
 router.register("people", views.PersonViewSet, basename="person")
 
 urlpatterns = [
+    path("me/resignation", resignation.MyResignation.as_view()),
+    path("me/resignation/withdraw", resignation.MyResignationWithdraw.as_view()),
+    path("resignations", resignation.ResignationList.as_view()),
+    path("resignations/<uuid:pk>/decide", resignation.ResignationDecide.as_view()),
     path("org-chart", views.OrgChart.as_view()),
     path("people/<uuid:person_id>/login", login_link.PersonLogin.as_view()),
     path("people/<uuid:person_id>/contacts", record_views.ContactList.as_view()),

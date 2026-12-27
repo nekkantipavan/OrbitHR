@@ -197,3 +197,27 @@ class PersonDocument(TenantModel):
     size = models.PositiveIntegerField()
     expires_on = models.DateField(null=True, blank=True)
     uploaded_by_id = models.UUIDField(null=True, blank=True)
+
+
+class Resignation(TenantModel):
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        APPROVED = "approved"
+        REJECTED = "rejected"
+        WITHDRAWN = "withdrawn"
+
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="resignations")
+    last_working_day = models.DateField()
+    reason = models.CharField(max_length=500, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    requested_by_id = models.UUIDField()
+    decided_by_id = models.UUIDField(null=True, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "person"], condition=models.Q(status="pending"), name="uniq_open_resignation"
+            )
+        ]
