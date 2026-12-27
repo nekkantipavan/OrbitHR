@@ -1346,6 +1346,26 @@ describe("payroll", () => {
     await waitFor(() => expect(posts).toEqual([{ decision: "approve" }]));
   });
 
+  it("attaches a certificate to a training attendance row", async () => {
+    const uploads: string[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["training.view", "training.manage"]) };
+      if (url.endsWith("/training-attendance/t1/certificate") && init?.method === "POST") {
+        uploads.push("file");
+        return { body: {} };
+      }
+      if (url.endsWith("/training-attendance")) return { body: [{ id: "t1", who: "E1 Asha", session_title: "Fire safety", completed: true, has_certificate: false }, { id: "t2", who: "E2 Ravi", session_title: "Fire safety", completed: true, has_certificate: true }] };
+      return { body: [] };
+    });
+    renderApp("/training");
+    const user = userEvent.setup();
+    const link = await screen.findByRole("link", { name: "Certificate" });
+    expect(link).toHaveAttribute("href", "/api/v1/training-attendance/t2/certificate");
+    const inputs = document.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    await user.upload(inputs[0], new File(["%PDF-1.4"], "c.pdf", { type: "application/pdf" }));
+    await waitFor(() => expect(uploads).toEqual(["file"]));
+  });
+
   it("attaches a receipt to a pending claim and links the one already there", async () => {
     const uploads: string[] = [];
     mockApi((url, init) => {

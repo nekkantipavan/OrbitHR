@@ -276,3 +276,5 @@ Domain and server are deferred until the app is about 30% built. Until then, a t
 - Tests first. Backend: pytest against a real PostgreSQL. Gateway: Go tests with the race detector. Web: Vitest and Testing Library.
 - CI (GitHub Actions) runs lint, import contracts, migration check and all tests on every push. **Written but not yet run on GitHub.**
 - Work goes on branches and reaches `main` through pull requests.
+
+**Training certificates:** `POST/GET /training-attendance/<id>/certificate` keep one private file per attendance row under `certificates/<company>/` with a random name (same type and size checks as documents and receipts); rows outside a login's plants answer 404.

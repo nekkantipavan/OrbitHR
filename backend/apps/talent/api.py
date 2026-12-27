@@ -4,7 +4,7 @@ from io import BytesIO
 from xml.sax.saxutils import escape
 
 from django.db import transaction
-from django.http import HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from reportlab.lib.pagesizes import A4
@@ -19,6 +19,7 @@ from apps.accounts.permissions import PermissionByAction, PermissionByMethod
 from apps.accounts.scope import require_company_wide, require_plant
 from apps.accounts.services import plant_scope
 from apps.core import audit
+from apps.people.document_serializers import MAX_BYTES, detect
 from apps.people.models import Employment
 from apps.people.selectors import get_visible_person, visible_people
 
@@ -145,11 +146,60 @@ class TrainingAttendanceViewSet(PersonRecordViewSet):
     area, audit_name, model = "training", "talent.attendance", TrainingAttendance
     serializer_class = model_serializer(
         TrainingAttendance,
-        ["session", "person", "completed", "who", "session_title"],
+        ["session", "person", "completed", "who", "session_title", "has_certificate", "certificate_name"],
         who=serializers.SerializerMethodField(),
         get_who=lambda self, row: who(row.person),
+        has_certificate=serializers.SerializerMethodField(),
+        get_has_certificate=lambda self, row: bool(row.certificate),
+        certificate_name=serializers.CharField(read_only=True),
         session_title=serializers.CharField(source="session.title", read_only=True),
     )
+
+
+class TrainingCertificate(APIView):
+    """One certificate (PDF, PNG or JPG, up to 5 MB) per attendance. Private: served only through this check."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "training.view", "POST": "training.manage"}
+
+    def _row(self, request, pk):
+        rows = TrainingAttendance.objects.filter(person_id__in=visible_people(request.user).values("pk"))
+        return get_object_or_404(rows, pk=pk)
+
+    def get(self, request, pk):
+        row = self._row(request, pk)
+        if not row.certificate:
+            raise Http404
+        response = FileResponse(
+            row.certificate.open("rb"),
+            as_attachment=True,
+            filename=row.certificate_name,
+            content_type=row.certificate_type,
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    @transaction.atomic
+    def post(self, request, pk):
+        row = self._row(request, pk)
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise serializers.ValidationError({"file": "Choose a file."})
+        if upload.size > MAX_BYTES:
+            raise serializers.ValidationError({"file": "The file is larger than 5 MB."})
+        content_type = detect(upload)
+        old_name = row.certificate.name
+        row.certificate.save(upload.name, upload, save=False)
+        row.certificate_name, row.certificate_type = upload.name[:255], content_type
+        row.save()
+        if old_name and old_name != row.certificate.name:
+            row.certificate.storage.delete(old_name)
+        audit.record(
+            actor=request.user, action="talent.attendance.certificate", object_type="talent.attendance",
+            object_id=row.id, changes={"person": row.person.employee_code},
+        )  # fmt: skip
+        return Response({"id": str(row.id), "has_certificate": True, "certificate_name": row.certificate_name})
 
 
 class AppraisalCycleViewSet(RecordViewSet):

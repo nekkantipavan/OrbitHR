@@ -107,3 +107,34 @@ def test_headcount_figures_respect_plant_limits(world):
     assert data["by_department"] == [{"name": "Production", "count": 1}]
     assert data["joined_last_year"] == 0 and data["left_last_year"] == 0
     assert world["local"].get(f"{API}/analytics?on=2025-01-31").json()["headcount"] == 0
+
+
+PDF = b"%PDF-1.4\n%certificate\n"
+
+
+def test_a_training_certificate_is_kept_privately_and_follows_plant_scope(world, settings, tmp_path):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    settings.MEDIA_ROOT = str(tmp_path / "files")
+    hr = world["hr"]
+    session = post(hr, "training-sessions", {"title": "Fire safety", "held_on": "2025-02-01", "hours": "2"}).json()
+    row = post(hr, "training-attendance", {"session": session["id"], "person": str(world["person"].id)}).json()
+    url = f"{API}/training-attendance/{row['id']}/certificate"
+    assert row["has_certificate"] is False
+    assert hr.get(url).status_code == 404
+
+    def send(client, name="cert.pdf", content=PDF):
+        return client.post(url, {"file": SimpleUploadedFile(name, content)}, format="multipart")
+
+    assert send(hr, "cert.exe").status_code == 400
+    assert send(hr, "cert.pdf", b"nope").status_code == 400
+    assert send(hr).json()["has_certificate"] is True
+    got = hr.get(url)
+    assert got.status_code == 200 and b"".join(got.streaming_content) == PDF
+    assert got["X-Content-Type-Options"] == "nosniff"
+    assert hr.get(f"{API}/training-attendance").json()[0]["has_certificate"] is True
+    assert send(hr, "second.pdf", PDF + b"2").status_code == 200
+    assert len([p for p in (tmp_path / "files").rglob("*") if p.is_file()]) == 1
+    # a login limited to another plant cannot see, download or replace it
+    assert world["local"].get(url).status_code == 404
+    assert send(world["local"]).status_code == 404

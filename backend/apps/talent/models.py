@@ -1,5 +1,8 @@
 """Hiring, training, appraisal, letter templates and POSH complaints."""
 
+import uuid
+from pathlib import PurePosixPath
+
 from django.db import models
 
 from apps.org.models import Plant
@@ -44,10 +47,18 @@ class TrainingSession(TenantModel):
     trainer = models.CharField(max_length=120, blank=True)
 
 
+def certificate_path(instance, filename):
+    """Random name inside the company's own folder: the uploaded name is never used on disk."""
+    return f"certificates/{instance.tenant_id}/{uuid.uuid4().hex}{PurePosixPath(filename).suffix.lower()}"
+
+
 class TrainingAttendance(TenantModel):
     session = models.ForeignKey(TrainingSession, on_delete=models.CASCADE, related_name="attendance")
     person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="trainings")
     completed = models.BooleanField(default=False)
+    certificate = models.FileField(upload_to=certificate_path, max_length=255, blank=True)
+    certificate_name = models.CharField(max_length=255, blank=True)
+    certificate_type = models.CharField(max_length=60, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["session", "person"], name="one_attendance_per_session")]

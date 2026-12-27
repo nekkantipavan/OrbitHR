@@ -69,6 +69,7 @@ export function Training() {
           { key: "completed", label: "Completed", type: "checkbox" },
         ]}
         line={(r) => `${s(r, "who")}: ${s(r, "session_title")}${r.completed ? ", completed" : ""}`}
+        attachment={{ name: "certificate", label: "Certificate", has: "has_certificate" }}
       />
     </div>
   );

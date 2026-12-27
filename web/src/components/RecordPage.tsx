@@ -20,6 +20,8 @@ export interface Section {
   line: (row: Row) => string;
   /** A field of each row that can be changed in place, such as a stage or a status. */
   change?: { key: string; label: string; options: string[] };
+  /** A private file kept with each row (PDF, PNG or JPG): served from `<path>/<id>/<name>`. */
+  attachment?: { name: string; label: string; has: string };
   canManage: boolean;
   hint?: string;
 }
@@ -35,13 +37,21 @@ function useList(path: string) {
 }
 
 /** A list with an add form: enough for simple company records. */
-export function RecordSection({ title, path, fields, line, change, canManage, hint }: Section) {
+export function RecordSection({ title, path, fields, line, change, attachment, canManage, hint }: Section) {
   const list = useList(path);
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: ["records"] });
   const add = useMutation({ mutationFn: (body: Record<string, unknown>) => api(path, { method: "POST", body }), onSuccess: refresh });
   const patch = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api(`${path}/${id}`, { method: "PATCH", body }),
+    onSuccess: refresh,
+  });
+  const upload = useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) => {
+      const body = new FormData();
+      body.append("file", file);
+      return api(`${path}/${id}/${attachment!.name}`, { method: "POST", body });
+    },
     onSuccess: refresh,
   });
   const [form, setForm] = useState<Record<string, string | boolean>>({});
@@ -53,12 +63,37 @@ export function RecordSection({ title, path, fields, line, change, canManage, hi
   return (
     <Panel title={title}>
       {hint && <p className="mb-3 text-sm text-ink-soft">{hint}</p>}
-      <FormError message={list.error?.message ?? patch.error?.message} />
+      <FormError message={list.error?.message ?? patch.error?.message ?? upload.error?.message} />
       {list.data?.length === 0 && <p className="text-sm text-ink-soft">Nothing here yet.</p>}
       <ul className="divide-y divide-line text-sm">
         {(list.data ?? []).map((row) => (
           <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span className="min-w-0 break-words">{line(row)}</span>
+            {attachment && (
+              <span className="flex items-center gap-3">
+                {Boolean(row[attachment.has]) && (
+                  <a className="underline" href={`/api/v1${path}/${row.id}/${attachment.name}`}>
+                    {attachment.label}
+                  </a>
+                )}
+                {canManage && (
+                  <label className="cursor-pointer underline">
+                    {row[attachment.has] ? `Replace ${attachment.label.toLowerCase()}` : `Attach ${attachment.label.toLowerCase()}`}
+                    <span className="sr-only"> for {line(row)}</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) upload.mutate({ id: row.id, file });
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+              </span>
+            )}
             {change && canManage && (
               <Select
                 aria-label={`${change.label} of ${line(row)}`}
