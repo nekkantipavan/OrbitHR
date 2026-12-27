@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAddAsset, useAssets, useMe, useRetireAsset } from "../api/hooks";
-import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
+import { buttonClass, Field, FormError, ghostButtonClass, inputClass, Panel } from "../components/Form";
+import { downloadCsv } from "../lib/csv";
 import { PageHeader, Pill } from "../components/ui";
 
 const TONE = { in_stock: "good", issued: "warn", retired: "soft" } as const;
@@ -22,7 +23,26 @@ export function Assets() {
   }
   return (
     <div className="max-w-5xl space-y-5">
-      <PageHeader title="Equipment" subtitle="Laptops, phones, ID cards and tools. Issue them from the employee's page; take them back when they leave." />
+      <PageHeader
+        title="Equipment"
+        subtitle="Laptops, phones, ID cards and tools. Issue them from the employee's page; take them back when they leave."
+        actions={
+          <button
+            type="button"
+            className={ghostButtonClass}
+            disabled={!assets.data?.length}
+            onClick={() =>
+              downloadCsv(
+                "equipment.csv",
+                ["Tag", "Kind", "Make and model", "Serial number", "Status", "With"],
+                (assets.data ?? []).map((a) => [a.tag, a.kind, a.make_model, a.serial_no, a.status, a.holder ? `${a.holder.employee_code} ${a.holder.name}` : ""]),
+              )
+            }
+          >
+            Export CSV
+          </button>
+        }
+      />
       {can("assets.manage") && (
         <Panel title="Add equipment">
           <form onSubmit={submit} className="flex flex-wrap items-end gap-3" noValidate>
