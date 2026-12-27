@@ -41,7 +41,7 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 2. Run CI and Docker (not yet run), remaining Build Plan phases, then CLMS.
 
 ## Reference-screen gaps (checked 28 Dec against all 43 reference screens; campus items ignored)
-Employee page: middle and display name, work email and phone, marital status, nationality, mother tongue, home state, T-shirt size, Aadhaar name and date of birth, personal email, current and permanent address, professional summary, photo upload, one Save in the header, Onboarding tab, ID card tab (QR and RFID payload, print queue), Leave rules tab (personal notice days, default shift), Portal access details (can sign in, reset link).
+Employee page: (personal details block built 28 Dec) Aadhaar name and date of birth, photo upload, one Save in the header, Onboarding tab, ID card tab (QR and RFID payload, print queue), Leave rules tab (personal notice days, default shift), Portal access details (can sign in, reset link).
 People list: probation ends, notice and basic columns, plant and department filters, page size.
 Dashboard and analytics: the seven cards (pending leave, present today, open openings, payroll drafts, onboarding), attendance donut, headcount trend, joins and exits, gender mix, recruitment funnel, tenure, time to hire.
 Attendance: bulk mark on Today, check-in methods and geofence settings, Excel and PDF export.
@@ -88,6 +88,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Personal details on the profile: middle and display name, work and personal email, work phone, marital status, nationality, mother tongue, home state, T-shirt size, addresses, background | Reference employee page |
 | 28 Dec 2026 | Employment record on the profile: probation end, reports to, direct reports, quick links; My leave page for logins linked to an employee | Owner's reference screens; staff self-service |
 | 28 Dec 2026 | Employee page restyled toward the reference (flat sections, Assets on Profile); Portal access tab links a login to an employee (`PUT /people/{id}/login`, `person_id` on `/auth/me`); `GET/POST /me/leave` for an employee's own leave (web page for it not built yet) | Owner's reference screens; staff are employees with logins |
 | 28 Dec 2026 | Employee equipment: register, issue and return, settlement shows unreturned items | Owner needs provisioning and deprovisioning of laptops etc. at joining and exit |

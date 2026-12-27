@@ -39,6 +39,21 @@ class Person(TenantModel):
     joined_on = models.DateField(null=True, blank=True)
     exited_on = models.DateField(null=True, blank=True)
     probation_ends = models.DateField(null=True, blank=True)
+    middle_name = models.CharField(max_length=120, blank=True)
+    display_name = models.CharField(max_length=120, blank=True)
+    work_email = models.EmailField(blank=True)
+    work_phone = models.CharField(max_length=20, blank=True)
+    marital_status = models.CharField(max_length=20, blank=True)
+    nationality = models.CharField(max_length=120, blank=True)
+    mother_tongue = models.CharField(max_length=120, blank=True)
+    home_state = models.CharField(max_length=120, blank=True)
+    tshirt_size = models.CharField(max_length=10, blank=True)
+    personal_email = models.EmailField(blank=True)
+    current_address = models.TextField(blank=True)
+    permanent_address = models.TextField(blank=True)
+    previous_job_title = models.CharField(max_length=120, blank=True)
+    interests = models.CharField(max_length=120, blank=True)
+    professional_summary = models.TextField(blank=True)
     reports_to = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="direct_reports"
     )
@@ -51,7 +66,7 @@ class Person(TenantModel):
 
     @property
     def full_name(self):
-        return f"{self.first_name} {self.last_name}".strip()
+        return " ".join(x for x in (self.first_name, self.middle_name, self.last_name) if x)
 
     def __str__(self):
         return f"{self.employee_code} {self.full_name}"

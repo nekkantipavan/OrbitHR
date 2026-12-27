@@ -143,6 +143,7 @@ export function EmployeeDetail() {
               </div>
             </Panel>
             {can("people.manage") && <BasicDetailsPanel person={p} />}
+            {can("people.manage") && <PersonalDetailsPanel person={p} />}
             {can("people.manage") && can("org.view") && <ChangeJobPanel person={p} canShifts={can("shifts.view")} />}
             <ContactsPanel id={id} canManage={can("people.manage")} />
             {can("assets.view") && <AssetsPanel id={id} canManage={can("assets.manage")} />}
@@ -828,6 +829,96 @@ function SalaryPanel({ id, canManage }: { id: string; canManage: boolean }) {
           </div>
         </form>
       )}
+    </Panel>
+  );
+}
+
+const PERSONAL: { key: string; label: string; wide?: boolean; type?: string; options?: string[] }[] = [
+  { key: "middle_name", label: "Middle name" },
+  { key: "display_name", label: "Display name" },
+  { key: "work_email", label: "Work email", type: "email" },
+  { key: "work_phone", label: "Work phone" },
+  { key: "marital_status", label: "Marital status", options: ["single", "married", "other"] },
+  { key: "nationality", label: "Nationality" },
+  { key: "mother_tongue", label: "Mother tongue" },
+  { key: "home_state", label: "Home state" },
+  { key: "tshirt_size", label: "T-shirt size", options: ["XS", "S", "M", "L", "XL", "XXL"] },
+  { key: "personal_email", label: "Personal email", type: "email" },
+  { key: "current_address", label: "Current address", wide: true },
+  { key: "permanent_address", label: "Permanent address", wide: true },
+  { key: "previous_job_title", label: "Previous job title" },
+  { key: "interests", label: "Interests" },
+  { key: "professional_summary", label: "Professional summary", wide: true },
+];
+
+function PersonalDetailsPanel({ person }: { person: Person }) {
+  const update = useUpdatePerson(person.id);
+  const start = Object.fromEntries(PERSONAL.map((f) => [f.key, ((person as unknown as Record<string, string | undefined>)[f.key]) ?? ""]));
+  const [form, setForm] = useState<Record<string, string>>(start);
+  const [saved, setSaved] = useState(false);
+  const errors = fieldsOf(update.error);
+  return (
+    <Panel title="Personal details">
+      <p className="-mt-2 mb-3 text-sm text-ink-soft">Work contact, personal background and addresses.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          update.mutate(form, { onSuccess: () => setSaved(true) });
+        }}
+        className="grid gap-3 sm:grid-cols-2"
+        noValidate
+      >
+        {PERSONAL.map((f) => (
+          <div key={f.key} className={f.wide ? "sm:col-span-2" : ""}>
+            <Field label={f.label} error={errors[f.key]}>
+              {f.options ? (
+                <select
+                  className={inputClass}
+                  value={form[f.key]}
+                  onChange={(e) => {
+                    setSaved(false);
+                    setForm({ ...form, [f.key]: e.target.value });
+                  }}
+                >
+                  <option value="">Not set</option>
+                  {f.options.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
+              ) : f.wide ? (
+                <textarea
+                  rows={3}
+                  className={`${inputClass} rounded-2xl`}
+                  value={form[f.key]}
+                  onChange={(e) => {
+                    setSaved(false);
+                    setForm({ ...form, [f.key]: e.target.value });
+                  }}
+                />
+              ) : (
+                <input
+                  type={f.type ?? "text"}
+                  className={inputClass}
+                  value={form[f.key]}
+                  onChange={(e) => {
+                    setSaved(false);
+                    setForm({ ...form, [f.key]: e.target.value });
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+        ))}
+        <div className="flex items-center gap-3 sm:col-span-2">
+          <button type="submit" className={buttonClass} disabled={update.isPending}>
+            Save personal details
+          </button>
+          {saved && <span className="text-sm text-ink-soft">Saved</span>}
+        </div>
+      </form>
+      <FormError message={update.error && !Object.keys(errors).length ? update.error.message : undefined} />
     </Panel>
   );
 }

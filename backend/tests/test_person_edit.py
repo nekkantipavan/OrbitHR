@@ -99,3 +99,20 @@ def test_probation_and_reporting_line_are_kept_and_counted(acme, admin, person):
     assert admin.get(url(boss)).json()["direct_reports"] == 1
     assert admin.patch(url(boss), {"reports_to": str(boss.id)}, format="json").status_code == 400  # not their own boss
     assert admin.patch(url(person), {"reports_to": None}, format="json").json()["reports_to"] is None
+
+
+def test_personal_details_addresses_and_background_are_saved(admin, person):
+    body = admin.patch(
+        url(person),
+        {
+            "middle_name": "K", "display_name": "Asha R", "work_email": "asha@acme.test", "work_phone": "9000000001",
+            "marital_status": "married", "nationality": "Indian", "mother_tongue": "Telugu", "home_state": "Telangana",
+            "tshirt_size": "M", "personal_email": "asha@home.test", "current_address": "12 Main Road",
+            "permanent_address": "Village Road", "previous_job_title": "Technician", "interests": "Cricket",
+            "professional_summary": "Ten years in machining.",
+        },
+        format="json",
+    ).json()  # fmt: skip
+    assert body["display_name"] == "Asha R" and body["current_address"] == "12 Main Road"
+    assert body["full_name"] == "Asha K Rao"
+    assert admin.patch(url(person), {"work_email": "not-an-email"}, format="json").status_code == 400
