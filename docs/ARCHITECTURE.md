@@ -189,6 +189,8 @@ Not yet: see 6.4.
 
 `apps/talent` holds openings, candidates, training, appraisal, letter templates and POSH complaints (tables `talent_*`), plant- or person-scoped. POSH fields are encrypted and need `posh.manage`, held by the `posh_committee` role, not `hr_admin`. Letters replace a fixed set of `{placeholders}` and print with reportlab. `GET /analytics` gives headcount and movement.
 
+`GET /attendance/compliance` checks worked-out days against the working-time limits held in the attendance policy; `GET /attendance/muster?month=` gives a mark per person per day. Both are read-only and plant-scoped (`attendance/compliance.py`).
+
 ## 6. Database: what is planned (Planned)
 
 Column lists are intentionally short. Full column design happens when each module is built, test first. All tables below are tenant tables with row-level security.

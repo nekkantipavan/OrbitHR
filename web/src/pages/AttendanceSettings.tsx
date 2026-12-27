@@ -34,6 +34,11 @@ const POLICY_FIELDS: { key: keyof AttendancePolicy; label: string; help: string 
   { key: "half_day_minutes", label: "Half day from (minutes worked)", help: "Less than this is absent." },
   { key: "full_day_minutes", label: "Full day from (minutes worked)", help: "Also the working day for shifts without times." },
   { key: "overtime_after_minutes", label: "Overtime counts from (minutes extra)", help: "Smaller amounts of extra time are ignored." },
+  { key: "weekly_hours", label: "Most hours in a week", help: "Shown on the compliance report. The Factories Act says 48." },
+  { key: "daily_hours", label: "Most hours in a day", help: "Overtime included. Check your state's limit." },
+  { key: "days_in_row", label: "Most days in a row", help: "Without a day off." },
+  { key: "rest_hours", label: "Least rest between days (hours)", help: "From leaving to coming back." },
+  { key: "quarter_overtime_hours", label: "Most overtime in a quarter (hours)", help: "Many states allow more than 75." },
 ];
 
 function PolicyPanel({ policy, canManage }: { policy: AttendancePolicy; canManage: boolean }) {
@@ -54,6 +59,7 @@ function PolicyPanel({ policy, canManage }: { policy: AttendancePolicy; canManag
                 type="number"
                 min={0}
                 max={1440}
+                step="any"
                 className={inputClass}
                 value={form[f.key]}
                 disabled={!canManage}

@@ -16,7 +16,7 @@ from apps.people.models import Person
 from apps.people.selectors import get_visible_person, visible_people
 from apps.rostering import services as roster
 
-from . import services
+from . import compliance, services
 from .models import AttendanceDay, Badge, Device, Punch, Regularisation
 from .serializers import (
     BadgeSerializer,
@@ -427,3 +427,35 @@ class BadgeDeactivate(APIView):
                 changes={"badge_id": badge.badge_id},
             )
         return Response(BadgeSerializer(badge).data)
+
+
+class ComplianceView(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "attendance.view"}
+
+    def get(self, request):
+        window = _range(request.query_params)
+        try:
+            plant_id = serializers.UUIDField().run_validation(request.query_params.get("plant"))
+        except serializers.ValidationError:
+            plant_id = None
+        if window is None or plant_id is None:
+            return Response(BAD_RANGE, status=400)
+        plant = _plant(request.user, plant_id)
+        rows = compliance.findings(plant, *window)
+        return Response({"findings": [r | {"person": _person_json(r["person"])} for r in rows]})
+
+
+class MusterView(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "attendance.view"}
+
+    def get(self, request):
+        try:
+            plant_id = serializers.UUIDField().run_validation(request.query_params.get("plant"))
+            month = serializers.DateField().run_validation(f"{request.query_params.get('month')}-01")
+        except serializers.ValidationError:
+            return Response({"detail": "Give a plant and a month as YYYY-MM."}, status=400)
+        plant = _plant(request.user, plant_id)
+        days, rows = compliance.muster(plant, month)
+        return Response({"days": days, "rows": [r | {"person": _person_json(r["person"])} for r in rows]})

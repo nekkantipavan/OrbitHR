@@ -1482,6 +1482,23 @@ describe("payroll", () => {
     expect(screen.queryByRole("button", { name: "Export CSV" })).not.toBeInTheDocument();
   });
 
+  it("lists crossed working-time limits and shows the muster roll", async () => {
+    const who = { id: "p1", employee_code: "E1", name: "Asha" };
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["attendance.view", "org.view"]) };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (url.includes("/attendance/compliance")) return { body: { findings: [{ person: who, rule: "week_hours", date: "2025-01-06", value: 59, limit: 48 }] } };
+      if (url.includes("/attendance/muster")) return { body: { days: 2, rows: [{ person: who, marks: ["P", "A"], present: 1, absent: 1, leave: 0, overtime_minutes: 0 }] } };
+      return { status: 404 };
+    });
+    const first = renderApp("/attendance/compliance");
+    expect(await screen.findByText(/59 hours in the week \(limit 48\)/)).toBeInTheDocument();
+    first.unmount();
+    renderApp("/attendance/muster");
+    expect(await screen.findByText("E1 Asha")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export CSV" })).toBeInTheDocument();
+  });
+
   it("adds a Labour Welfare Fund rule with its months and state", async () => {
     const posts: unknown[] = [];
     mockApi((url, init) => {

@@ -29,15 +29,36 @@ class DeviceSerializer(serializers.ModelSerializer):
         return value
 
 
+# the working-time limits and the range each may take
+LIMITS = {
+    "weekly_hours": (24, 84),
+    "daily_hours": (4, 16),
+    "days_in_row": (5, 30),
+    "rest_hours": (0, 16),
+    "quarter_overtime_hours": (0, 500),
+}
+
+
 class PolicySerializer(serializers.ModelSerializer):
+    daily_hours = serializers.DecimalField(max_digits=4, decimal_places=1, coerce_to_string=False, required=False)
+
     class Meta:
         model = AttendancePolicy
-        fields = ["grace_minutes", "half_day_minutes", "full_day_minutes", "overtime_after_minutes"]
+        fields = [
+            "grace_minutes",
+            "half_day_minutes",
+            "full_day_minutes",
+            "overtime_after_minutes",
+            *LIMITS,
+        ]
 
     def validate(self, attrs):
+        for name, (low, high) in LIMITS.items():
+            if name in attrs and not low <= attrs[name] <= high:
+                raise serializers.ValidationError({name: f"Must be between {low} and {high}."})
         current = {f: getattr(self.instance, f) for f in self.fields} if self.instance else {}
         merged = {**current, **attrs}
-        for name, value in merged.items():
+        for name, value in ((n, v) for n, v in merged.items() if n not in LIMITS):
             if value < 0 or value > 1440:
                 raise serializers.ValidationError({name: "Must be between 0 and 1440 minutes."})
         if merged["half_day_minutes"] > merged["full_day_minutes"]:

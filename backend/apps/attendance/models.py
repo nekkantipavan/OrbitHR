@@ -21,6 +21,14 @@ class AttendancePolicy(TenantModel):
     overtime_after_minutes = models.PositiveSmallIntegerField(
         default=30, help_text="Time beyond the shift only counts as overtime once it reaches this."
     )
+    # Working-time limits, checked on the compliance report. Defaults follow the Factories Act; states differ.
+    weekly_hours = models.PositiveSmallIntegerField(default=48, help_text="Most hours worked in a week.")
+    daily_hours = models.DecimalField(
+        max_digits=4, decimal_places=1, default=10.5, help_text="Most hours in one day, overtime included."
+    )
+    days_in_row = models.PositiveSmallIntegerField(default=10, help_text="Most days in a row without a day off.")
+    rest_hours = models.PositiveSmallIntegerField(default=8, help_text="Least rest between two days' work.")
+    quarter_overtime_hours = models.PositiveSmallIntegerField(default=75, help_text="Most overtime in a quarter.")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["tenant"], name="one_policy_per_tenant")]

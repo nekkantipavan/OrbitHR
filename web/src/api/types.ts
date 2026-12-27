@@ -160,6 +160,11 @@ export interface AttendancePolicy {
   half_day_minutes: number;
   full_day_minutes: number;
   overtime_after_minutes: number;
+  weekly_hours: number;
+  daily_hours: number;
+  days_in_row: number;
+  rest_hours: number;
+  quarter_overtime_hours: number;
 }
 export interface Badge {
   id: string;
