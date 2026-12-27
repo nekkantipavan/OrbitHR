@@ -1586,3 +1586,33 @@ describe("payroll", () => {
     expect(screen.queryByRole("link", { name: "Payroll settings" })).not.toBeInTheDocument();
   });
 });
+
+describe("self-service", () => {
+  it("lets a linked employee see their balance and ask for leave", async () => {
+    const posts: string[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, person_id: "p1", permissions: [] } };
+      if (url.endsWith("/me/leave") && init?.method === "POST") {
+        posts.push(String(init.body));
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/me/leave"))
+        return {
+          body: {
+            balances: [{ leave_type: { id: "t1", code: "CL", name: "Casual" }, quota: "12.0", used: "2.0", pending: "0.0", remaining: "10.0" }],
+            requests: [],
+            types: [{ id: "t1", code: "CL", name: "Casual" }],
+          },
+        };
+      return { status: 404 };
+    });
+    renderApp("/my-leave");
+    const user = userEvent.setup();
+    expect(await screen.findByText("10.0")).toBeInTheDocument();
+    await screen.findByRole("option", { name: "Casual" });
+    await user.selectOptions(screen.getByLabelText("Leave type"), "t1");
+    await user.type(screen.getByLabelText("From"), "2025-01-06");
+    await user.click(screen.getByRole("button", { name: "Ask for leave" }));
+    await waitFor(() => expect(posts[0]).toContain('"leave_type":"t1"'));
+  });
+});

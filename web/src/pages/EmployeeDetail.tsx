@@ -15,6 +15,7 @@ import {
   useLeaveBalances,
   useMe,
   useOrgLists,
+  usePeople,
   usePatterns,
   usePayComponents,
   usePerson,
@@ -104,7 +105,7 @@ export function EmployeeDetail() {
       <div className="[&_section]:rounded-none [&_section]:border-0 [&_section]:border-t [&_section]:border-line [&_section]:bg-transparent [&_section]:px-0 [&_section]:py-7 [&_section:first-child]:border-t-0">
         {tab === "profile" && (
           <>
-            <Panel title="Current job">
+            <Panel title="Employment record">
               {job ? (
                 <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                   <Fact label="Employee ID" value={p.employee_code} />
@@ -127,10 +128,19 @@ export function EmployeeDetail() {
                     }
                   />
                   <Fact label="Since" value={job.valid_from} />
+                  <Fact label="Date of joining" value={p.joined_on ?? "-"} />
+                  <Fact label="Probation ends" value={p.probation_ends ?? "-"} />
+                  <Fact label="Reports to" value={p.reports_to?.name ?? "-"} />
+                  <Fact label="Direct reports" value={p.direct_reports ?? 0} />
                 </dl>
               ) : (
                 <p className="text-sm text-ink-soft">No job on record yet.</p>
               )}
+              <div className="mt-5 flex flex-wrap gap-5 text-sm font-medium">
+                {can("attendance.view") && <Link className="underline-offset-4 hover:underline" to={`/attendance/calendar?person=${id}`}>Attendance register</Link>}
+                <Link className="underline-offset-4 hover:underline" to="/org-chart">Org chart</Link>
+                {can("leave.view") && <Link className="underline-offset-4 hover:underline" to="/settings/leave">Leave rules</Link>}
+              </div>
             </Panel>
             {can("people.manage") && <BasicDetailsPanel person={p} />}
             {can("people.manage") && can("org.view") && <ChangeJobPanel person={p} canShifts={can("shifts.view")} />}
@@ -462,7 +472,10 @@ function BasicDetailsPanel({ person }: { person: Person }) {
     date_of_birth: person.date_of_birth ?? "",
     gender: person.gender ?? "",
     joined_on: person.joined_on ?? "",
+    probation_ends: person.probation_ends ?? "",
   };
+  const [boss, setBoss] = useState({ id: person.reports_to?.id ?? "", text: person.reports_to?.name ?? "" });
+  const found = usePeople(boss.text.length >= 2 && !boss.id ? boss.text : "", 1);
   const [form, setForm] = useState(initial);
   const [saved, setSaved] = useState(false);
   const errors = fieldsOf(update.error);
@@ -481,7 +494,13 @@ function BasicDetailsPanel({ person }: { person: Person }) {
           e.preventDefault();
           // empty dates must be sent as null: the server does not accept ""
           update.mutate(
-            { ...form, date_of_birth: form.date_of_birth || null, joined_on: form.joined_on || null },
+            {
+              ...form,
+              date_of_birth: form.date_of_birth || null,
+              joined_on: form.joined_on || null,
+              probation_ends: form.probation_ends || null,
+              reports_to: boss.id || null,
+            },
             { onSuccess: () => setSaved(true) },
           );
         }}
@@ -497,6 +516,28 @@ function BasicDetailsPanel({ person }: { person: Person }) {
         </Field>
         <Field label="Last name" error={errors.last_name}>
           <input className={inputClass} {...set("last_name")} />
+        </Field>
+        <Field label="Probation ends" error={errors.probation_ends}>
+          <input type="date" className={inputClass} {...set("probation_ends")} />
+        </Field>
+        <Field label="Reports to" error={errors.reports_to}>
+          <input
+            className={inputClass}
+            list="boss-options"
+            placeholder="Type a name or code"
+            value={boss.text}
+            onChange={(e) => {
+              const text = e.target.value;
+              const match = found.data?.results.find((r) => `${r.employee_code} ${r.full_name}` === text);
+              setSaved(false);
+              setBoss({ id: match?.id ?? "", text });
+            }}
+          />
+          <datalist id="boss-options">
+            {(found.data?.results ?? []).map((r) => (
+              <option key={r.id} value={`${r.employee_code} ${r.full_name}`} />
+            ))}
+          </datalist>
         </Field>
         <Field label="Date of birth" error={errors.date_of_birth}>
           <input type="date" className={inputClass} {...set("date_of_birth")} />

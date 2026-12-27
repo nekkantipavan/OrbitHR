@@ -89,3 +89,13 @@ def test_dates_can_be_cleared_with_null(admin, person):
     admin.patch(url(person), {"date_of_birth": "1990-05-17"}, format="json")
     response = admin.patch(url(person), {"date_of_birth": None, "joined_on": None, "gender": ""}, format="json")
     assert response.status_code == 200 and response.json()["date_of_birth"] is None
+
+
+def test_probation_and_reporting_line_are_kept_and_counted(acme, admin, person):
+    with tenant_context(acme.id):
+        boss = Person.objects.create(employee_code="E-2", first_name="Meera")
+    body = admin.patch(url(person), {"probation_ends": "2025-07-01", "reports_to": str(boss.id)}, format="json").json()
+    assert body["probation_ends"] == "2025-07-01" and body["reports_to"] == {"id": str(boss.id), "name": "Meera"}
+    assert admin.get(url(boss)).json()["direct_reports"] == 1
+    assert admin.patch(url(boss), {"reports_to": str(boss.id)}, format="json").status_code == 400  # not their own boss
+    assert admin.patch(url(person), {"reports_to": None}, format="json").json()["reports_to"] is None

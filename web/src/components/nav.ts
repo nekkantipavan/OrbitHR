@@ -59,6 +59,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Time",
     items: [
+      { to: "/my-leave", label: "My leave", needs: "self", icon: CalendarOff },
       { to: "/leave", label: "Leave", needs: "leave.view", icon: CalendarOff },
       { to: "/holidays", label: "Holidays", needs: "leave.view", icon: PartyPopper },
       { to: "/attendance", label: "Attendance", needs: "attendance.view", icon: Clock },
@@ -101,6 +102,7 @@ const SECTION: Record<string, { group: string; label: string }> = {
   employees: { group: "People", label: "People" },
   roster: { group: "People", label: "Roster" },
   leave: { group: "Time", label: "Leave" },
+  "my-leave": { group: "Time", label: "My leave" },
   holidays: { group: "Time", label: "Holidays" },
   attendance: { group: "Time", label: "Attendance" },
   payroll: { group: "Pay", label: "Payroll" },

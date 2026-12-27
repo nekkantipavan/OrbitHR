@@ -14,6 +14,7 @@ import { Payroll } from "./pages/Payroll";
 import { Analytics, Appraisal, Hiring, Letters, Posh, Training } from "./pages/Records";
 import { Approvals } from "./pages/Approvals";
 import { Assets } from "./pages/Assets";
+import { MyLeave } from "./pages/MyLeave";
 import { Expenses } from "./pages/Expenses";
 import { Account } from "./pages/Account";
 import { OrgChartPage } from "./pages/OrgChartPage";
@@ -54,6 +55,7 @@ export function App() {
           <Route path="/attendance/corrections" element={<Corrections />} />
           <Route path="/attendance/overtime" element={<Overtime />} />
           <Route path="/settings/attendance" element={<AttendanceSettings />} />
+          <Route path="/my-leave" element={<MyLeave />} />
           <Route path="/leave" element={<Leave />} />
           <Route path="/settings/leave" element={<LeaveSettings />} />
           <Route path="/payroll" element={<Payroll />} />

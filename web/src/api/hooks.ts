@@ -769,3 +769,19 @@ export function useLinkLogin(personId: string) {
       ]),
   });
 }
+
+export type MyLeaveData = {
+  balances: { leave_type: { id: string; code: string; name: string }; quota: string | null; used: string; pending: string; remaining: string | null }[];
+  requests: { id: string; leave_type: { code: string; name: string }; start_date: string; end_date: string; half_day: boolean; days: string; reason: string; status: string }[];
+  types: { id: string; code: string; name: string }[];
+};
+export function useMyLeave(enabled: boolean) {
+  return useQuery({ queryKey: ["my-leave"], enabled, queryFn: () => api<MyLeaveData>("/me/leave") });
+}
+export function useAskLeave() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api("/me/leave", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["my-leave"] }),
+  });
+}

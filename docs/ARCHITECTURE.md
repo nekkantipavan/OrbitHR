@@ -177,7 +177,7 @@ Not yet: see 6.4.
 
 `POST /people/<id>/exit` closes the open job the day after the last working day and marks the person exited, or on notice if the day is still to come. `GET /people/<id>/settlement` (`payroll.view`) shows gratuity, loans owed and leave left.
 
-`PUT /people/{id}/login` (`access.manage`) links one login to one employee (`User.person_id`); `/auth/me` returns `person_id`; `GET/POST /me/leave` lets that employee see balances and ask for leave (the person comes from the login, a second person still decides).
+`people_person` also holds `probation_ends` and `reports_to` (self link; the API returns `reports_to {id,name}` and `direct_reports`). `PUT /people/{id}/login` (`access.manage`) links one login to one employee (`User.person_id`); `/auth/me` returns `person_id`; `GET/POST /me/leave` lets that employee see balances and ask for leave (the person comes from the login, a second person still decides).
 
 `apps/assets` (Built; tables `assets_asset`, `assets_assetissue`): equipment register and who holds what. `GET/POST /assets`, `PATCH /assets/{id}` (retire only when nobody holds it), `GET/POST /people/{id}/assets` (issue), `POST /asset-issues/{id}/return`; one open issue per asset (database constraint); `assets.view` / `assets.manage`; plant-limited logins see stock and their own people's kit. Layer: between `expenses` and `talent`; the payroll exit settlement reads it for `assets_not_returned`.
 

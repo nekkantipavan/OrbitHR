@@ -1,7 +1,7 @@
 import type { ShiftRef } from "../lib/shift";
 
 export interface Tenant { id: string; code: string; name: string }
-export interface Me { id: string; username: string; tenant: Tenant; permissions: string[] }
+export interface Me { id: string; username: string; person_id?: string | null; tenant: Tenant; permissions: string[] }
 
 export interface CurrentJob {
   designation: string;
@@ -24,6 +24,9 @@ export interface Person {
   workforce_type: string;
   status: "active" | "notice" | "exited";
   joined_on: string | null;
+  probation_ends?: string | null;
+  reports_to?: { id: string; name: string } | null;
+  direct_reports?: number;
   current_job: CurrentJob | null;
 }
 

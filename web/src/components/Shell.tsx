@@ -47,7 +47,7 @@ export function Shell() {
 
   const signOut = useCallback(() => logout.mutate(undefined, { onSuccess: () => navigate("/login") }), [logout, navigate]);
   const crumbs = crumbsFor(location.pathname);
-  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => me?.permissions.includes(i.needs)) })).filter((g) => g.items.length);
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => (i.needs === "self" ? !!me?.person_id : me?.permissions.includes(i.needs))) })).filter((g) => g.items.length);
 
   return (
     <div className="flex min-h-full">

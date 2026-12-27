@@ -38,6 +38,10 @@ class Person(TenantModel):
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.ACTIVE)
     joined_on = models.DateField(null=True, blank=True)
     exited_on = models.DateField(null=True, blank=True)
+    probation_ends = models.DateField(null=True, blank=True)
+    reports_to = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="direct_reports"
+    )
 
     class Meta:
         verbose_name_plural = "people"

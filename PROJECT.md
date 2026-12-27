@@ -79,6 +79,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Employment record on the profile: probation end, reports to, direct reports, quick links; My leave page for logins linked to an employee | Owner's reference screens; staff self-service |
 | 28 Dec 2026 | Employee page restyled toward the reference (flat sections, Assets on Profile); Portal access tab links a login to an employee (`PUT /people/{id}/login`, `person_id` on `/auth/me`); `GET/POST /me/leave` for an employee's own leave (web page for it not built yet) | Owner's reference screens; staff are employees with logins |
 | 28 Dec 2026 | Employee equipment: register, issue and return, settlement shows unreturned items | Owner needs provisioning and deprovisioning of laptops etc. at joining and exit |
 | 27 Dec 2026 | Training certificates: one private PDF, PNG or JPG (5 MB) per attendance row, same checks as receipts, follows plant limits, audited | Attendance could be recorded but not proven |

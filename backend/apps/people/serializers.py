@@ -29,6 +29,8 @@ class CurrentJobSerializer(serializers.ModelSerializer):
 class PersonSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(read_only=True)
     current_job = serializers.SerializerMethodField()
+    reports_to = serializers.PrimaryKeyRelatedField(queryset=Person.objects.all(), allow_null=True, required=False)
+    direct_reports = serializers.SerializerMethodField()
 
     class Meta:
         model = Person
@@ -43,6 +45,9 @@ class PersonSerializer(serializers.ModelSerializer):
             "workforce_type",
             "status",
             "joined_on",
+            "probation_ends",
+            "reports_to",
+            "direct_reports",
             "current_job",
         ]
         read_only_fields = ["status"]
@@ -53,6 +58,20 @@ class PersonSerializer(serializers.ModelSerializer):
         if others.filter(employee_code=value).exists():
             raise serializers.ValidationError("This employee code is already in use.")
         return value
+
+    def validate_reports_to(self, value):
+        if value and self.instance and value.pk == self.instance.pk:
+            raise serializers.ValidationError("Someone cannot report to themselves.")
+        return value
+
+    def get_direct_reports(self, person):
+        return person.direct_reports.exclude(status="exited").count()
+
+    def to_representation(self, person):
+        data = super().to_representation(person)
+        boss = person.reports_to
+        data["reports_to"] = {"id": str(boss.id), "name": boss.full_name} if boss else None
+        return data
 
     def get_current_job(self, person):
         jobs = getattr(person, "open_jobs", None)
