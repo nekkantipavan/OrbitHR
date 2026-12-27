@@ -45,7 +45,7 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 - Leave rules at the pilot: which leave types and yearly days, whether weekly offs count inside a leave range, accrual and carry forward, which holidays. The current defaults are in `docs/ARCHITECTURE.md` 5.5 and are all editable data except the counting rule.
 - Payroll at the pilot: which pay components and how salaries are split (basic, HRA and so on), the PF, ESI and Professional Tax figures for their states, whether weekly offs and holidays are paid, how overtime is paid, the pay cycle and cut-off day.
 - Pilot plants, go-live date, devices in use.
-- The newer screens (org chart to POSH) have not been checked in a real browser at desktop or phone widths.
+- The newer screens (org chart to POSH) were checked in a real browser at desktop and phone widths on 27 Dec 2026 with demo data: layouts hold; the one fault found (dropdowns inside forms sitting beside their label) is fixed. Not checked with real pilot data.
 - Hiring, training, appraisal, letters, POSH: these are first versions built without a written specification. Confirm the fields, stages, rating scale, letter wording, and who sits on the POSH committee. An HR administrator can grant the committee role (it is audited); decide whether that is acceptable.
 - Not built: notifications, documents beyond employee files and letters, helpdesk, announcements, appraisal self-review, training certificates.
 - Expenses: categories, limits, whether a receipt is required, and whether claims are paid with salary (today they are only marked paid; receipts cannot be attached yet).
@@ -78,6 +78,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 27 Dec 2026 | Browser check of the newer screens at desktop and phone widths; dropdowns in forms now stack under their label like other fields | Closes the open check noted after the talent screens |
 | 26 Dec 2026 | Added `RUNNING.md` and `backend/demo_data.py` (local demo records). Change Log row still to be copied into the Build Plan | So the owner can run and check the screens |
 | 26 Dec 2026 | Phone-width and label fixes on the newer screens, from reading the code. Change Log row still to be copied into the Build Plan | No browser could be installed where the work was done |
 | 26 Dec 2026 | Basic versions of hiring, training, appraisal, letters, POSH complaints (new app `talent`) and headcount analytics; new permissions and a `posh_committee` role that HR administrators do not hold by default (run `sync_roles`); access tests updated for that rule. Change Log row still to be copied into the Build Plan | Reference areas; built from general practice, the pilot's needs are not known yet |

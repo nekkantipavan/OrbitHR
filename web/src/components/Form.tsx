@@ -24,7 +24,7 @@ export function Panel({ title, children, action }: { title: string; children: Re
 
 export function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
   return (
-    <label className="block text-sm font-medium">
+    <label className="block text-sm font-medium [&>select]:mt-1 [&>select]:block">
       {label}
       {children}
       {error && <span className="mt-1 block text-xs font-normal text-danger">{error}</span>}
