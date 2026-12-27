@@ -77,6 +77,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Pay",
     items: [
+      { to: "/my-payslips", label: "My payslips", needs: "self", icon: FileText },
       { to: "/payroll", label: "Payroll", needs: "payroll.view", icon: Banknote },
       { to: "/expenses", label: "Expenses", needs: "expenses.view", icon: Receipt },
       { to: "/payroll/reports", label: "Payroll reports", needs: "payroll.view", icon: PieChart },
@@ -112,6 +113,7 @@ const SECTION: Record<string, { group: string; label: string }> = {
   roster: { group: "People", label: "Roster" },
   leave: { group: "Time", label: "Leave" },
   "my-leave": { group: "Time", label: "My leave" },
+  "my-payslips": { group: "Pay", label: "My payslips" },
   help: { group: "Talent", label: "Help" },
   helpdesk: { group: "Talent", label: "Helpdesk" },
   announcements: { group: "Talent", label: "Announcements" },

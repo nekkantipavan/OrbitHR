@@ -7,6 +7,8 @@ router = SimpleRouter(trailing_slash=False)
 router.register("pay-components", api.PayComponentViewSet, basename="pay-component")
 
 urlpatterns = [
+    path("me/payslips", api.MyPayslips.as_view()),
+    path("me/payslips/<uuid:pk>/pdf", api.MyPayslipPdf.as_view()),
     path("statutory-rules", api.RuleList.as_view()),
     path("people/<uuid:person_id>/salary", api.Salary.as_view()),
     path("payroll-runs", api.RunList.as_view()),

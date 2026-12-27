@@ -6,7 +6,8 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
-from rest_framework.exceptions import APIException, PermissionDenied
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -532,3 +533,31 @@ class Settlement(APIView):
                 "assets_not_returned": data["assets"],
             }
         )
+
+
+def _own_slips(user):
+    """The signed-in employee's payslips from approved runs. No permission: it only ever touches that person."""
+    if not user.person_id:
+        raise NotFound("This login is not linked to an employee.")
+    return (
+        Payslip.objects.filter(person_id=user.person_id, run__status=PayrollRun.Status.APPROVED)
+        .select_related("person", "run__plant", "tenant")
+        .prefetch_related("lines")
+        .order_by("-run__year", "-run__month")
+    )
+
+
+class MyPayslips(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response([payslip_json(s) for s in _own_slips(request.user)[:60]])
+
+
+class MyPayslipPdf(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        slip = get_object_or_404(_own_slips(request.user), pk=pk)
+        name = f"payslip-{slip.person.employee_code}-{slip.run.year}-{slip.run.month:02d}.pdf"
+        return _pdf(pdf.payslip_pdf([slip]), name)

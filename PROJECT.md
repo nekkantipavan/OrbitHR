@@ -92,6 +92,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Employees see their own approved payslips and download the PDF (`/me/payslips`). Change Log row still to be copied into the Build Plan | Self-service |
 | 28 Dec 2026 | Working-time compliance report and muster roll (`GET /attendance/compliance`, `/attendance/muster`); limits are attendance settings (migration). Change Log row still to be copied into the Build Plan | Factories need evidence of hours and rest |
 | 28 Dec 2026 | Export CSV on leave requests, attendance, attendance report, overtime, payroll run, payroll reports and expenses. Change Log row still to be copied into the Build Plan | Export is a common complaint about the competitors |
 | 28 Dec 2026 | CSV export helper (`lib/csv.ts`, formula-safe) and Export CSV on the People list | Customisable reports and export is the top complaint about greytHR and Keka; more lists follow |

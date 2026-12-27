@@ -1482,6 +1482,18 @@ describe("payroll", () => {
     expect(screen.queryByRole("button", { name: "Export CSV" })).not.toBeInTheDocument();
   });
 
+  it("shows an employee their own payslips with a download link", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...meWith([]), person_id: "p1" } };
+      if (url.endsWith("/me/payslips"))
+        return { body: [{ id: "s1", net: "10560.00", run: { month: 1, year: 2025 }, lines: [{ code: "BASIC", name: "Basic", kind: "earning", amount: "12000.00" }] }] };
+      return { status: 404 };
+    });
+    renderApp("/my-payslips");
+    expect(await screen.findByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/v1/me/payslips/s1/pdf");
+    expect(screen.getByText("Basic")).toBeInTheDocument();
+  });
+
   it("lists crossed working-time limits and shows the muster roll", async () => {
     const who = { id: "p1", employee_code: "E1", name: "Asha" };
     mockApi((url) => {
