@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "./client";
 import type {
+  TaxDeclaration,
   AccessRole,
   AccessUser,
   PermissionInfo,
@@ -1120,5 +1121,21 @@ export function useHandleDocumentRequest() {
     mutationFn: (v: { id: string; status: "ready" | "declined"; response: string }) =>
       api(`/document-requests/${v.id}`, { method: "PATCH", body: { status: v.status, response: v.response } }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["document-requests"] }),
+  });
+}
+
+export function useMyTaxDeclaration(year: number) {
+  return useQuery({
+    queryKey: ["my-tax-declaration", year],
+    queryFn: () => api<TaxDeclaration>(`/me/tax-declaration?year=${year}`),
+  });
+}
+
+export function useSaveMyTaxDeclaration(year: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { regime: "new" | "old"; deductions: Record<string, string> }) =>
+      api<TaxDeclaration>(`/me/tax-declaration?year=${year}`, { method: "PUT", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["my-tax-declaration", year] }),
   });
 }

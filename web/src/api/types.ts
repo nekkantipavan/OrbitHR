@@ -247,7 +247,7 @@ export type PayComponent = {
 
 export type StatutoryRuleRow = {
   id: string;
-  kind: "pf" | "esi" | "pt" | "ot" | "lwf" | "bonus" | "gratuity" | "tds";
+  kind: "pf" | "esi" | "pt" | "ot" | "lwf" | "bonus" | "gratuity" | "tds" | "tds_old";
   state: string;
   effective_from: string;
   rules: Record<string, unknown>;
@@ -329,3 +329,13 @@ export interface AttendanceReport {
 export interface AccessUser { id: string; username: string; email: string; is_active: boolean; person_id: string | null; roles: string[]; plants?: string[]; departments?: string[] }
 export interface AccessRole { id: string; code: string; name: string; is_system: boolean; permissions: string[] }
 export interface PermissionInfo { key: string; description: string }
+
+export type TaxDeclaration = {
+  year: number;
+  financial_year: string;
+  regime: "new" | "old";
+  deductions: Record<string, string>;
+  limits: Record<string, string>;
+  old_regime_available: boolean;
+  counted: string;
+};

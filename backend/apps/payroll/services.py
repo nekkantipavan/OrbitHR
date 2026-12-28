@@ -41,6 +41,7 @@ from .models import (
     SalaryAssignment,
     SalaryLine,
     StatutoryRule,
+    TaxDeclaration,
 )
 
 ZERO = Decimal("0")
@@ -288,6 +289,11 @@ def _check_tds(rules: dict) -> None:
         raise PayrollRuleError("A tax rate cannot be above 100.")
     for key in ("standard_deduction", "rebate_limit", "cess_rate"):
         _number(rules, key)
+    limits = rules.get("deduction_limits", {})
+    if not isinstance(limits, dict):
+        raise PayrollRuleError("Deduction limits are a list of section and limit.")
+    for section in limits:
+        _number(limits, section)
     steps = rules.get("surcharge", [])
     if not isinstance(steps, list) or not all(isinstance(s, dict) for s in steps):
         raise PayrollRuleError("Each surcharge line needs an income and a rate.")
@@ -327,10 +333,11 @@ def _with_surcharge(tax: Decimal, taxable: Decimal, rules: dict) -> Decimal:
     return min(tax * (100 + rate) / 100, at_line + (taxable - above))
 
 
-def annual_tax(income, rules: dict) -> Decimal:
-    """Tax for a year's salary income: slabs on what is left after the standard deduction; nothing up to the
-    rebate limit, and just above it never more than the excess; then surcharge on high incomes; then the cess."""
-    taxable = max(Decimal(str(income)) - Decimal(str(rules["standard_deduction"])), ZERO)
+def annual_tax(income, rules: dict, deductions=ZERO) -> Decimal:
+    """Tax for a year's salary income: slabs on what is left after the standard deduction (and any declared
+    deductions under the old regime); nothing up to the rebate limit, and just above it never more than the
+    excess; then surcharge on high incomes; then the cess."""
+    taxable = max(Decimal(str(income)) - Decimal(str(deductions)) - Decimal(str(rules["standard_deduction"])), ZERO)
     limit = Decimal(str(rules["rebate_limit"]))
     if taxable <= limit:
         return ZERO
@@ -341,7 +348,18 @@ def annual_tax(income, rules: dict) -> Decimal:
     return rupee(tax * (100 + Decimal(str(rules["cess_rate"]))) / 100)
 
 
-def _tds_due(run, person, assignment, gross: Decimal, rules: dict) -> tuple[Decimal, str]:
+def counted_deductions(declaration, limits: dict) -> Decimal:
+    """What a declaration is worth: each section is held to the company's limit for it."""
+    total = ZERO
+    for section, amount in (declaration.deductions if declaration else {}).items():
+        if section in limits:
+            total += min(Decimal(str(amount)), Decimal(str(limits[section])))
+    return total
+
+
+def _tds_due(
+    run, person, assignment, gross: Decimal, rules: dict, old_rules: dict | None = None
+) -> tuple[Decimal, str]:
     """This month's share of the year's tax. The year's income is what earlier payslips paid, this month, and a
     full month's salary for each month still to come."""
     first_year = run.year if run.month >= 4 else run.year - 1
@@ -356,9 +374,16 @@ def _tds_due(run, person, assignment, gross: Decimal, rules: dict) -> tuple[Deci
         paid_tax += Decimal(snapshot.get("tds") or "0")
     full_month = sum((x.amount for x in assignment.lines.all() if x.component.kind == "earning"), ZERO)
     income = paid_gross + gross + full_month * (months_left - 1)
-    tax = annual_tax(income, rules)
+    declaration = TaxDeclaration.objects.filter(person=person, year=first_year).first()
+    regime = ""
+    if declaration and declaration.regime == "old" and old_rules:
+        deducted = counted_deductions(declaration, old_rules.get("deduction_limits", {}))
+        tax = annual_tax(income, old_rules, deductions=deducted)
+        regime = f", old regime less {deducted}"
+    else:
+        tax = annual_tax(income, rules)
     due = rupee(max(tax - paid_tax, ZERO) / months_left)
-    return due, f"Year's tax {tax} on {income}, {months_left} months left"
+    return due, f"Year's tax {tax} on {income}{regime}, {months_left} months left"
 
 
 def _check_lwf(rules: dict) -> None:
@@ -384,7 +409,7 @@ def add_rule(*, kind: str, state: str, effective_from: date, rules: dict) -> Sta
         _check_slabs(rules)
     elif kind == "lwf":
         _check_lwf(rules)
-    elif kind == "tds":
+    elif kind in ("tds", "tds_old"):
         _check_tds(rules)
     else:
         for key in REQUIRED[kind] + tuple(k for k in OPTIONAL.get(kind, ()) if k in rules):
@@ -592,12 +617,15 @@ def _slip(run, person, assignment, days: PaidDays, rules: dict) -> tuple[Payslip
     tds_taken = ZERO
     tds = rules.get("tds")
     if tds and gross > 0:
-        due, basis = _tds_due(run, person, assignment, gross, tds.rules)
+        old = rules.get("tds_old")
+        due, basis = _tds_due(run, person, assignment, gross, tds.rules, old.rules if old else None)
         tds_taken = min(due, max(gross - deductions, ZERO))
         if tds_taken > 0:
             deductions += tds_taken
             lines.append(_line(slip, "TDS", "Income tax (TDS)", "deduction", tds_taken, 630, basis[:120]))
             snapshot_rules["tds"] = tds.effective_from.isoformat()
+            if old and "old regime" in basis:
+                snapshot_rules["tds_old"] = old.effective_from.isoformat()
 
     # loans come last, out of what is left after everything else
     loans = {}
@@ -650,6 +678,7 @@ def generate(run: PayrollRun, *, allow_unresolved: bool = False, generated_by=No
         "ot": rule_for("ot", start),
         "lwf": rule_for("lwf", start, run.plant.state),
         "tds": rule_for("tds", start),
+        "tds_old": rule_for("tds_old", start),
     }
 
     work, no_salary, blocked = [], [], []
@@ -687,7 +716,7 @@ def generate(run: PayrollRun, *, allow_unresolved: bool = False, generated_by=No
         "unresolved": unresolved_people,
         "gross": str(total_gross),
         "net": str(total_net),
-        "missing_rules": [k for k, v in rules.items() if v is None and k not in ("ot", "lwf", "tds")],
+        "missing_rules": [k for k, v in rules.items() if v is None and k not in ("ot", "lwf", "tds", "tds_old")],
     }
     run.generated_by_id = generated_by
     run.generated_at = timezone.now()

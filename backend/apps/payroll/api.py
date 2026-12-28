@@ -1,4 +1,5 @@
 import csv
+from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
@@ -29,6 +30,7 @@ from .models import (
     SalaryStructure,
     SalaryStructureLine,
     StatutoryRule,
+    TaxDeclaration,
 )
 from .serializers import (
     LoanInput,
@@ -764,3 +766,80 @@ class MyTaxStatement(APIView):
             raise NotFound("This login is not linked to an employee.")
         person = get_object_or_404(Person, pk=request.user.person_id)
         return Response(_statement_json(reports.tax_statement(person, _year_param(request))))
+
+
+def _declaration_json(person, year: int) -> dict:
+    rule = services.rule_for("tds_old", date(year, 4, 1))
+    limits = (rule.rules.get("deduction_limits", {}) if rule else {}) or {}
+    declaration = TaxDeclaration.objects.filter(person=person, year=year).first()
+    return {
+        "year": year,
+        "financial_year": f"{year}-{str(year + 1)[2:]}",
+        "regime": declaration.regime if declaration else "new",
+        "deductions": declaration.deductions if declaration else {},
+        "limits": {k: str(v) for k, v in limits.items()},
+        "old_regime_available": rule is not None,
+        "counted": format(services.counted_deductions(declaration, limits), ".2f"),
+    }
+
+
+def _save_declaration(request, person, year: int) -> dict:
+    rule = services.rule_for("tds_old", date(year, 4, 1))
+    limits = (rule.rules.get("deduction_limits", {}) if rule else {}) or {}
+    regime = request.data.get("regime")
+    if regime not in TaxDeclaration.Regime.values:
+        raise serializers.ValidationError({"regime": "Choose the new or the old regime."})
+    if regime == "old" and rule is None:
+        raise serializers.ValidationError({"regime": "The company has not set up the old regime for this year."})
+    declared = request.data.get("deductions") or {}
+    if not isinstance(declared, dict):
+        raise serializers.ValidationError({"deductions": "Give each section and its amount."})
+    clean = {}
+    for section, amount in declared.items():
+        if section not in limits:
+            raise serializers.ValidationError({"deductions": f"{section} is not a section the company allows."})
+        try:
+            value = Decimal(str(amount))
+        except ArithmeticError:
+            raise serializers.ValidationError({"deductions": f"{section}: give an amount."}) from None
+        if value < 0 or value > Decimal("1000000000"):
+            raise serializers.ValidationError({"deductions": f"{section}: give an amount of 0 or more."})
+        if value:
+            clean[section] = format(value, "f")
+    TaxDeclaration.objects.update_or_create(
+        person=person,
+        year=year,
+        defaults={"regime": regime, "deductions": clean, "updated_by_id": request.user.id},
+    )
+    _audit(request, "payroll.tax_declaration.set", "people.person", person.id, {"year": year, "regime": regime})
+    return _declaration_json(person, year)
+
+
+class PersonTaxDeclaration(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view", "PUT": "payroll.manage"}
+
+    def get(self, request, person_id):
+        return Response(_declaration_json(get_visible_person(request.user, person_id), _year_param(request)))
+
+    @transaction.atomic
+    def put(self, request, person_id):
+        return Response(_save_declaration(request, get_visible_person(request.user, person_id), _year_param(request)))
+
+
+class MyTaxDeclaration(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _person(self, request):
+        if not request.user.person_id:
+            raise NotFound("This login is not linked to an employee.")
+        return get_object_or_404(Person, pk=request.user.person_id)
+
+    def get(self, request):
+        year = _year_param(request)
+        return Response(_declaration_json(self._person(request), year))
+
+    @transaction.atomic
+    def put(self, request):
+        year = _year_param(request)
+        return Response(_save_declaration(request, self._person(request), year))

@@ -122,6 +122,7 @@ class StatutoryRule(TenantModel):
         BONUS = "bonus"
         GRATUITY = "gratuity"
         TDS = "tds"
+        TDS_OLD = "tds_old"
 
     kind = models.CharField(max_length=10, choices=Kind.choices)
     state = models.CharField(
@@ -217,3 +218,22 @@ class Loan(TenantModel):
 
     class Meta:
         ordering = ["starts_on", "created_at"]
+
+
+class TaxDeclaration(TenantModel):
+    """A person's income tax choice for one financial year: the new regime, or the old regime with the investments
+    they declare. `year` is the year the financial year starts in (2024 for 2024-25). The sections and their limits
+    come from the company's old regime rule, not from code."""
+
+    class Regime(models.TextChoices):
+        NEW = "new"
+        OLD = "old"
+
+    person = models.ForeignKey("people.Person", on_delete=models.CASCADE, related_name="tax_declarations")
+    year = models.PositiveSmallIntegerField()
+    regime = models.CharField(max_length=3, choices=Regime.choices, default=Regime.NEW)
+    deductions = models.JSONField(default=dict, blank=True, help_text="Section to declared amount.")
+    updated_by_id = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["person", "year"], name="one_tax_declaration_per_year")]

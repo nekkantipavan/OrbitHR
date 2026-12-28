@@ -34,6 +34,7 @@ const RULE_NAME = {
   bonus: "Bonus",
   gratuity: "Gratuity",
   tds: "Income tax (TDS)",
+  tds_old: "Income tax, old regime",
 } as const;
 
 export function PayrollSettings() {
@@ -563,7 +564,7 @@ function AddComponent() {
 }
 
 const summary = (r: StatutoryRuleRow): string => {
-  if (r.kind === "pt" || r.kind === "tds")
+  if (r.kind === "pt" || r.kind === "tds" || r.kind === "tds_old")
     return `${(r.rules.slabs as unknown[]).length} slabs`;
   return Object.entries(r.rules)
     .map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`)
@@ -681,6 +682,7 @@ function AddRule() {
   const [nums, setNums] = useState<Record<string, string>>({});
   const [slabs, setSlabs] = useState("");
   const [surcharge, setSurcharge] = useState("");
+  const [limits, setLimits] = useState("");
   const fields =
     kind === "pf"
       ? PF_FIELDS
@@ -694,7 +696,7 @@ function AddRule() {
               ? BONUS_FIELDS
               : kind === "gratuity"
                 ? GRATUITY_FIELDS
-                : kind === "tds"
+                : kind === "tds" || kind === "tds_old"
                   ? TDS_FIELDS
                   : [];
   function submit(e: FormEvent) {
@@ -718,9 +720,21 @@ function AddRule() {
                 .map((m) => Number(m.trim()))
                 .filter(Boolean),
             }
-          : kind === "tds"
+          : kind === "tds" || kind === "tds_old"
             ? {
                 ...numbers,
+                ...(kind === "tds_old"
+                  ? {
+                      deduction_limits: Object.fromEntries(
+                        limits
+                          .trim()
+                          .split("\n")
+                          .map((line) => line.split(",").map((x) => x.trim()))
+                          .filter(([section]) => section)
+                          .map(([section, limit]) => [section, limit ?? ""]),
+                      ),
+                    }
+                  : {}),
                 slabs: parseSlabs(slabs).map(({ amount, ...slab }) => ({
                   ...slab,
                   rate: amount,
@@ -746,6 +760,7 @@ function AddRule() {
           setNums({});
           setSlabs("");
           setSurcharge("");
+          setLimits("");
         },
       },
     );
@@ -770,6 +785,7 @@ function AddRule() {
           <option value="bonus">Bonus</option>
           <option value="gratuity">Gratuity</option>
           <option value="tds">Income tax (TDS)</option>
+          <option value="tds_old">Income tax, old regime</option>
         </select>
       </Field>
       <Field label="Effective from (first of a month)">
@@ -808,10 +824,10 @@ function AddRule() {
           />
         </Field>
       ))}
-      {(kind === "pt" || kind === "tds") && (
+      {(kind === "pt" || kind === "tds" || kind === "tds_old") && (
         <div className="sm:col-span-4">
           <Field
-            label={`Slabs, one per line as: from, to, ${kind === "tds" ? "rate %" : "amount"} (leave to empty for the top slab)`}
+            label={`Slabs, one per line as: from, to, ${kind === "pt" ? "amount" : "rate %"} (leave to empty for the top slab)`}
           >
             <textarea
               className={inputClass}
@@ -823,7 +839,20 @@ function AddRule() {
           </Field>
         </div>
       )}
-      {kind === "tds" && (
+      {kind === "tds_old" && (
+        <div className="sm:col-span-4">
+          <Field label="Deduction limits, one per line as: section, limit (for example 80C, 150000)">
+            <textarea
+              className={inputClass}
+              rows={3}
+              value={limits}
+              onChange={(e) => setLimits(e.target.value)}
+              placeholder={"80C, 150000\n80D, 25000"}
+            />
+          </Field>
+        </div>
+      )}
+      {(kind === "tds" || kind === "tds_old") && (
         <div className="sm:col-span-4">
           <Field label="Surcharge, one per line as: income above, rate % (optional)">
             <textarea

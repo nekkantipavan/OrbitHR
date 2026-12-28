@@ -2421,3 +2421,26 @@ describe("percentage salary lines", () => {
     expect((puts[0].lines as unknown[])[0]).toEqual({ component: "c1", amount: "20000.00" });
   });
 });
+
+describe("tax declaration", () => {
+  it("lets an employee choose the old regime and declare a section", async () => {
+    const puts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, person_id: "p1", permissions: [] } };
+      if (url.includes("/me/tax-declaration")) {
+        if (init?.method === "PUT") {
+          puts.push(JSON.parse(String(init.body)));
+          return { body: { year: 2024, financial_year: "2024-25", regime: "old", deductions: { "80C": "100000" }, limits: { "80C": "150000" }, old_regime_available: true, counted: "100000.00" } };
+        }
+        return { body: { year: 2024, financial_year: "2024-25", regime: "new", deductions: {}, limits: { "80C": "150000" }, old_regime_available: true, counted: "0.00" } };
+      }
+      return { status: 404 };
+    });
+    renderApp("/my-tax");
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Old regime, with deductions"));
+    await user.type(await screen.findByLabelText(/80C \(limit/), "100000");
+    await user.click(screen.getByRole("button", { name: "Save declaration" }));
+    await waitFor(() => expect(puts).toEqual([{ regime: "old", deductions: { "80C": "100000" } }]));
+  });
+});

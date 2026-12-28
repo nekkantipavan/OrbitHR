@@ -32,6 +32,8 @@ urlpatterns = [
     path("payroll-reports/bonus", api.BonusReport.as_view()),
     path("people/<uuid:person_id>/tax-statement", api.PersonTaxStatement.as_view()),
     path("me/tax-statement", api.MyTaxStatement.as_view()),
+    path("people/<uuid:person_id>/tax-declaration", api.PersonTaxDeclaration.as_view()),
+    path("me/tax-declaration", api.MyTaxDeclaration.as_view()),
     path("payroll-reports/gratuity", api.GratuityReport.as_view()),
     path("people/<uuid:person_id>/settlement", api.Settlement.as_view()),
     *router.urls,
