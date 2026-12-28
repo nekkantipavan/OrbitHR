@@ -93,6 +93,7 @@ function TypeRules({ type }: { type: LeaveType }) {
     notice_days: String(type.notice_days ?? 0),
     max_days_per_request: type.max_days_per_request ?? "",
     carry_forward_max: type.carry_forward_max ?? "0",
+    accrual: type.accrual ?? "yearly",
     reason_required: type.reason_required ?? false,
     allowed_in_probation: type.allowed_in_probation ?? true,
   });
@@ -118,6 +119,12 @@ function TypeRules({ type }: { type: LeaveType }) {
         </Field>
         <Field label="Days carried to next year" error={errors.carry_forward_max}>
           <input type="number" min={0} step="0.5" className={inputClass} value={form.carry_forward_max} onChange={(e) => setForm({ ...form, carry_forward_max: e.target.value })} />
+        </Field>
+        <Field label="When days are earned" error={errors.accrual}>
+          <select className={inputClass} value={form.accrual} onChange={(e) => setForm({ ...form, accrual: e.target.value as "yearly" | "monthly" })}>
+            <option value="yearly">All at the start of the year</option>
+            <option value="monthly">One twelfth each month</option>
+          </select>
         </Field>
         <label className="flex items-center gap-2 sm:col-start-1">
           <input type="checkbox" checked={form.reason_required} onChange={(e) => setForm({ ...form, reason_required: e.target.checked })} />

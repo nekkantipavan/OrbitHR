@@ -2,11 +2,12 @@
 
 A day off on the roster is not counted, and neither is a company holiday for the person's plant. A person with
 no schedule at all (no shift and no rotation) has every day counted, because nothing says which days are off.
-The leave year is the calendar year. There is no accrual or carry forward yet: each type has a yearly limit.
+The leave year is the calendar year. A type gives its yearly days at once, or one twelfth a month (accrual) from the
+month a person joined. Unused days carry forward as set on the type (see roll_over).
 """
 
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.db.models import Q, Sum
@@ -75,7 +76,24 @@ def count_days(person, start: date, end: date, half_day: bool) -> Decimal:
     return Decimal("0.5") if half_day and days else days
 
 
-def balance(person, leave_type: LeaveType, year: int) -> dict:
+def _months_earned(person, year: int, on: date) -> int:
+    """Whole months of `year` earned as of `on`, counting the month a person joined and the month of `on`."""
+    if on.year < year:
+        return 0
+    last = 12 if on.year > year else on.month
+    first = 1
+    if person.joined_on and person.joined_on.year == year:
+        first = person.joined_on.month
+    elif person.joined_on and person.joined_on.year > year:
+        return 0
+    return max(0, last - first + 1)
+
+
+def balance(person, leave_type: LeaveType, year: int, on: date | None = None) -> dict:
+    """What a person has, has used and has left for `year`. `on` is the day the balance is read for, which matters
+    only for a monthly-accrual type; it defaults to today."""
+    on = on or timezone.localdate()
+
     def total(status):
         return LeaveRequest.objects.filter(
             person=person, leave_type=leave_type, status=status, start_date__year=year
@@ -83,6 +101,8 @@ def balance(person, leave_type: LeaveType, year: int) -> dict:
 
     used, pending = total(Status.APPROVED), total(Status.PENDING)
     quota = leave_type.annual_days
+    if quota is not None and leave_type.accrual == "monthly":
+        quota = (quota * _months_earned(person, year, on) / 12).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
     if quota is not None:
         carried = LeaveCredit.objects.filter(person=person, leave_type=leave_type, year=year)
         quota += carried.aggregate(t=Sum("days"))["t"] or Decimal("0.0")
@@ -107,7 +127,9 @@ def roll_over(year: int) -> int:
     credited = 0
     for leave_type in types:
         for person in people:
-            days = min(max(balance(person, leave_type, year)["remaining"], Decimal("0")), leave_type.carry_forward_max)
+            days = min(
+                max(balance(person, leave_type, year, on=end)["remaining"], Decimal("0")), leave_type.carry_forward_max
+            )
             if days > 0:
                 LeaveCredit.objects.update_or_create(
                     person=person, leave_type=leave_type, year=year + 1, defaults={"days": days}
@@ -157,7 +179,7 @@ def request_leave(*, person, leave_type, start, end, half_day, reason, requested
     if clash.exists():
         raise LeaveRuleError("This person already has leave requested for some of these days.")
     _check_type_rules(person, leave_type, start, days, reason, own)
-    left = balance(person, leave_type, start.year)["remaining"]
+    left = balance(person, leave_type, start.year, on=start)["remaining"]
     if left is not None and days > left:
         raise LeaveRuleError(f"Not enough leave balance: {left} days left in {start.year}.")
     return LeaveRequest.objects.create(

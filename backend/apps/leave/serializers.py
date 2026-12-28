@@ -40,6 +40,7 @@ class LeaveTypeSerializer(serializers.ModelSerializer):
             "reason_required",
             "allowed_in_probation",
             "carry_forward_max",
+            "accrual",
         ]
         read_only_fields = ["id"]
 

@@ -15,6 +15,12 @@ class LeaveType(TenantModel):
         max_digits=5, decimal_places=1, null=True, blank=True, help_text="Days per calendar year; empty means no limit."
     )
     is_active = models.BooleanField(default=True)
+    accrual = models.CharField(
+        max_length=8,
+        choices=[("yearly", "All at the start of the year"), ("monthly", "One twelfth each month")],
+        default="yearly",
+        help_text="Monthly: earned month by month, and from the month a person joined.",
+    )
     notice_days = models.PositiveSmallIntegerField(default=0, help_text="Days ahead an employee has to ask.")
     max_days_per_request = models.DecimalField(
         max_digits=4, decimal_places=1, null=True, blank=True, help_text="Longest single request; empty means none."

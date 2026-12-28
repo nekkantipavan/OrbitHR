@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Leave: a leave type can now earn its yearly days one twelfth a month (from the month a person joined) instead of all on 1 January. A request is checked against what is earned by its start date. Default stays all at the start of the year. Set it in Leave settings, Rules for each type. After pulling, run `migrate` | Open item: leave policy extras (accrual) |
 | 28 Dec 2026 | Profile photo: HR can add, change or remove a photo on the employee page (PNG or JPG, up to 2 MB, content checked). It shows on the people list, the profile and the ID card. Stored as a private file and served only through a permission-checked call. After pulling, run `migrate` | Open item: photo upload on profile |
 | 28 Dec 2026 | People list: added Type (employee, contract labour...) and Joined columns | Reference people list has more columns |
 | 28 Dec 2026 | Roster: a warning under the week header when the planned rest between two shifts is shorter than the attendance policy's least rest (for example a night shift followed by an early shift), including across the Sunday to Monday boundary. Shown to logins that can view attendance. `GET /attendance/roster-rest` | Open item: rest-period check in roster |

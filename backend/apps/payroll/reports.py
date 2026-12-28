@@ -133,7 +133,7 @@ def settlement(person, on: date) -> dict:
     )
     leave = []
     for leave_type in LeaveType.objects.filter(is_active=True, annual_days__isnull=False).order_by("code"):
-        left = leave_services.balance(person, leave_type, on.year)["remaining"]
+        left = leave_services.balance(person, leave_type, on.year, on=on)["remaining"]
         leave.append({"code": leave_type.code, "name": leave_type.name, "days": left})
     held = (
         AssetIssue.objects.filter(person=person, returned_on__isnull=True)

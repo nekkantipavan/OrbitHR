@@ -201,6 +201,7 @@ export interface LeaveType {
   reason_required: boolean;
   allowed_in_probation: boolean;
   carry_forward_max: string;
+  accrual?: "yearly" | "monthly";
 }
 export interface Holiday {
   id: string;

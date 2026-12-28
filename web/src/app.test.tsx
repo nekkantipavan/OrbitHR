@@ -947,6 +947,28 @@ describe("leave", () => {
     expect(posts.find((p) => p.url.endsWith("/leave-types"))?.body).toEqual({ code: "LOP", name: "Loss of pay", annual_days: null, is_paid: false });
   });
 
+  it("sets a leave type to earn one twelfth each month", async () => {
+    const patches: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["leave.view", "leave.manage", "org.view"]) };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (init?.method === "PATCH") {
+        patches.push(JSON.parse(String(init.body)));
+        return { body: {} };
+      }
+      if (url.endsWith("/leave-types")) return { body: [type()] };
+      return { status: 404 };
+    });
+    renderApp("/settings/leave");
+    const user = userEvent.setup();
+    await screen.findByText(/12.0 days a year/);
+    await user.click(screen.getByText(/Rules for/));
+    await user.selectOptions(screen.getByLabelText("When days are earned"), "monthly");
+    await user.click(screen.getByRole("button", { name: /Save rules for/ }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ accrual: "monthly" });
+  });
+
   it("limits a user to chosen plants", async () => {
     const calls: unknown[] = [];
     mockApi((url, init) => {
