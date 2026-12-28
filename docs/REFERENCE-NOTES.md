@@ -15,4 +15,4 @@ Screens to match and their status:
 - ID cards: reissue requests (lost card) and a print queue, with stat cards. Built: card print, staff requests for new or replacement cards, and an ID cards tab in the document queue with a to-print count and Mark printed.
 - Document requests: staff ask for a letter or certificate, HR fulfils. Built (the letter itself is still made from the Letters page; HR replies where to collect it).
 - Biometric vault: enrolment of fingerprints and cards per person. Built as the Enrolment tab (ids per person, not enrolled list). Fingerprint templates stay on the devices; we never store them.
-- Dashboard: numbered pastel cards with a status chip, charts below.
+- Dashboard: numbered pastel cards with a status chip, charts below. Built: cards with chips, today's attendance bar, joined and left by month, people by department.

@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Dashboard (reference): added charts under the cards: joined and left by month, and people by department | Reference dashboard shows charts under the numbered cards |
 | 28 Dec 2026 | Enrolment (reference biometric vault): a new Attendance tab lists who at a plant has a card, fingerprint or QR id on file and who has none, with stat cards and a quick Add id on each row | Reference biometric vault |
 | 28 Dec 2026 | Reports (reference): every list with Export CSV now also has Save as PDF, which opens the print dialog with the app menus hidden | Reference attendance report PDF export |
 | 28 Dec 2026 | ID cards (reference): staff can ask for a new or replacement ID card from My documents; HR gets an ID cards tab with a to-print count and a Mark printed button | Reference ID card reissue and print queue |

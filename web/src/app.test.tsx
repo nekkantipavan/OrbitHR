@@ -2286,3 +2286,31 @@ describe("enrolment", () => {
     expect(await screen.findByText("E1 Asha Rao")).toBeInTheDocument();
   });
 });
+
+describe("dashboard charts", () => {
+  it("shows joined and left by month and the biggest departments", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["people.view"] } };
+      if (url.endsWith("/analytics"))
+        return {
+          body: {
+            monthly: [
+              { month: "2026-11", joined: 4, left: 1 },
+              { month: "2026-12", joined: 2, left: 3 },
+            ],
+            by_department: [
+              { name: "Assembly", count: 120 },
+              { name: "Stores", count: 30 },
+            ],
+            open_positions: null,
+          },
+        };
+      return { body: [] };
+    });
+    renderApp("/");
+    expect(await screen.findByRole("img", { name: /2026-12 2 joined 3 left/ })).toBeInTheDocument();
+    const dept = screen.getByRole("region", { name: "People by department" });
+    expect(dept).toHaveTextContent("Assembly");
+    expect(dept).toHaveTextContent("120");
+  });
+});
