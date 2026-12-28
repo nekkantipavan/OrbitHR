@@ -152,6 +152,10 @@ class PersonStatutory(TenantModel):
     uan = EncryptedCharField(max_length=12, blank=True)
     pf_number = EncryptedCharField(max_length=30, blank=True)
     esi_number = EncryptedCharField(max_length=17, blank=True)
+    aadhaar_name = EncryptedCharField(
+        max_length=120, blank=True, help_text="Name as printed on Aadhaar. The Aadhaar number is not stored."
+    )
+    aadhaar_dob = EncryptedCharField(max_length=10, blank=True, help_text="Date of birth on Aadhaar, as YYYY-MM-DD.")
 
     class Meta:
         verbose_name_plural = "person statutory details"

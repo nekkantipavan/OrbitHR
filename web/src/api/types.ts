@@ -59,7 +59,7 @@ export interface Contact {
   relation: string;
   is_primary: boolean;
 }
-export interface Statutory { pan: string; uan: string; pf_number: string; esi_number: string }
+export interface Statutory { pan: string; uan: string; pf_number: string; esi_number: string; aadhaar_name?: string; aadhaar_dob?: string }
 export interface BankAccount {
   id: string;
   holder_name: string;

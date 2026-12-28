@@ -1,4 +1,5 @@
 import re
+from datetime import date
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
@@ -45,7 +46,7 @@ class ContactSerializer(serializers.ModelSerializer):
 class StatutorySerializer(serializers.ModelSerializer):
     class Meta:
         model = PersonStatutory
-        fields = ["pan", "uan", "pf_number", "esi_number"]
+        fields = ["pan", "uan", "pf_number", "esi_number", "aadhaar_name", "aadhaar_dob"]
         extra_kwargs = {f: {"required": False, "allow_blank": True} for f in fields}
 
     def validate_pan(self, value):
@@ -68,6 +69,21 @@ class StatutorySerializer(serializers.ModelSerializer):
 
     def validate_pf_number(self, value):
         return value.strip().upper()
+
+    def validate_aadhaar_name(self, value):
+        return value.strip()
+
+    def validate_aadhaar_dob(self, value):
+        value = value.strip()
+        if not value:
+            return value
+        try:
+            born = date.fromisoformat(value)
+        except ValueError:
+            raise serializers.ValidationError("Enter the date as year-month-day, like 1990-04-12.") from None
+        if born > date.today():
+            raise serializers.ValidationError("A date of birth cannot be in the future.")
+        return value
 
 
 def mask(number: str) -> str:

@@ -281,10 +281,10 @@ function ContactsPanel({ id, canManage }: { id: string; canManage: boolean }) {
 function StatutoryPanel({ id, canManage }: { id: string; canManage: boolean }) {
   const data = useStatutory(id, true);
   const save = useSaveStatutory(id);
-  const [draft, setDraft] = useState<Partial<Record<"pan" | "uan" | "pf_number" | "esi_number", string>>>({});
+  const [draft, setDraft] = useState<Partial<Record<"pan" | "uan" | "pf_number" | "esi_number" | "aadhaar_name" | "aadhaar_dob", string>>>({});
   const errors = fieldsOf(save.error);
-  const value = (key: "pan" | "uan" | "pf_number" | "esi_number") => draft[key] ?? data.data?.[key] ?? "";
-  const set = (key: "pan" | "uan" | "pf_number" | "esi_number") => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const value = (key: "pan" | "uan" | "pf_number" | "esi_number" | "aadhaar_name" | "aadhaar_dob") => draft[key] ?? data.data?.[key] ?? "";
+  const set = (key: "pan" | "uan" | "pf_number" | "esi_number" | "aadhaar_name" | "aadhaar_dob") => (e: React.ChangeEvent<HTMLInputElement>) =>
     setDraft({ ...draft, [key]: e.target.value });
 
   const submit = (e: FormEvent) => {
@@ -309,6 +309,12 @@ function StatutoryPanel({ id, canManage }: { id: string; canManage: boolean }) {
           </Field>
           <Field label="ESI number" error={errors.esi_number}>
             <input className={inputClass} value={value("esi_number")} onChange={set("esi_number")} readOnly={!canManage} />
+          </Field>
+          <Field label="Name as on Aadhaar" error={errors.aadhaar_name}>
+            <input className={inputClass} value={value("aadhaar_name")} onChange={set("aadhaar_name")} readOnly={!canManage} />
+          </Field>
+          <Field label="Date of birth as on Aadhaar" error={errors.aadhaar_dob}>
+            <input type="date" className={inputClass} value={value("aadhaar_dob")} onChange={set("aadhaar_dob")} readOnly={!canManage} />
           </Field>
           {canManage && (
             <div className="sm:col-span-2">

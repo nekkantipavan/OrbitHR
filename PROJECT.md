@@ -44,7 +44,7 @@ Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not 
 See `docs/COMPETITIVE-GAPS.md` (greytHR, Keka, factory needs; complaints and the planned answer; build order). Build order: helpdesk and announcements, CSV export, Factories Act checks, self-service payslips, then notifications, MFA, comp-off, Form 16.
 
 ## Reference-screen gaps (checked 28 Dec against all 43 reference screens; campus items ignored)
-Employee page: (personal details block built 28 Dec) Aadhaar name and date of birth, photo upload, one Save in the header, ID card tab (QR and RFID payload, print queue), Leave rules tab (personal notice days, default shift), Portal access details (can sign in, reset link).
+Employee page: (personal details block built 28 Dec) photo upload, one Save in the header, ID card tab (QR and RFID payload, print queue), Leave rules tab (personal notice days, default shift), Portal access details (can sign in, reset link).
 People list: probation ends, notice and basic columns, plant and department filters, page size.
 Dashboard and analytics: the seven cards (pending leave, present today, open openings, payroll drafts, onboarding), attendance donut, headcount trend, joins and exits, gender mix, recruitment funnel, tenure, time to hire.
 Attendance: bulk mark on Today, check-in methods and geofence settings, Excel and PDF export.
@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Employee statutory numbers now also hold the name and date of birth as printed on Aadhaar (stored encrypted, date checked). The Aadhaar number itself is deliberately not stored. After pulling, run `migrate` and `reencrypt_fields`. Change Log row CL-082 | Reference gap: Aadhaar name and date of birth |
 | 28 Dec 2026 | Document requests: on a pending certificate request HR can pick a letter template and download the PDF filled in for the person who asked, then mark it ready (ID card requests are unchanged). Needs letter templates entered in Letters. Change Log row CL-081 | Open item: document request letter generation |
 | 28 Dec 2026 | Old-regime tax: a person picks the old or new regime for a financial year on a new Tax declaration page and declares investments by section (80C, 80D and so on). The company enters an "Income tax, old regime" rule in Payroll settings (slabs, standard deduction, cess, and the limit for each section), so no limits are in code. TDS uses the old rule when the person chose it, counting each section only up to its limit; HR can read and set a person's declaration. Accountant must check the old-regime figures. Not covered: HRA exemption, home-loan interest proof, previous-employer income. After pulling, run `migrate`. Change Log row CL-080 | Open item: investment declarations for TDS |
 | 28 Dec 2026 | Phone install: OrbitHR can be added to a phone's home screen as an app (web manifest, icons, theme colour). There is deliberately no offline cache, so no employee data is ever stored on the phone by the browser | Open item: PWA manifest and mobile polish |

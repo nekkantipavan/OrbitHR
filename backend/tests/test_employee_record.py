@@ -103,7 +103,14 @@ def test_contacts_of_another_company_are_invisible(globex, admin, person):
 
 def test_statutory_starts_empty_then_saves_and_uppercases(admin, person):
     url = f"/api/v1/people/{person.id}/statutory"
-    assert admin.get(url).json() == {"pan": "", "uan": "", "pf_number": "", "esi_number": ""}
+    assert admin.get(url).json() == {
+        "pan": "",
+        "uan": "",
+        "pf_number": "",
+        "esi_number": "",
+        "aadhaar_name": "",
+        "aadhaar_dob": "",
+    }
     saved = admin.put(
         url,
         {"pan": "aaapl1234c", "uan": "100200300400", "pf_number": "MH/BAN/12345/001", "esi_number": "1234567890"},
@@ -141,6 +148,16 @@ def test_changing_only_one_field_keeps_the_others(admin, person):
     admin.put(url, {"pan": "AAAPL1234C", "uan": "100200300400"}, format="json")
     after = admin.put(url, {"uan": "100200300999"}, format="json").json()
     assert after["pan"] == "AAAPL1234C" and after["uan"] == "100200300999"
+
+
+def test_the_name_and_birth_date_on_aadhaar_are_kept_and_checked(admin, person):
+    url = f"/api/v1/people/{person.id}/statutory"
+    saved = admin.put(url, {"aadhaar_name": "Asha Rao", "aadhaar_dob": "1990-04-12"}, format="json")
+    assert saved.status_code == 200
+    assert admin.get(url).json()["aadhaar_name"] == "Asha Rao"
+    assert admin.get(url).json()["aadhaar_dob"] == "1990-04-12"
+    assert admin.put(url, {"aadhaar_dob": "12/04/1990"}, format="json").status_code == 400
+    assert admin.put(url, {"aadhaar_dob": "2999-01-01"}, format="json").status_code == 400
 
 
 # ---- bank accounts ------------------------------------------------------------------------
