@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "../api/client";
 import { useMe } from "../api/hooks";
 import { Field, Panel } from "../components/Form";
+import { HiringBoard } from "../components/HiringBoard";
 import { RecordSection, type FieldSpec, type Row } from "../components/RecordPage";
 import { PageHeader, Select } from "../components/ui";
 
@@ -21,6 +22,7 @@ export function Hiring() {
   return (
     <div className="max-w-5xl space-y-5">
       <PageHeader title="Hiring" subtitle="Openings and the people applying for them." />
+      <HiringBoard canManage={can("hiring.manage")} />
       <RecordSection
         title="Openings"
         path="/openings"

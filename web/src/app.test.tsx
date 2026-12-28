@@ -1891,3 +1891,24 @@ describe("payroll run check", () => {
     expect(screen.getByText("Fix first")).toBeInTheDocument();
   });
 });
+
+describe("hiring board", () => {
+  it("shows candidates by stage and moves one on", async () => {
+    const patches: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["hiring.view", "hiring.manage"] } };
+      if (url.endsWith("/candidates/c1") && init?.method === "PATCH") {
+        patches.push(JSON.parse(String(init.body)));
+        return { body: {} };
+      }
+      if (url.endsWith("/candidates"))
+        return { body: [{ id: "c1", name: "Meena", phone: "", email: "", stage: "applied", note: "", opening: "o1", opening_title: "Fitter" }] };
+      return { body: [] };
+    });
+    renderApp("/hiring");
+    const user = userEvent.setup();
+    const select = await screen.findByLabelText("Move Meena");
+    await user.selectOptions(select, "interview");
+    await waitFor(() => expect(patches[0]).toEqual({ stage: "interview" }));
+  });
+});
