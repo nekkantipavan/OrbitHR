@@ -101,3 +101,16 @@ def test_an_administrator_can_clear_a_lost_phone(acme):
     assert sign_in(acme)[1].status_code == 200
     plain = make_user(acme, "plain", roles=())
     assert logged_in_client(acme, "plain").post(f"/api/v1/users/{plain.id}/mfa-reset").status_code == 403
+
+
+def test_the_authenticator_secret_is_stored_encrypted(acme):
+    from django.db import connection
+
+    make_user(acme)
+    secret = logged_in_client(acme).post(f"{AUTH}/mfa/setup").json()["secret"]
+    with connection.cursor() as cursor:
+        cursor.execute("select totp_secret from accounts_user where username = 'hr'")
+        stored = cursor.fetchone()[0]
+    assert secret not in stored and stored.startswith("enc:v1:")
+    with tenant_context(acme.id):
+        assert User.objects.get(username="hr").totp_secret == secret  # reads back as plain text

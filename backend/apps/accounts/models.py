@@ -1,6 +1,7 @@
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
 
+from common.fields import EncryptedCharField
 from common.models import TenantModel
 
 
@@ -22,7 +23,7 @@ class User(TenantModel, AbstractBaseUser):
     is_active = models.BooleanField(default=True)
     # Link to the employee record, kept as a plain id so `accounts` does not depend on `people`.
     person_id = models.UUIDField(null=True, blank=True)
-    totp_secret = models.CharField(max_length=64, blank=True)
+    totp_secret = EncryptedCharField(max_length=64, blank=True)
     totp_enabled = models.BooleanField(default=False)
     totp_last_counter = models.BigIntegerField(default=0, help_text="Newest code step accepted, so a code works once.")
     totp_recovery = models.JSONField(default=list, blank=True, help_text="Hashes of unused recovery codes.")
