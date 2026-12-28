@@ -6,6 +6,7 @@ import { Compliance, Muster } from "./pages/Compliance";
 import { Attendance } from "./pages/Attendance";
 import { AttendanceCalendar } from "./pages/AttendanceCalendar";
 import { AttendanceReport } from "./pages/AttendanceReport";
+import { Enrolment } from "./pages/Enrolment";
 import { AttendanceSettings } from "./pages/AttendanceSettings";
 import { Dashboard } from "./pages/Dashboard";
 import { Corrections } from "./pages/Corrections";
@@ -64,6 +65,7 @@ export function App() {
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/attendance/calendar" element={<AttendanceCalendar />} />
           <Route path="/attendance/report" element={<AttendanceReport />} />
+          <Route path="/attendance/enrolment" element={<Enrolment />} />
           <Route path="/attendance/mark-many" element={<MarkMany />} />
           <Route path="/attendance/corrections" element={<Corrections />} />
           <Route path="/attendance/compliance" element={<Compliance />} />

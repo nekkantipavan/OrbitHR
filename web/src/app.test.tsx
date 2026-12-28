@@ -2251,3 +2251,38 @@ describe("saving a list as PDF", () => {
     print.mockRestore();
   });
 });
+
+describe("enrolment", () => {
+  it("lists who has no id on file and adds one", async () => {
+    const posts: { url: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["attendance.view", "attendance.manage", "org.view"] } };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (init?.method === "POST") {
+        posts.push({ url, body: JSON.parse(String(init.body)) });
+        return { status: 201, body: {} };
+      }
+      if (url.includes("/attendance/enrolment"))
+        return {
+          body: {
+            plant: { id: "pl1", name: "Main Plant" },
+            totals: { staff: 2, enrolled: 1, not_enrolled: 1 },
+            rows: [
+              { person: { id: "p1", employee_code: "E1", name: "Asha Rao" }, badge_ids: ["B-E1"] },
+              { person: { id: "p2", employee_code: "E2", name: "Ravi Kumar" }, badge_ids: [] },
+            ],
+          },
+        };
+      return { body: [] };
+    });
+    renderApp("/attendance/enrolment");
+    const user = userEvent.setup();
+    expect(await screen.findByText("E2 Ravi Kumar")).toBeInTheDocument();
+    expect(screen.queryByText("E1 Asha Rao")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Id for Ravi Kumar"), "CARD-77");
+    await user.click(screen.getByRole("button", { name: /Add\s*id for Ravi Kumar/ }));
+    await waitFor(() => expect(posts[0]).toEqual({ url: expect.stringContaining("/people/p2/badges"), body: { badge_id: "CARD-77" } }));
+    await user.click(screen.getByRole("tab", { name: /Everyone/ }));
+    expect(await screen.findByText("E1 Asha Rao")).toBeInTheDocument();
+  });
+});

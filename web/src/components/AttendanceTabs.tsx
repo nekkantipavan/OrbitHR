@@ -4,6 +4,7 @@ const TABS = [
   { to: "/attendance", label: "Today", end: true },
   { to: "/attendance/calendar", label: "Calendar" },
   { to: "/attendance/report", label: "Reports" },
+  { to: "/attendance/enrolment", label: "Enrolment" },
   { to: "/attendance/mark-many", label: "Mark many" },
   { to: "/attendance/corrections", label: "Corrections" },
   { to: "/attendance/overtime", label: "Overtime" },

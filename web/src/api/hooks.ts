@@ -663,6 +663,19 @@ export function useAttendanceReport(plant: string, from: string, to: string) {
   });
 }
 
+export type Enrolment = {
+  plant: { id: string; name: string };
+  rows: { person: { id: string; employee_code: string; name: string }; badge_ids: string[] }[];
+  totals: { staff: number; enrolled: number; not_enrolled: number };
+};
+export function useEnrolment(plant: string) {
+  return useQuery({
+    queryKey: ["attendance", "enrolment", plant],
+    enabled: Boolean(plant),
+    queryFn: () => api<Enrolment>(`/attendance/enrolment?plant=${plant}`),
+  });
+}
+
 export function useUsers(enabled = true) {
   return useQuery({ queryKey: ["users"], enabled, queryFn: () => api<AccessUser[]>("/users") });
 }

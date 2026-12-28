@@ -147,6 +147,34 @@ class PersonAttendanceView(APIView):
         return Response({"person": _person_json(person), "days": [_day_json(r) for r in rows]})
 
 
+class EnrolmentView(APIView):
+    """Who at a plant has a card, fingerprint or QR id on file, and who has none."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "attendance.view"}
+
+    def get(self, request):
+        try:
+            plant_id = serializers.UUIDField().run_validation(request.query_params.get("plant"))
+        except serializers.ValidationError:
+            return Response({"detail": "Give a plant."}, status=400)
+        plant = _plant(request.user, plant_id)
+        today = timezone.localdate()
+        people = {
+            j.person_id: j.person for j in roster.jobs_between(today, today, plant_id=plant.id).select_related("person")
+        }
+        ids: dict = {}
+        for b in Badge.objects.filter(person_id__in=people, is_active=True).order_by("badge_id"):
+            ids.setdefault(b.person_id, []).append(b.badge_id)
+        rows = [
+            {"person": _person_json(p), "badge_ids": ids.get(p.id, [])}
+            for p in sorted(people.values(), key=lambda p: p.employee_code)
+        ]
+        enrolled = sum(1 for r in rows if r["badge_ids"])
+        totals = {"staff": len(rows), "enrolled": enrolled, "not_enrolled": len(rows) - enrolled}
+        return Response({"plant": {"id": str(plant.id), "name": plant.name}, "rows": rows, "totals": totals})
+
+
 class ReportView(APIView):
     """Per-person totals for a plant over a date range: what the Reports tab shows."""
 
