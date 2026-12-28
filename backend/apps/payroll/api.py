@@ -608,9 +608,29 @@ class StructureInput(serializers.Serializer):
 
     def validate_name(self, value):
         value = value.strip()
-        if SalaryStructure.objects.filter(name__iexact=value).exists():
+        same = SalaryStructure.objects.filter(name__iexact=value)
+        if self.context.get("exclude"):
+            same = same.exclude(pk=self.context["exclude"])
+        if same.exists():
             raise serializers.ValidationError("A structure with this name already exists.")
         return value
+
+
+def _structure_pairs(lines) -> list:
+    seen, pairs = set(), []
+    for line in lines:
+        comp = PayComponent.objects.filter(pk=line.get("component"), is_active=True).first()
+        if comp is None or comp.id in seen:
+            raise serializers.ValidationError({"lines": "Each line needs a different, active pay component."})
+        try:
+            amount = Decimal(str(line.get("amount")))
+        except ArithmeticError:
+            raise serializers.ValidationError({"lines": "Each line needs an amount."}) from None
+        if amount <= 0:
+            raise serializers.ValidationError({"lines": "Amounts must be above zero."})
+        seen.add(comp.id)
+        pairs.append((comp, amount))
+    return pairs
 
 
 class StructureList(APIView):
@@ -626,20 +646,7 @@ class StructureList(APIView):
         data = StructureInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
-        seen = set()
-        pairs = []
-        for line in v["lines"]:
-            comp = PayComponent.objects.filter(pk=line.get("component"), is_active=True).first()
-            if comp is None or comp.id in seen:
-                raise serializers.ValidationError({"lines": "Each line needs a different, active pay component."})
-            try:
-                amount = Decimal(str(line.get("amount")))
-            except ArithmeticError:
-                raise serializers.ValidationError({"lines": "Each line needs an amount."}) from None
-            if amount <= 0:
-                raise serializers.ValidationError({"lines": "Amounts must be above zero."})
-            seen.add(comp.id)
-            pairs.append((comp, amount))
+        pairs = _structure_pairs(v["lines"])
         s = SalaryStructure.objects.create(
             name=v["name"],
             pf_applicable=v["pf_applicable"],
@@ -656,7 +663,26 @@ class StructureList(APIView):
 
 class StructureDetail(APIView):
     permission_classes = [PermissionByMethod]
-    method_permissions = {"DELETE": "payroll.manage"}
+    method_permissions = {"PUT": "payroll.manage", "DELETE": "payroll.manage"}
+
+    @transaction.atomic
+    def put(self, request, pk):
+        s = get_object_or_404(SalaryStructure, pk=pk)
+        data = StructureInput(data=request.data, context={"exclude": s.pk})
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        pairs = _structure_pairs(v["lines"])
+        s.name, s.pf_applicable, s.esi_applicable, s.pt_applicable = (
+            v["name"], v["pf_applicable"], v["esi_applicable"], v["pt_applicable"],
+        )  # fmt: skip
+        s.save()
+        s.lines.all().delete()
+        SalaryStructureLine.objects.bulk_create(
+            [SalaryStructureLine(tenant_id=s.tenant_id, structure=s, component=c, amount=a) for c, a in pairs]
+        )
+        _audit(request, "payroll.structure.update", "payroll.salarystructure", s.id, {"name": s.name})
+        s = SalaryStructure.objects.prefetch_related("lines__component").get(pk=s.pk)
+        return Response(structure_json(s))
 
     @transaction.atomic
     def delete(self, request, pk):

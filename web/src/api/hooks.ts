@@ -980,6 +980,13 @@ export function useSaveStructure() {
     onSuccess: () => client.invalidateQueries({ queryKey: ["salary-structures"] }),
   });
 }
+export function useUpdateStructure(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api(`/salary-structures/${id}`, { method: "PUT", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["salary-structures"] }),
+  });
+}
 export function useDeleteStructure() {
   const client = useQueryClient();
   return useMutation({

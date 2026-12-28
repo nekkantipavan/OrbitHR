@@ -2158,3 +2158,30 @@ describe("document requests", () => {
     await waitFor(() => expect(calls[0].body).toEqual({ status: "ready", response: "At the desk" }));
   });
 });
+
+describe("salary structures", () => {
+  it("edits a structure's amount and name", async () => {
+    const puts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["payroll.view", "payroll.manage"] } };
+      if (url.endsWith("/salary-structures/s1") && init?.method === "PUT") {
+        puts.push(JSON.parse(String(init.body)));
+        return { body: {} };
+      }
+      if (url.endsWith("/salary-structures"))
+        return { body: [{ id: "s1", name: "Operator A", pf_applicable: true, esi_applicable: false, pt_applicable: true, lines: [{ component: { id: "c1", code: "BASIC", name: "Basic" }, amount: "12000.00" }] }] };
+      if (url.endsWith("/pay-components")) return { body: [{ id: "c1", code: "BASIC", name: "Basic", kind: "earning", is_active: true }] };
+      return { body: [] };
+    });
+    renderApp("/settings/payroll");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Edit\s*Operator A/ }));
+    const amount = await screen.findByLabelText("Amount 1 (Operator A)");
+    await user.clear(amount);
+    await user.type(amount, "13000");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(puts[0]).toEqual({ name: "Operator A", pf_applicable: true, esi_applicable: false, pt_applicable: true, lines: [{ component: "c1", amount: "13000" }] }),
+    );
+  });
+});

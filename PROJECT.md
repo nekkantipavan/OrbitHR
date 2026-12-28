@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Salary structures can now be managed in Payroll settings: add, edit (name, PF/ESI/PT flags, components and amounts) and delete; editing does not change salaries already set. Percentage-based components are not built (amounts are fixed rupees) | Reference salary structure management |
 | 28 Dec 2026 | Document requests (from the reference): staff ask for an employment, salary, experience or address letter (Documents); HR queue with Ready and Decline (a reason is required to decline), plant and department limited; the answer appears in My updates; table has row-level security | Reference document requests |
 | 28 Dec 2026 | Expenses matches the reference: four summary cards (total, awaiting approval, approved, paid with amounts), status tabs with counts, search; reference notes saved in docs/REFERENCE-NOTES.md | Reference expenses screen |
 | 28 Dec 2026 | Department scoping: a login can be limited to departments (sections and lines under them come along) in Users and roles; applies to everything reached through people visibility (people, leave, expenses, attendance by person, approvals). Plant-level items such as payroll runs, devices and openings stay plant-wide, so do not give department heads payroll access; table has row-level security | Reference department scoping |
