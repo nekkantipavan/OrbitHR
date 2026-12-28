@@ -19,7 +19,16 @@ from apps.org.models import Plant
 from apps.people.selectors import get_visible_person
 
 from . import pdf, reports, services
-from .models import Loan, PayComponent, PayrollRun, Payslip, SalaryAssignment, StatutoryRule
+from .models import (
+    Loan,
+    PayComponent,
+    PayrollRun,
+    Payslip,
+    SalaryAssignment,
+    SalaryStructure,
+    SalaryStructureLine,
+    StatutoryRule,
+)
 from .serializers import (
     LoanInput,
     PayComponentSerializer,
@@ -561,3 +570,88 @@ class MyPayslipPdf(APIView):
         slip = get_object_or_404(_own_slips(request.user), pk=pk)
         name = f"payslip-{slip.person.employee_code}-{slip.run.year}-{slip.run.month:02d}.pdf"
         return _pdf(pdf.payslip_pdf([slip]), name)
+
+
+def structure_json(s) -> dict:
+    lines = [
+        {
+            "component": {"id": str(x.component_id), "code": x.component.code, "name": x.component.name},
+            "amount": format(x.amount, ".2f"),
+        }
+        for x in s.lines.all()
+    ]
+    return {
+        "id": str(s.id),
+        "name": s.name,
+        "pf_applicable": s.pf_applicable,
+        "esi_applicable": s.esi_applicable,
+        "pt_applicable": s.pt_applicable,
+        "lines": lines,
+    }
+
+
+class StructureInput(serializers.Serializer):
+    name = serializers.CharField(max_length=80)
+    pf_applicable = serializers.BooleanField(default=True)
+    esi_applicable = serializers.BooleanField(default=True)
+    pt_applicable = serializers.BooleanField(default=True)
+    lines = serializers.ListField(child=serializers.DictField(), allow_empty=False)
+
+    def validate_name(self, value):
+        value = value.strip()
+        if SalaryStructure.objects.filter(name__iexact=value).exists():
+            raise serializers.ValidationError("A structure with this name already exists.")
+        return value
+
+
+class StructureList(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view", "POST": "payroll.manage"}
+
+    def get(self, request):
+        rows = SalaryStructure.objects.prefetch_related("lines__component")
+        return Response([structure_json(s) for s in rows])
+
+    @transaction.atomic
+    def post(self, request):
+        data = StructureInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        seen = set()
+        pairs = []
+        for line in v["lines"]:
+            comp = PayComponent.objects.filter(pk=line.get("component"), is_active=True).first()
+            if comp is None or comp.id in seen:
+                raise serializers.ValidationError({"lines": "Each line needs a different, active pay component."})
+            try:
+                amount = Decimal(str(line.get("amount")))
+            except ArithmeticError:
+                raise serializers.ValidationError({"lines": "Each line needs an amount."}) from None
+            if amount <= 0:
+                raise serializers.ValidationError({"lines": "Amounts must be above zero."})
+            seen.add(comp.id)
+            pairs.append((comp, amount))
+        s = SalaryStructure.objects.create(
+            name=v["name"],
+            pf_applicable=v["pf_applicable"],
+            esi_applicable=v["esi_applicable"],
+            pt_applicable=v["pt_applicable"],
+        )
+        SalaryStructureLine.objects.bulk_create(
+            [SalaryStructureLine(tenant_id=s.tenant_id, structure=s, component=c, amount=a) for c, a in pairs]
+        )
+        _audit(request, "payroll.structure.create", "payroll.salarystructure", s.id, {"name": s.name})
+        s = SalaryStructure.objects.prefetch_related("lines__component").get(pk=s.pk)
+        return Response(structure_json(s), status=status.HTTP_201_CREATED)
+
+
+class StructureDetail(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"DELETE": "payroll.manage"}
+
+    @transaction.atomic
+    def delete(self, request, pk):
+        s = get_object_or_404(SalaryStructure, pk=pk)
+        _audit(request, "payroll.structure.delete", "payroll.salarystructure", s.id, {"name": s.name})
+        s.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

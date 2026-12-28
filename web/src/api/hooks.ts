@@ -931,3 +931,29 @@ export function useMarkUpdatesSeen() {
     onSuccess: () => client.invalidateQueries({ queryKey: ["my-updates"] }),
   });
 }
+
+export type SalaryStructure = {
+  id: string;
+  name: string;
+  pf_applicable: boolean;
+  esi_applicable: boolean;
+  pt_applicable: boolean;
+  lines: { component: { id: string; code: string; name: string }; amount: string }[];
+};
+export function useSalaryStructures(enabled: boolean) {
+  return useQuery({ queryKey: ["salary-structures"], enabled, queryFn: () => api<SalaryStructure[]>("/salary-structures") });
+}
+export function useSaveStructure() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api("/salary-structures", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["salary-structures"] }),
+  });
+}
+export function useDeleteStructure() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api(`/salary-structures/${id}`, { method: "DELETE" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["salary-structures"] }),
+  });
+}

@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Salary structures: named pay templates (`/salary-structures`, tables `payroll_salarystructure` and `_line`, RLS); pick one on a person's Payroll tab to fill the salary form, or save the form as a structure. Copied, not linked, so changing a structure never changes anyone's pay. Change Log row still to be copied into the Build Plan | Reference salary structures; greytHR/Keka both have them |
 | 28 Dec 2026 | ID card tab on the employee page: printable card with the active badge number; printing hides the app menus. Change Log row still to be copied into the Build Plan | Reference ID card screen |
 | 28 Dec 2026 | My updates: `GET /me/updates` (last 30 days of decisions on own leave and expenses, HR ticket replies, new payslips, current notices; unread count from `User.updates_seen_at`) and `POST /me/updates/seen`; page /updates. Change Log row still to be copied into the Build Plan | Notifications gap against greytHR and Keka |
 | 28 Dec 2026 | Income tax surcharge with marginal relief, as an optional part of the TDS rule (no rates in code). Change Log row still to be copied into the Build Plan | TDS gap |

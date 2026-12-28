@@ -292,3 +292,5 @@ Domain and server are deferred until the app is about 30% built. Until then, a t
 **Training certificates:** `POST/GET /training-attendance/<id>/certificate` keep one private file per attendance row under `certificates/<company>/` with a random name (same type and size checks as documents and receipts); rows outside a login's plants answer 404.
 
 `apps/inbox` also serves `GET /me/updates` and `POST /me/updates/seen` (own login only; reads leave, expenses, comms and payroll, stores only `accounts_user.updates_seen_at`; no new table).
+
+`apps/payroll` also holds `SalaryStructure` / `SalaryStructureLine` (`GET/POST /salary-structures`, `DELETE /salary-structures/{id}`; `payroll.view` / `payroll.manage`). A structure is a template that the web form copies into a normal salary assignment; there is no link back.

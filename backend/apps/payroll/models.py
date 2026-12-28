@@ -77,6 +77,30 @@ class SalaryLine(TenantModel):
         constraints = [models.UniqueConstraint(fields=["assignment", "component"], name="one_line_per_component")]
 
 
+class SalaryStructure(TenantModel):
+    """A named pay pattern (for example 'Operator grade A') a person's salary can start from. Copied, not linked."""
+
+    name = models.CharField(max_length=80)
+    pf_applicable = models.BooleanField(default=True)
+    esi_applicable = models.BooleanField(default=True)
+    pt_applicable = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["tenant", "name"], name="uniq_salarystructure_name")]
+
+
+class SalaryStructureLine(TenantModel):
+    structure = models.ForeignKey(SalaryStructure, on_delete=models.CASCADE, related_name="lines")
+    component = models.ForeignKey(PayComponent, on_delete=models.PROTECT, related_name="+")
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["structure", "component"], name="one_structure_line_per_component")
+        ]
+
+
 class StatutoryRule(TenantModel):
     """A dated version of a pay rule (PF, ESI, Professional Tax, Overtime, Labour Welfare Fund). Rates and slabs change,
     so they are data a company can add a new version of, never code."""

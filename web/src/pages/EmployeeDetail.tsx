@@ -22,6 +22,8 @@ import {
   useRemoveContact,
   useRemoveDocument,
   useSalary,
+  useSalaryStructures,
+  useSaveStructure,
   useShifts,
   useSaveStatutory,
   useStatutory,
@@ -776,6 +778,9 @@ function SalaryPanel({ id, canManage }: { id: string; canManage: boolean }) {
   const salary = useSalary(id, true);
   const components = usePayComponents(canManage);
   const assign = useAssignSalary(id);
+  const structures = useSalaryStructures(canManage);
+  const saveStructure = useSaveStructure();
+  const [structureName, setStructureName] = useState("");
   const [from, setFrom] = useState("");
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [flags, setFlags] = useState({ pf_applicable: true, esi_applicable: true, pt_applicable: true });
@@ -811,6 +816,25 @@ function SalaryPanel({ id, canManage }: { id: string; canManage: boolean }) {
           <Field label="Salary from">
             <input type="date" className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} />
           </Field>
+          {(structures.data ?? []).length > 0 && (
+            <Field label="Start from a structure">
+              <select
+                className={inputClass}
+                value=""
+                onChange={(e) => {
+                  const s = structures.data?.find((x) => x.id === e.target.value);
+                  if (!s) return;
+                  setAmounts(Object.fromEntries(s.lines.map((l) => [l.component.id, l.amount])));
+                  setFlags({ pf_applicable: s.pf_applicable, esi_applicable: s.esi_applicable, pt_applicable: s.pt_applicable });
+                }}
+              >
+                <option value="">Choose</option>
+                {structures.data?.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </Field>
+          )}
           {active.map((c) => (
             <Field key={c.id} label={`Amount for ${c.name}`}>
               <input inputMode="decimal" className={inputClass} value={amounts[c.id] ?? ""} onChange={(e) => setAmounts({ ...amounts, [c.id]: e.target.value })} />
@@ -836,6 +860,25 @@ function SalaryPanel({ id, canManage }: { id: string; canManage: boolean }) {
             </button>
             <FormError message={assign.error?.message} />
           </div>
+          <div className="flex flex-wrap items-end gap-2 sm:col-span-3">
+            <Field label="Save these amounts as a structure">
+              <input className={inputClass} value={structureName} placeholder="Operator grade A" onChange={(e) => setStructureName(e.target.value)} />
+            </Field>
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={!structureName.trim() || saveStructure.isPending}
+              onClick={() =>
+                saveStructure.mutate(
+                  { name: structureName, ...flags, lines: active.filter((c) => amounts[c.id]).map((c) => ({ component: c.id, amount: amounts[c.id] })) },
+                  { onSuccess: () => setStructureName("") },
+                )
+              }
+            >
+              Save structure
+            </button>
+          </div>
+          <FormError message={saveStructure.error?.message} />
         </form>
       )}
     </Panel>

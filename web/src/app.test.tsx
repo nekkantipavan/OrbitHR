@@ -1619,6 +1619,31 @@ describe("payroll", () => {
     expect(posts[0]).toEqual({ valid_from: "2025-04-01", lines: [{ component: "c1", amount: "13000" }], pf_applicable: true, esi_applicable: false, pt_applicable: true });
   });
 
+  it("starts a salary from a saved structure", async () => {
+    const posts: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["people.view", "payroll.view", "payroll.manage"]) };
+      if (url.endsWith("/people/p1/salary") && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/salary-structures"))
+        return { body: [{ id: "s1", name: "Operator grade A", pf_applicable: true, esi_applicable: false, pt_applicable: true,
+          lines: [{ component: { id: "c1", code: "BASIC", name: "Basic" }, amount: "12000.00" }] }] };
+      if (url.endsWith("/pay-components")) return { body: [{ id: "c1", code: "BASIC", name: "Basic", kind: "earning", pf_wage: true, esi_wage: true, prorate: true, sort_order: 1, is_active: true }] };
+      if (url.endsWith("/people/p1")) return { body: person() };
+      return { body: [] };
+    });
+    renderApp("/employees/p1?tab=payroll");
+    const user = userEvent.setup();
+    await screen.findByRole("option", { name: "Operator grade A" });
+    await user.selectOptions(screen.getByLabelText("Start from a structure"), "s1");
+    await user.type(screen.getByLabelText("Salary from"), "2025-04-01");
+    await user.click(screen.getByRole("button", { name: "Save salary" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({ valid_from: "2025-04-01", lines: [{ component: "c1", amount: "12000.00" }], pf_applicable: true, esi_applicable: false, pt_applicable: true });
+  });
+
   it("hides payroll from people without the permission", async () => {
     mockApi((url) => {
       if (url.endsWith("/auth/me")) return { body: meWith(["people.view"]) };
