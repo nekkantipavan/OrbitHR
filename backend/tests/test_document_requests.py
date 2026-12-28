@@ -1,0 +1,50 @@
+"""Staff ask for a letter or certificate; HR marks it ready or declines it."""
+
+import pytest
+
+from .test_comms import API, world  # noqa: F401
+
+pytestmark = pytest.mark.django_db
+
+
+def ask(client, **over):
+    return client.post(
+        f"{API}/me/document-requests",
+        {"kind": "employment_certificate", "note": "For a bank loan", **over},
+        format="json",
+    )
+
+
+def test_an_employee_asks_and_sees_only_their_own_requests(world):  # noqa: F811
+    made = ask(world["asha"])
+    assert made.status_code == 201 and made.json()["status"] == "requested"
+    assert ask(world["asha"], kind="bogus").status_code == 400
+    assert [r["kind"] for r in world["asha"].get(f"{API}/me/document-requests").json()] == ["employment_certificate"]
+    assert world["ravi"].get(f"{API}/me/document-requests").json() == []
+
+
+def test_hr_marks_it_ready_or_declines_with_a_reason_and_it_is_plant_limited(world):  # noqa: F811
+    mine = ask(world["asha"]).json()
+    theirs = ask(world["ravi"]).json()
+    listed = world["local"].get(f"{API}/document-requests").json()
+    assert [r["id"] for r in listed] == [mine["id"]]  # the local login is limited to Asha's plant
+    assert (
+        world["local"].patch(f"{API}/document-requests/{theirs['id']}", {"status": "ready"}, format="json").status_code
+        == 404
+    )
+    url = f"{API}/document-requests/{mine['id']}"
+    assert world["hr"].patch(url, {"status": "declined"}, format="json").status_code == 400  # needs a reason
+    done = world["hr"].patch(url, {"status": "ready", "response": "Collect from the HR desk"}, format="json")
+    assert done.status_code == 200 and done.json()["status"] == "ready" and done.json()["handled_at"]
+    seen = world["asha"].get(f"{API}/me/document-requests").json()[0]
+    assert seen["status"] == "ready" and seen["response"] == "Collect from the HR desk"
+    assert world["asha"].patch(url, {"status": "ready"}, format="json").status_code == 403
+
+
+def test_the_answer_shows_up_in_my_updates(world):  # noqa: F811
+    r = ask(world["asha"]).json()
+    world["hr"].patch(
+        f"{API}/document-requests/{r['id']}", {"status": "ready", "response": "At the desk"}, format="json"
+    )
+    items = world["asha"].get(f"{API}/me/updates").json()["items"]
+    assert [i["text"] for i in items if i["kind"] == "document"] == ["Your employment certificate request is ready."]

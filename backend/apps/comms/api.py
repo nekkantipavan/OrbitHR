@@ -15,7 +15,7 @@ from apps.core import audit
 from apps.people.models import Employment, Person
 from apps.people.selectors import visible_people
 
-from .models import Announcement, Ticket, TicketNote
+from .models import Announcement, DocumentRequest, Ticket, TicketNote
 
 
 def _own_person(request) -> Person:
@@ -228,3 +228,79 @@ class AnnouncementDetail(APIView):
     def delete(self, request, pk):
         get_object_or_404(Announcement, pk=pk).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def request_json(r: DocumentRequest) -> dict:
+    return {
+        "id": str(r.id),
+        "person": {"id": str(r.person_id), "employee_code": r.person.employee_code, "name": r.person.full_name},
+        "kind": r.kind,
+        "kind_label": r.get_kind_display(),
+        "note": r.note,
+        "status": r.status,
+        "response": r.response,
+        "created_at": r.created_at,
+        "handled_at": r.handled_at,
+    }
+
+
+class MyDocumentRequests(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        rows = DocumentRequest.objects.select_related("person").filter(person=_own_person(request))[:100]
+        return Response([request_json(r) for r in rows])
+
+    @transaction.atomic
+    def post(self, request):
+        person = _own_person(request)
+        kind = request.data.get("kind")
+        if kind not in DocumentRequest.Kind.values:
+            raise serializers.ValidationError({"kind": "Choose the kind of document you need."})
+        note = str(request.data.get("note") or "")[:500]
+        r = DocumentRequest.objects.create(person=person, kind=kind, note=note)
+        audit.record(
+            actor=request.user, action="comms.document_request.create", object_type="comms.document_request",
+            object_id=r.id, changes={"kind": kind},
+        )  # fmt: skip
+        return Response(request_json(r), status=status.HTTP_201_CREATED)
+
+
+class DocumentRequestList(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "helpdesk.view"}
+
+    def get(self, request):
+        rows = DocumentRequest.objects.select_related("person").filter(
+            person_id__in=visible_people(request.user).values("pk")
+        )
+        if request.query_params.get("status"):
+            rows = rows.filter(status=request.query_params["status"])
+        return Response([request_json(r) for r in rows[:200]])
+
+
+class DocumentRequestDetail(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"PATCH": "helpdesk.manage"}
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        r = get_object_or_404(
+            DocumentRequest.objects.select_related("person"),
+            pk=pk,
+            person_id__in=visible_people(request.user).values("pk"),
+        )
+        new = request.data.get("status")
+        if new not in ("ready", "declined"):
+            raise serializers.ValidationError({"status": "Choose ready or declined."})
+        response = str(request.data.get("response") or "").strip()[:500]
+        if new == "declined" and not response:
+            raise serializers.ValidationError({"response": "Say why it is declined."})
+        r.status, r.response = new, response
+        r.handled_by_id, r.handled_at = request.user.id, timezone.now()
+        r.save()
+        audit.record(
+            actor=request.user, action="comms.document_request.handle", object_type="comms.document_request",
+            object_id=r.id, changes={"status": new},
+        )  # fmt: skip
+        return Response(request_json(r))

@@ -20,6 +20,7 @@ import { MyPayslips } from "./pages/MyPayslips";
 import { MyResignation, Resignations } from "./pages/Resignation";
 import { MyLeave } from "./pages/MyLeave";
 import { MyAppraisal } from "./pages/MyAppraisal";
+import { DocumentQueue, MyDocuments } from "./pages/DocumentRequests";
 import { Help } from "./pages/Help";
 import { MarkMany } from "./pages/MarkMany";
 import { Updates } from "./pages/Updates";
@@ -78,6 +79,8 @@ export function App() {
           <Route path="/help" element={<Help />} />
           <Route path="/updates" element={<Updates />} />
           <Route path="/helpdesk" element={<Helpdesk />} />
+          <Route path="/document-requests" element={<DocumentQueue />} />
+          <Route path="/my-documents" element={<MyDocuments />} />
           <Route path="/announcements" element={<Announcements />} />
           <Route path="/leave" element={<Leave />} />
           <Route path="/settings/leave" element={<LeaveSettings />} />

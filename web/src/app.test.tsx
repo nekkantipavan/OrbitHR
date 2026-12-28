@@ -2118,3 +2118,43 @@ describe("expenses tabs", () => {
     expect(screen.queryByText("E2 Ravi")).not.toBeInTheDocument();
   });
 });
+
+describe("document requests", () => {
+  it("lets staff ask and HR mark it ready", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, person_id: "p1", permissions: ["helpdesk.view", "helpdesk.manage"] } };
+      if (init?.method && init.method !== "GET") {
+        calls.push({ url, body: JSON.parse(String(init.body)) });
+        return { status: 201, body: {} };
+      }
+      if (url.endsWith("/document-requests"))
+        return { body: [{ id: "r1", person: { id: "p2", employee_code: "E2", name: "Ravi" }, kind: "experience_letter", kind_label: "Experience letter", note: "", status: "requested", response: "", created_at: "2026-12-01T00:00:00Z", handled_at: null }] };
+      return { body: [] };
+    });
+    renderApp("/my-documents");
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("Which document"), "salary_certificate");
+    await user.click(screen.getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(calls[0]).toEqual({ url: expect.stringContaining("/me/document-requests"), body: { kind: "salary_certificate", note: "" } }));
+  });
+
+  it("shows HR the queue", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["helpdesk.view", "helpdesk.manage"] } };
+      if (init?.method === "PATCH") {
+        calls.push({ url, body: JSON.parse(String(init.body)) });
+        return { body: {} };
+      }
+      if (url.endsWith("/document-requests"))
+        return { body: [{ id: "r1", person: { id: "p2", employee_code: "E2", name: "Ravi" }, kind: "experience_letter", kind_label: "Experience letter", note: "", status: "requested", response: "", created_at: "2026-12-01T00:00:00Z", handled_at: null }] };
+      return { body: [] };
+    });
+    renderApp("/document-requests");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Reply to Ravi"), "At the desk");
+    await user.click(screen.getByRole("button", { name: /Mark ready/ }));
+    await waitFor(() => expect(calls[0].body).toEqual({ status: "ready", response: "At the desk" }));
+  });
+});

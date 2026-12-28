@@ -1043,3 +1043,36 @@ export function useSaveSelfReview(cycle: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: ["my-appraisals"] }),
   });
 }
+
+export type DocumentRequestRow = {
+  id: string;
+  person: { id: string; employee_code: string; name: string };
+  kind: string;
+  kind_label: string;
+  note: string;
+  status: "requested" | "ready" | "declined";
+  response: string;
+  created_at: string;
+  handled_at: string | null;
+};
+export function useMyDocumentRequests() {
+  return useQuery({ queryKey: ["my-document-requests"], queryFn: () => api<DocumentRequestRow[]>("/me/document-requests") });
+}
+export function useAskDocument() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { kind: string; note: string }) => api("/me/document-requests", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["my-document-requests"] }),
+  });
+}
+export function useDocumentRequests(enabled: boolean) {
+  return useQuery({ queryKey: ["document-requests"], enabled, queryFn: () => api<DocumentRequestRow[]>("/document-requests") });
+}
+export function useHandleDocumentRequest() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; status: "ready" | "declined"; response: string }) =>
+      api(`/document-requests/${v.id}`, { method: "PATCH", body: { status: v.status, response: v.response } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["document-requests"] }),
+  });
+}

@@ -53,3 +53,30 @@ class Announcement(TenantModel):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class DocumentRequest(TenantModel):
+    """An employee asking HR for a letter or certificate."""
+
+    class Kind(models.TextChoices):
+        EMPLOYMENT_CERTIFICATE = "employment_certificate", "Employment certificate"
+        SALARY_CERTIFICATE = "salary_certificate", "Salary certificate"
+        EXPERIENCE_LETTER = "experience_letter", "Experience letter"
+        ADDRESS_PROOF = "address_proof", "Address proof letter"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        REQUESTED = "requested"
+        READY = "ready"
+        DECLINED = "declined"
+
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="document_requests")
+    kind = models.CharField(max_length=30, choices=Kind.choices)
+    note = models.CharField(max_length=500, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.REQUESTED)
+    response = models.CharField(max_length=500, blank=True)
+    handled_by_id = models.UUIDField(null=True, blank=True)
+    handled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]

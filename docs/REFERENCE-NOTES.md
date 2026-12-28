@@ -13,6 +13,6 @@ Screens to match and their status:
 - Check-in methods drawer: allowed methods (biometric, RFID card, staff badge QR, geofence, self mark without GPS, require geofence for self mark), plant geofence with latitude, longitude, radius. Phone geofence built; the other method switches not built.
 - Devices: registry table with name, module, kind, status, health, location, notes; Add device in a right drawer. Registry built; drawer style and kind/location/notes fields not built.
 - ID cards: reissue requests (lost card) and a print queue, with stat cards. Card print built; reissue requests and print queue not built.
-- Document requests: staff ask for a letter or certificate, HR fulfils. Not built.
+- Document requests: staff ask for a letter or certificate, HR fulfils. Built (the letter itself is still made from the Letters page; HR replies where to collect it).
 - Biometric vault: enrolment of fingerprints and cards per person. Not built (badges exist).
 - Dashboard: numbered pastel cards with a status chip, charts below.

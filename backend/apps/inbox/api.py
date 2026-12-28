@@ -15,7 +15,7 @@ from apps.accounts.permissions import PermissionByMethod
 from apps.accounts.scope import in_plants
 from apps.accounts.services import permissions_for
 from apps.attendance.models import Regularisation
-from apps.comms.models import Announcement, TicketNote
+from apps.comms.models import Announcement, DocumentRequest, TicketNote
 from apps.core.audit import record
 from apps.expenses.models import ExpenseClaim
 from apps.leave.models import LeaveRequest
@@ -232,6 +232,11 @@ class MyUpdates(APIView):
             person_id=person_id, run__status=PayrollRun.Status.APPROVED, created_at__gte=since
         ).select_related("run"):
             add("payslip", s.created_at, f"Your payslip for {s.run.month:02d}/{s.run.year} is ready.", "/my-payslips")
+        for d in DocumentRequest.objects.filter(
+            person_id=person_id, status__in=["ready", "declined"], handled_at__gte=since
+        ):
+            word = "is ready" if d.status == "ready" else "was declined"
+            add("document", d.handled_at, f"Your {d.get_kind_display().lower()} request {word}.", "/document-requests")
         job = Employment.objects.filter(person_id=person_id, valid_to__isnull=True).first()
         today = timezone.localdate()
         for a in (
