@@ -3,6 +3,7 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public fields: Record<string, string> = {},
+    public mfaRequired = false,
   ) {
     super(message);
   }
@@ -37,7 +38,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     const fields = fieldErrors(data);
     const first = Object.entries(fields)[0];
     const message = messageFrom(data) || (first ? `${label(first[0])}: ${first[1]}` : `Request failed (${response.status})`);
-    throw new ApiError(response.status, message, fields);
+    const mfa = !!(data && typeof data === "object" && (data as { mfa_required?: boolean }).mfa_required);
+    throw new ApiError(response.status, message, fields, mfa);
   }
   return data as T;
 }

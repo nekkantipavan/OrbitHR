@@ -1826,3 +1826,28 @@ describe("tax statement", () => {
     expect(await screen.findByText(/not the official Form 16/)).toBeInTheDocument();
   });
 });
+
+describe("two-step sign-in", () => {
+  it("asks for the code when the server says it is needed", async () => {
+    const bodies: Record<string, string>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { status: 401, body: {} };
+      if (url.endsWith("/auth/login")) {
+        const body = JSON.parse(String(init?.body));
+        bodies.push(body);
+        if (!body.code) return { status: 401, body: { detail: "Enter the code from your authenticator app.", mfa_required: true } };
+        return { body: { ...me } };
+      }
+      return { status: 404 };
+    });
+    renderApp("/login");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Company code"), "acme");
+    await user.type(screen.getByLabelText("Username"), "hr");
+    await user.type(screen.getByLabelText("Password"), "x");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await user.type(await screen.findByLabelText("Authenticator code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(bodies[1]?.code).toBe("123456"));
+  });
+});

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useChangePassword, useMe } from "../api/hooks";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
+import { MfaPanel } from "../components/MfaPanel";
 import { PageHeader } from "../components/ui";
 
 export function Account() {
@@ -52,6 +53,7 @@ export function Account() {
           )}
         </form>
       </Panel>
+      <MfaPanel />
     </div>
   );
 }

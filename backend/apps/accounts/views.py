@@ -13,6 +13,7 @@ from apps.core.models import Tenant
 from common.middleware import TENANT_SESSION_KEY
 from common.tenancy import set_current_tenant
 
+from . import totp
 from .services import permissions_for
 
 INVALID = {"detail": "Invalid company, username or password."}
@@ -34,6 +35,7 @@ class LoginSerializer(serializers.Serializer):
     tenant = serializers.CharField(max_length=40)
     username = serializers.CharField(max_length=150)
     password = serializers.CharField(max_length=256, trim_whitespace=False)
+    code = serializers.CharField(max_length=12, required=False, allow_blank=True, default="")
 
 
 class MeSerializer(serializers.Serializer):
@@ -41,6 +43,7 @@ class MeSerializer(serializers.Serializer):
     username = serializers.CharField()
     email = serializers.EmailField()
     person_id = serializers.UUIDField(allow_null=True)
+    mfa_enabled = serializers.BooleanField(source="totp_enabled")
     tenant = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
 
@@ -79,6 +82,14 @@ def login_view(request):
     )
     if user is None:
         return Response(INVALID, status=401)
+    if user.totp_enabled:
+        code = data.validated_data["code"]
+        if not code:
+            return Response({"detail": "Enter the code from your authenticator app.", "mfa_required": True}, status=401)
+        if not _spend_code(user, code):
+            return Response(
+                {"detail": "That code is not right, or was already used.", "mfa_required": True}, status=401
+            )
     login(request._request, user)
     request._request.session[TENANT_SESSION_KEY] = str(tenant.id)
     return Response(MeSerializer(user).data)
@@ -122,4 +133,73 @@ def change_password(request):
     audit.record(
         actor=user, action="access.password.change", object_type="accounts.user", object_id=user.id, changes={}
     )
+    return Response(status=204)
+
+
+def _spend_code(user, code: str) -> bool:
+    """True once for each valid code: a step at or before the last accepted one is refused."""
+    counter = totp.matching_counter(user.totp_secret, code)
+    if counter is None or counter <= user.totp_last_counter:
+        return False
+    user.totp_last_counter = counter
+    user.save(update_fields=["totp_last_counter", "updated_at"])
+    return True
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mfa_setup(request):
+    """Start two-step sign-in: make a secret for the authenticator app. It does nothing until confirmed."""
+    user = request.user
+    if user.totp_enabled:
+        raise serializers.ValidationError({"detail": "Two-step sign-in is already on. Turn it off first."})
+    user.totp_secret = totp.new_secret()
+    user.save(update_fields=["totp_secret", "updated_at"])
+    issuer = user.tenant.name
+    return Response({"secret": user.totp_secret, "uri": totp.uri(user.totp_secret, user.username, issuer)})
+
+
+class CodeInput(serializers.Serializer):
+    code = serializers.CharField(max_length=12)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mfa_enable(request):
+    data = CodeInput(data=request.data)
+    data.is_valid(raise_exception=True)
+    user = request.user
+    if user.totp_enabled or not user.totp_secret:
+        raise serializers.ValidationError({"code": "Start setup first."})
+    if not _spend_code(user, data.validated_data["code"]):
+        raise serializers.ValidationError(
+            {"code": "That code is not right. Check the time on your phone and try again."}
+        )
+    user.totp_enabled = True
+    user.save(update_fields=["totp_enabled", "updated_at"])
+    audit.record(actor=user, action="access.mfa.enable", object_type="accounts.user", object_id=user.id, changes={})
+    return Response(status=204)
+
+
+class DisableInput(serializers.Serializer):
+    password = serializers.CharField(max_length=256, trim_whitespace=False)
+    code = serializers.CharField(max_length=12)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mfa_disable(request):
+    """Turning it off asks for the password and a fresh code, so a borrowed open screen cannot do it."""
+    data = DisableInput(data=request.data)
+    data.is_valid(raise_exception=True)
+    user = request.user
+    if not user.totp_enabled:
+        raise serializers.ValidationError({"detail": "Two-step sign-in is not on."})
+    if not user.check_password(data.validated_data["password"]):
+        raise serializers.ValidationError({"password": "That is not your password."})
+    if not _spend_code(user, data.validated_data["code"]):
+        raise serializers.ValidationError({"code": "That code is not right, or was already used."})
+    user.totp_enabled, user.totp_secret, user.totp_last_counter = False, "", 0
+    user.save(update_fields=["totp_enabled", "totp_secret", "totp_last_counter", "updated_at"])
+    audit.record(actor=user, action="access.mfa.disable", object_type="accounts.user", object_id=user.id, changes={})
     return Response(status=204)

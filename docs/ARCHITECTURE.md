@@ -296,3 +296,5 @@ Domain and server are deferred until the app is about 30% built. Until then, a t
 `apps/payroll` also holds `SalaryStructure` / `SalaryStructureLine` (`GET/POST /salary-structures`, `DELETE /salary-structures/{id}`; `payroll.view` / `payroll.manage`). A structure is a template that the web form copies into a normal salary assignment; there is no link back.
 
 `apps/payroll` reports also include `tax_statement(person, year)` behind `GET /people/{id}/tax-statement` and `GET /me/tax-statement` (financial year starting April `year`; approved payslips only; TDS read from each payslip's snapshot). No new tables.
+
+`apps/accounts`: `User.totp_secret`, `totp_enabled`, `totp_last_counter`; `POST /auth/mfa/setup|enable|disable`; `POST /auth/login` takes an optional `code` and answers 401 with `mfa_required: true` when the login has two-step on. `GET /auth/me` returns `mfa_enabled`.

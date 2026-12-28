@@ -22,6 +22,9 @@ class User(TenantModel, AbstractBaseUser):
     is_active = models.BooleanField(default=True)
     # Link to the employee record, kept as a plain id so `accounts` does not depend on `people`.
     person_id = models.UUIDField(null=True, blank=True)
+    totp_secret = models.CharField(max_length=64, blank=True)
+    totp_enabled = models.BooleanField(default=False)
+    totp_last_counter = models.BigIntegerField(default=0, help_text="Newest code step accepted, so a code works once.")
     updates_seen_at = models.DateTimeField(null=True, blank=True, help_text="When this login last opened My updates.")
 
     USERNAME_FIELD = "username"

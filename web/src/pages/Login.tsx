@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
+import { ApiError } from "../api/client";
 import { useLogin, useMe } from "../api/hooks";
 import { RotaStrip } from "../components/RotaStrip";
 
@@ -9,7 +10,8 @@ export function Login() {
   const { data: me } = useMe();
   const login = useLogin();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ tenant: "", username: "", password: "" });
+  const [form, setForm] = useState({ tenant: "", username: "", password: "", code: "" });
+  const askCode = login.error instanceof ApiError && login.error.mfaRequired;
 
   if (me) return <Navigate to="/dashboard" replace />;
 
@@ -37,6 +39,12 @@ export function Login() {
             Password
             <input className={field} type="password" value={form.password} onChange={set("password")} autoComplete="current-password" required />
           </label>
+          {askCode && (
+            <label className="block text-sm font-medium">
+              Authenticator code
+              <input className={field} value={form.code} onChange={set("code")} inputMode="numeric" autoComplete="one-time-code" maxLength={8} autoFocus />
+            </label>
+          )}
           {login.isError && (
             <p role="alert" className="text-sm text-danger">
               {login.error.message}

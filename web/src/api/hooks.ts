@@ -58,7 +58,7 @@ export function useMe() {
 export function useLogin() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { tenant: string; username: string; password: string }) =>
+    mutationFn: (body: { tenant: string; username: string; password: string; code?: string }) =>
       api<Me>("/auth/login", { method: "POST", body }),
     onSuccess: (me) => client.setQueryData(["me"], me),
   });
