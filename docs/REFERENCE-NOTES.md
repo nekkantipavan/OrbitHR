@@ -12,7 +12,7 @@ Screens to match and their status:
 - Attendance reports: date range, cards (range, present, absent, staff), per-person table with Present, Absent, Leave, Half, Late min, Excel and PDF. Excel is CSV today; PDF not built.
 - Check-in methods drawer: allowed methods (biometric, RFID card, staff badge QR, geofence, self mark without GPS, require geofence for self mark), plant geofence with latitude, longitude, radius. Built: biometric, RFID and QR switches plus per-plant phone check-in in a drawer. Not built: a separate self-mark-without-GPS method.
 - Devices: registry table with name, module, kind, status, health, location, notes; Add device in a right drawer. Built, including the side drawer with kind, location and notes. Module column not needed (HR only).
-- ID cards: reissue requests (lost card) and a print queue, with stat cards. Card print built; reissue requests and print queue not built.
+- ID cards: reissue requests (lost card) and a print queue, with stat cards. Built: card print, staff requests for new or replacement cards, and an ID cards tab in the document queue with a to-print count and Mark printed.
 - Document requests: staff ask for a letter or certificate, HR fulfils. Built (the letter itself is still made from the Letters page; HR replies where to collect it).
 - Biometric vault: enrolment of fingerprints and cards per person. Not built (badges exist).
 - Dashboard: numbered pastel cards with a status chip, charts below.

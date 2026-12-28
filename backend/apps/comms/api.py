@@ -276,6 +276,8 @@ class DocumentRequestList(APIView):
         )
         if request.query_params.get("status"):
             rows = rows.filter(status=request.query_params["status"])
+        if request.query_params.get("kind") == "id_card":
+            rows = rows.filter(kind__startswith="id_card")
         return Response([request_json(r) for r in rows[:200]])
 
 

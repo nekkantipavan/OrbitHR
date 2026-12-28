@@ -2161,6 +2161,33 @@ describe("document requests", () => {
     await user.click(screen.getByRole("button", { name: /Mark ready/ }));
     await waitFor(() => expect(calls[0].body).toEqual({ status: "ready", response: "At the desk" }));
   });
+
+  it("keeps ID cards in their own tab with a print count and a Mark printed button", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["helpdesk.view", "helpdesk.manage"] } };
+      if (init?.method === "PATCH") {
+        calls.push({ url, body: JSON.parse(String(init.body)) });
+        return { body: {} };
+      }
+      if (url.endsWith("/document-requests"))
+        return {
+          body: [
+            { id: "r1", person: { id: "p2", employee_code: "E2", name: "Ravi" }, kind: "experience_letter", kind_label: "Experience letter", note: "", status: "requested", response: "", created_at: "2026-12-01T00:00:00Z", handled_at: null },
+            { id: "r2", person: { id: "p3", employee_code: "E3", name: "Meena" }, kind: "id_card_reissue", kind_label: "Replacement ID card", note: "Lost at the gate", status: "requested", response: "", created_at: "2026-12-02T00:00:00Z", handled_at: null },
+          ],
+        };
+      return { body: [] };
+    });
+    renderApp("/document-requests");
+    const user = userEvent.setup();
+    expect(await screen.findByLabelText("Reply to Ravi")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Reply to Meena")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /ID cards/ }));
+    await user.type(await screen.findByLabelText("Reply to Meena"), "Gate office");
+    await user.click(screen.getByRole("button", { name: /Mark printed/ }));
+    await waitFor(() => expect(calls[0]).toEqual({ url: expect.stringContaining("/document-requests/r2"), body: { status: "ready", response: "Gate office" } }));
+  });
 });
 
 describe("salary structures", () => {

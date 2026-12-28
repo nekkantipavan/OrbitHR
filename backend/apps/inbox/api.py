@@ -28,6 +28,10 @@ from apps.talent.models import Opening
 KINDS = ("leave", "attendance", "expense", "resignation", "document", "payroll")
 
 
+def _kind_words(d) -> str:
+    return d.get_kind_display().lower().replace("id card", "ID card")
+
+
 class ApprovalPolicies(APIView):
     permission_classes = [PermissionByMethod]
     method_permissions = {"GET": "access.manage"}
@@ -236,7 +240,7 @@ class MyUpdates(APIView):
             person_id=person_id, status__in=["ready", "declined"], handled_at__gte=since
         ):
             word = "is ready" if d.status == "ready" else "was declined"
-            add("document", d.handled_at, f"Your {d.get_kind_display().lower()} request {word}.", "/document-requests")
+            add("document", d.handled_at, f"Your {_kind_words(d)} request {word}.", "/document-requests")
         job = Employment.objects.filter(person_id=person_id, valid_to__isnull=True).first()
         today = timezone.localdate()
         for a in (

@@ -63,6 +63,8 @@ class DocumentRequest(TenantModel):
         SALARY_CERTIFICATE = "salary_certificate", "Salary certificate"
         EXPERIENCE_LETTER = "experience_letter", "Experience letter"
         ADDRESS_PROOF = "address_proof", "Address proof letter"
+        ID_CARD_NEW = "id_card_new", "New ID card"
+        ID_CARD_REISSUE = "id_card_reissue", "Replacement ID card"
         OTHER = "other", "Other"
 
     class Status(models.TextChoices):

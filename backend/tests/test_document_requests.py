@@ -48,3 +48,22 @@ def test_the_answer_shows_up_in_my_updates(world):  # noqa: F811
     )
     items = world["asha"].get(f"{API}/me/updates").json()["items"]
     assert [i["text"] for i in items if i["kind"] == "document"] == ["Your employment certificate request is ready."]
+
+
+def test_a_lost_id_card_is_requested_and_hr_sees_the_card_queue(world):  # noqa: F811
+    new = ask(world["asha"], kind="id_card_new", note="").json()
+    lost = ask(world["asha"], kind="id_card_reissue", note="Lost it at the gate").json()
+    assert new["kind"] == "id_card_new" and lost["kind"] == "id_card_reissue"
+    queue = world["hr"].get(f"{API}/document-requests?kind=id_card").json()
+    assert {r["id"] for r in queue} == {new["id"], lost["id"]}
+    ask(world["asha"])  # a certificate, not a card
+    assert len(world["hr"].get(f"{API}/document-requests?kind=id_card").json()) == 2
+    assert len(world["hr"].get(f"{API}/document-requests").json()) == 3
+    done = world["hr"].patch(
+        f"{API}/document-requests/{lost['id']}",
+        {"status": "ready", "response": "Printed, at the gate office"},
+        format="json",
+    )
+    assert done.status_code == 200
+    items = world["asha"].get(f"{API}/me/updates").json()["items"]
+    assert "Your replacement ID card request is ready." in [i["text"] for i in items]
