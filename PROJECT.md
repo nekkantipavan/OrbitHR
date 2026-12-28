@@ -31,7 +31,7 @@ transport, students, teaching) are out. India only.
 | CI (backend, gateway, web), Docker Compose, ADRs 0001 and 0002 | Written, **not yet run** (no Docker where built) |
 | Shift master, rotation patterns and weekly roster | Done, API and web (Shifts settings page, Roster page, job form uses the shift master). Shifts are company data; SS, MS and GS are only starting rows. Shift times are empty until entered. Not yet: rest rule at the MS to SS changeover, grace and break minutes |
 | Employee record API: contacts, statutory IDs (PAN, UAN, PF, ESI), bank accounts (masked), with validation, permissions and audit | Done, API and web detail page. Documents (PDF, PNG, JPG up to 5 MB) stored in a private folder on disk (`ORBIT_FILES_DIR`), downloaded only through a permission check; PAN, UAN, PF, ESI and bank account numbers are now encrypted in the database (Fernet, keys in `ORBIT_FIELD_KEYS`, rotation with `reencrypt_fields`); 125 backend tests, 18 web tests. Not yet: S3/MinIO storage and encryption at rest for files, virus scanning, a managed key store (KMS) for the server |
-| Roles, permissions (closed by default) and append-only audit log | Done, 58 backend tests, 10 web tests. User and role administration done (API and Settings screen). Plant scoping done: a login can be limited to chosen plants. Not yet built: department scoping |
+| Roles, permissions (closed by default) and append-only audit log | Done, 58 backend tests, 10 web tests. User and role administration done (API and Settings screen). Plant scoping done: a login can be limited to chosen plants. Department scoping also done |
 
 ## Ongoing
 Nothing in progress. Branch `phase-0-scaffold` holds all work so far and is not yet merged to `main`.
