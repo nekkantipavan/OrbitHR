@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Payroll: a structure line can be a percentage of another fixed line (for example HRA 40% of Basic). The rupee amount is worked out when the structure is saved, and it follows when Basic is edited. People already started from a structure keep their pay | Percentage salary components were listed as not built |
 | 28 Dec 2026 | Dashboard (reference): added charts under the cards: joined and left by month, and people by department | Reference dashboard shows charts under the numbered cards |
 | 28 Dec 2026 | Enrolment (reference biometric vault): a new Attendance tab lists who at a plant has a card, fingerprint or QR id on file and who has none, with stat cards and a quick Add id on each row | Reference biometric vault |
 | 28 Dec 2026 | Reports (reference): every list with Export CSV now also has Save as PDF, which opens the print dialog with the app menus hidden | Reference attendance report PDF export |

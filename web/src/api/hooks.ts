@@ -981,7 +981,7 @@ export type SalaryStructure = {
   pf_applicable: boolean;
   esi_applicable: boolean;
   pt_applicable: boolean;
-  lines: { component: { id: string; code: string; name: string }; amount: string }[];
+  lines: { component: { id: string; code: string; name: string }; amount: string; percent?: string | null; percent_of?: string | null }[];
 };
 export function useSalaryStructures(enabled: boolean) {
   return useQuery({ queryKey: ["salary-structures"], enabled, queryFn: () => api<SalaryStructure[]>("/salary-structures") });

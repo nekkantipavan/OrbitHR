@@ -68,14 +68,19 @@ type Draft = {
   pf: boolean;
   esi: boolean;
   pt: boolean;
-  lines: { component: string; amount: string }[];
+  lines: {
+    component: string;
+    amount: string;
+    percent: string;
+    percent_of: string;
+  }[];
 };
 const EMPTY: Draft = {
   name: "",
   pf: true,
   esi: true,
   pt: true,
-  lines: [{ component: "", amount: "" }],
+  lines: [{ component: "", amount: "", percent: "", percent_of: "" }],
 };
 
 function StructuresPanel({
@@ -149,7 +154,11 @@ function StructureRow({
         <span className="font-medium">{structure.name}</span>
         <span className="text-ink-soft">
           {structure.lines
-            .map((l) => `${l.component.name} ${l.amount}`)
+            .map((l) =>
+              l.percent
+                ? `${l.component.name} ${l.percent}% (${l.amount})`
+                : `${l.component.name} ${l.amount}`,
+            )
             .join(", ")}
           , total {total.toFixed(2)}
         </span>
@@ -200,7 +209,9 @@ function StructureForm({
           pt: structure.pt_applicable,
           lines: structure.lines.map((l) => ({
             component: l.component.id,
-            amount: l.amount,
+            amount: l.percent_of ? "" : l.amount,
+            percent: l.percent ?? "",
+            percent_of: l.percent_of ?? "",
           })),
         }
       : EMPTY,
@@ -219,7 +230,17 @@ function StructureForm({
         pf_applicable: d.pf,
         esi_applicable: d.esi,
         pt_applicable: d.pt,
-        lines: d.lines.filter((l) => l.component),
+        lines: d.lines
+          .filter((l) => l.component)
+          .map((l) =>
+            l.percent_of
+              ? {
+                  component: l.component,
+                  percent: l.percent,
+                  percent_of: l.percent_of,
+                }
+              : { component: l.component, amount: l.amount },
+          ),
       },
       { onSuccess: onDone },
     );
@@ -271,14 +292,65 @@ function StructureForm({
               ))}
             </select>
           </Field>
-          <Field label={`Amount ${i + 1} (${tag})`}>
-            <input
+          <Field label={`Amount type ${i + 1} (${tag})`}>
+            <select
               className={inputClass}
-              inputMode="decimal"
-              value={l.amount}
-              onChange={(e) => setLine(i, { amount: e.target.value })}
-            />
+              value={l.percent_of ? "percent" : "fixed"}
+              onChange={(e) =>
+                setLine(
+                  i,
+                  e.target.value === "percent"
+                    ? {
+                        percent_of:
+                          d.lines.find(
+                            (x, k) => k !== i && x.component && !x.percent_of,
+                          )?.component ?? "",
+                        amount: "",
+                      }
+                    : { percent_of: "", percent: "" },
+                )
+              }
+            >
+              <option value="fixed">Fixed amount</option>
+              <option value="percent">Percent of another line</option>
+            </select>
           </Field>
+          {l.percent_of ? (
+            <>
+              <Field label={`Percent ${i + 1} (${tag})`}>
+                <input
+                  className={inputClass}
+                  inputMode="decimal"
+                  value={l.percent}
+                  onChange={(e) => setLine(i, { percent: e.target.value })}
+                />
+              </Field>
+              <Field label={`Percent of ${i + 1} (${tag})`}>
+                <select
+                  className={inputClass}
+                  value={l.percent_of}
+                  onChange={(e) => setLine(i, { percent_of: e.target.value })}
+                >
+                  {d.lines
+                    .filter((x, k) => k !== i && x.component && !x.percent_of)
+                    .map((x) => (
+                      <option key={x.component} value={x.component}>
+                        {earnings.find((c) => c.id === x.component)?.name}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+            </>
+          ) : (
+            <Field label={`Amount ${i + 1} (${tag})`}>
+              <input
+                className={inputClass}
+                inputMode="decimal"
+                value={l.amount}
+                onChange={(e) => setLine(i, { amount: e.target.value })}
+              />
+            </Field>
+          )}
           {d.lines.length > 1 && (
             <button
               type="button"
@@ -296,7 +368,13 @@ function StructureForm({
         type="button"
         className="underline"
         onClick={() =>
-          setD({ ...d, lines: [...d.lines, { component: "", amount: "" }] })
+          setD({
+            ...d,
+            lines: [
+              ...d.lines,
+              { component: "", amount: "", percent: "", percent_of: "" },
+            ],
+          })
         }
       >
         Add a line

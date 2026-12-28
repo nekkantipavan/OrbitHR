@@ -94,6 +94,14 @@ class SalaryStructureLine(TenantModel):
     structure = models.ForeignKey(SalaryStructure, on_delete=models.CASCADE, related_name="lines")
     component = models.ForeignKey(PayComponent, on_delete=models.PROTECT, related_name="+")
     amount = models.DecimalField(max_digits=10, decimal_places=2)
+    percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Set when the amount is a share of another line.",
+    )
+    percent_of = models.ForeignKey(PayComponent, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
 
     class Meta:
         constraints = [

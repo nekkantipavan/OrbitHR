@@ -2314,3 +2314,38 @@ describe("dashboard charts", () => {
     expect(dept).toHaveTextContent("120");
   });
 });
+
+describe("percentage salary lines", () => {
+  it("saves a line as a percent of another line", async () => {
+    const puts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["payroll.view", "payroll.manage"] } };
+      if (url.endsWith("/salary-structures/s1") && init?.method === "PUT") {
+        puts.push(JSON.parse(String(init.body)));
+        return { body: {} };
+      }
+      if (url.endsWith("/salary-structures"))
+        return { body: [{ id: "s1", name: "Staff", pf_applicable: true, esi_applicable: false, pt_applicable: true, lines: [
+          { component: { id: "c1", code: "BASIC", name: "Basic" }, amount: "20000.00", percent: null, percent_of: null },
+          { component: { id: "c2", code: "HRA", name: "House rent" }, amount: "8000.00", percent: "40.00", percent_of: "c1" },
+        ] }] };
+      if (url.endsWith("/pay-components"))
+        return { body: [
+          { id: "c1", code: "BASIC", name: "Basic", kind: "earning", is_active: true },
+          { id: "c2", code: "HRA", name: "House rent", kind: "earning", is_active: true },
+        ] };
+      return { body: [] };
+    });
+    renderApp("/settings/payroll");
+    const user = userEvent.setup();
+    expect(await screen.findByText(/House rent 40\.00% \(8000\.00\)/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Edit\s*Staff/ }));
+    const percent = await screen.findByLabelText("Percent 2 (Staff)");
+    await user.clear(percent);
+    await user.type(percent, "50");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect((puts[0].lines as unknown[])[1]).toEqual({ component: "c2", percent: "50", percent_of: "c1" });
+    expect((puts[0].lines as unknown[])[0]).toEqual({ component: "c1", amount: "20000.00" });
+  });
+});

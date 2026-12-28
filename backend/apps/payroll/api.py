@@ -586,6 +586,8 @@ def structure_json(s) -> dict:
         {
             "component": {"id": str(x.component_id), "code": x.component.code, "name": x.component.name},
             "amount": format(x.amount, ".2f"),
+            "percent": format(x.percent, ".2f") if x.percent is not None else None,
+            "percent_of": str(x.percent_of_id) if x.percent_of_id else None,
         }
         for x in s.lines.all()
     ]
@@ -617,20 +619,50 @@ class StructureInput(serializers.Serializer):
 
 
 def _structure_pairs(lines) -> list:
-    seen, pairs = set(), []
+    """[(component, amount, percent, percent_of)] from the request. A line is a fixed amount, or a percentage of a
+    fixed line in the same structure; the rupee amount of a percentage line is worked out here, when saved."""
+    bad = serializers.ValidationError({"lines": "Each line needs a different, active pay component."})
+    parsed, seen = [], set()
     for line in lines:
         comp = PayComponent.objects.filter(pk=line.get("component"), is_active=True).first()
         if comp is None or comp.id in seen:
-            raise serializers.ValidationError({"lines": "Each line needs a different, active pay component."})
+            raise bad
+        seen.add(comp.id)
+        has_amount = line.get("amount") not in (None, "")
+        has_percent = line.get("percent") not in (None, "") or line.get("percent_of") not in (None, "")
+        if has_amount == has_percent:
+            raise serializers.ValidationError(
+                {"lines": "Each line is either an amount or a percentage of another line."}
+            )
         try:
-            amount = Decimal(str(line.get("amount")))
+            number = Decimal(str(line.get("amount") if has_amount else line.get("percent")))
         except ArithmeticError:
             raise serializers.ValidationError({"lines": "Each line needs an amount."}) from None
-        if amount <= 0:
-            raise serializers.ValidationError({"lines": "Amounts must be above zero."})
-        seen.add(comp.id)
-        pairs.append((comp, amount))
+        if number <= 0 or (has_percent and number > 100):
+            raise serializers.ValidationError({"lines": "Amounts must be above zero, and a percentage at most 100."})
+        parsed.append((comp, number, has_percent, str(line.get("percent_of") or "")))
+    fixed = {c.id: n for c, n, is_percent, _ in parsed if not is_percent}
+    pairs = []
+    for comp, number, is_percent, of in parsed:
+        if not is_percent:
+            pairs.append((comp, number, None, None))
+            continue
+        base = next((c for c in (p[0] for p in parsed) if str(c.id) == of), None)
+        if base is None or base.id not in fixed:
+            raise serializers.ValidationError(
+                {"lines": "A percentage must be of a fixed-amount line in the same structure."}
+            )
+        pairs.append((comp, services.rupee(fixed[base.id] * number / 100), number, base))
     return pairs
+
+
+def _create_lines(s, pairs) -> None:
+    SalaryStructureLine.objects.bulk_create(
+        [
+            SalaryStructureLine(tenant_id=s.tenant_id, structure=s, component=c, amount=a, percent=p, percent_of=base)
+            for c, a, p, base in pairs
+        ]
+    )
 
 
 class StructureList(APIView):
@@ -653,9 +685,7 @@ class StructureList(APIView):
             esi_applicable=v["esi_applicable"],
             pt_applicable=v["pt_applicable"],
         )
-        SalaryStructureLine.objects.bulk_create(
-            [SalaryStructureLine(tenant_id=s.tenant_id, structure=s, component=c, amount=a) for c, a in pairs]
-        )
+        _create_lines(s, pairs)
         _audit(request, "payroll.structure.create", "payroll.salarystructure", s.id, {"name": s.name})
         s = SalaryStructure.objects.prefetch_related("lines__component").get(pk=s.pk)
         return Response(structure_json(s), status=status.HTTP_201_CREATED)
@@ -677,9 +707,7 @@ class StructureDetail(APIView):
         )  # fmt: skip
         s.save()
         s.lines.all().delete()
-        SalaryStructureLine.objects.bulk_create(
-            [SalaryStructureLine(tenant_id=s.tenant_id, structure=s, component=c, amount=a) for c, a in pairs]
-        )
+        _create_lines(s, pairs)
         _audit(request, "payroll.structure.update", "payroll.salarystructure", s.id, {"name": s.name})
         s = SalaryStructure.objects.prefetch_related("lines__component").get(pk=s.pk)
         return Response(structure_json(s))

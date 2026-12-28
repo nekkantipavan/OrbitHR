@@ -57,3 +57,47 @@ def test_a_structure_can_be_edited_and_people_already_started_from_it_keep_their
     )
     make_user(acme, "viewer1", roles=("viewer",))
     assert logged_in_client(acme, "viewer1").put(url, body, format="json").status_code == 403
+
+
+def test_a_line_can_be_a_percentage_of_another_line_and_is_worked_out_when_saved(acme, world):  # noqa: F811
+    hr = logged_in_client(acme)
+    basic = component(hr).json()["id"]
+    hra = component(hr, code="HRA", name="House rent").json()["id"]
+    lines = [
+        {"component": basic, "amount": "20000.00"},
+        {"component": hra, "percent": "40", "percent_of": basic},
+    ]
+    made = hr.post(f"{API}/salary-structures", {"name": "Staff", "lines": lines}, format="json")
+    assert made.status_code == 201, made.content
+    got = {x["component"]["id"]: x for x in made.json()["lines"]}
+    assert got[hra]["amount"] == "8000.00" and got[hra]["percent"] == "40.00" and got[hra]["percent_of"] == basic
+    assert got[basic]["percent"] is None and got[basic]["percent_of"] is None
+    lines[0]["amount"] = "25000.00"  # the percentage follows when the structure is edited
+    edited = hr.put(f"{API}/salary-structures/{made.json()['id']}", {"name": "Staff", "lines": lines}, format="json")
+    assert {x["component"]["id"]: x["amount"] for x in edited.json()["lines"]}[hra] == "10000.00"
+
+
+def test_a_percentage_line_must_point_at_a_fixed_line_in_the_same_structure(acme, world):  # noqa: F811
+    hr = logged_in_client(acme)
+    basic = component(hr).json()["id"]
+    hra = component(hr, code="HRA", name="House rent").json()["id"]
+    da = component(hr, code="DA", name="Dearness").json()["id"]
+    fixed = {"component": basic, "amount": "20000.00"}
+
+    def post(*extra):
+        return hr.post(f"{API}/salary-structures", {"name": "S", "lines": [fixed, *extra]}, format="json").status_code
+
+    assert post({"component": hra, "percent": "40", "percent_of": da}) == 400  # not in the structure
+    assert post({"component": hra, "percent": "40", "percent_of": hra}) == 400  # itself
+    assert post({"component": hra, "percent": "0", "percent_of": basic}) == 400
+    assert post({"component": hra, "percent": "150", "percent_of": basic}) == 400
+    assert post({"component": hra, "percent": "abc", "percent_of": basic}) == 400
+    assert post({"component": hra, "percent": "40"}) == 400  # percent of what
+    assert (
+        post(
+            {"component": hra, "percent": "40", "percent_of": basic},
+            {"component": da, "percent": "10", "percent_of": hra},
+        )
+        == 400
+    )  # chain
+    assert post({"component": hra, "percent": "40", "percent_of": basic, "amount": "5000"}) == 400  # both
