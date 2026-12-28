@@ -94,6 +94,17 @@ describe("employee list", () => {
     document.cookie = "csrftoken=abc";
   });
 
+  it("shows each person's type and joining date", async () => {
+    mockApi((url) =>
+      url.endsWith("/auth/me")
+        ? { body: me }
+        : { body: { count: 1, next: null, previous: null, results: [person({ workforce_type: "contract_labour", joined_on: "2024-03-05" })] } },
+    );
+    renderApp("/employees");
+    expect(await screen.findByText("Contract labour")).toBeInTheDocument();
+    expect(screen.getByText("05 Mar 2024")).toBeInTheDocument();
+  });
+
   it("tells the user when a search finds nobody", async () => {
     mockApi((url) =>
       url.endsWith("/auth/me") ? { body: me } : { body: { count: 0, next: null, previous: null, results: [] } },
