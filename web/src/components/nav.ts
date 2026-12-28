@@ -132,6 +132,7 @@ const SECTION: Record<string, { group: string; label: string }> = {
 const LEAF: Record<string, string> = {
   new: "Add employee",
   corrections: "Corrections",
+  "mark-many": "Mark many",
   calendar: "Calendar",
   report: "Reports",
   reports: "Reports",

@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
@@ -278,6 +280,57 @@ class RegularisationListCreate(APIView):
             changes={"date": reg.date.isoformat()},
         )
         return Response(regularisation_json(reg), status=status.HTTP_201_CREATED)
+
+
+class BulkInput(serializers.Serializer):
+    date = serializers.DateField()
+    people = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=300)
+    in_time = serializers.TimeField(input_formats=["%H:%M"])
+    out_time = serializers.TimeField(input_formats=["%H:%M"])
+    reason = serializers.CharField(max_length=300)
+
+
+class RegularisationBulk(APIView):
+    """One start and end time for many people on one day. It only raises requests: someone else approves each."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"POST": "attendance.regularise"}
+
+    @transaction.atomic
+    def post(self, request):
+        data = BulkInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        zone = timezone.get_current_timezone()
+        start = datetime.combine(v["date"], v["in_time"], tzinfo=zone)
+        end = datetime.combine(v["date"], v["out_time"], tzinfo=zone)
+        if end <= start:
+            end += timedelta(days=1)  # an overnight shift ends the next morning
+        visible = {p.id: p for p in visible_people(request.user).filter(pk__in=v["people"])}
+        waiting = set(
+            Regularisation.objects.filter(
+                person_id__in=visible, date=v["date"], status=Regularisation.Status.PENDING
+            ).values_list("person_id", flat=True)
+        )
+        created, skipped = 0, []
+        for person_id in dict.fromkeys(v["people"]):
+            person = visible.get(person_id)
+            if person is None:
+                skipped.append({"person": str(person_id), "reason": "Not found."})
+            elif person_id in waiting:
+                skipped.append({"person": str(person_id), "reason": "Already waiting for a decision."})
+            else:
+                Regularisation.objects.create(
+                    person=person, date=v["date"], requested_in=start, requested_out=end,
+                    reason=v["reason"], requested_by_id=request.user.id,
+                )  # fmt: skip
+                created += 1
+        if created:
+            audit.record(
+                actor=request.user, action="attendance.regularisation.bulk", object_type="attendance.regularisation",
+                object_id=None, changes={"date": v["date"].isoformat(), "created": created, "skipped": len(skipped)},
+            )  # fmt: skip
+        return Response({"created": created, "skipped": skipped}, status=status.HTTP_201_CREATED)
 
 
 class RegularisationDecide(APIView):

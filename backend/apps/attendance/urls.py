@@ -20,6 +20,7 @@ urlpatterns = [
     path("people/<uuid:person_id>/badges", api.BadgeList.as_view()),
     path("badges/<uuid:pk>/deactivate", api.BadgeDeactivate.as_view()),
     path("regularisations", api.RegularisationListCreate.as_view()),
+    path("regularisations/bulk", api.RegularisationBulk.as_view()),
     path("regularisations/<uuid:pk>/decide", api.RegularisationDecide.as_view()),
     *router.urls,
 ]

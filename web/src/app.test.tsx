@@ -1851,3 +1851,26 @@ describe("two-step sign-in", () => {
     await waitFor(() => expect(bodies[1]?.code).toBe("123456"));
   });
 });
+
+describe("mark many", () => {
+  it("sends the chosen people for approval", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["attendance.view", "attendance.regularise", "people.view"] } };
+      if (url.endsWith("/regularisations/bulk")) {
+        posts.push(JSON.parse(String(init?.body)));
+        return { status: 201, body: { created: 1, skipped: [] } };
+      }
+      if (url.includes("/people?")) return { body: { count: 1, next: null, previous: null, results: [person()] } };
+      return { status: 404 };
+    });
+    renderApp("/attendance/mark-many");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox"));
+    await user.type(screen.getByLabelText("Reason"), "Device down");
+    await user.click(screen.getByRole("button", { name: "Send 1 for approval" }));
+    await waitFor(() => expect(posts[0]?.people).toEqual(["p1"]));
+    expect(posts[0]).toMatchObject({ in_time: "09:00", out_time: "17:00", reason: "Device down" });
+    expect(await screen.findByText(/1 sent for approval/)).toBeInTheDocument();
+  });
+});

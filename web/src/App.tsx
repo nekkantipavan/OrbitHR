@@ -20,6 +20,7 @@ import { MyPayslips } from "./pages/MyPayslips";
 import { MyResignation, Resignations } from "./pages/Resignation";
 import { MyLeave } from "./pages/MyLeave";
 import { Help } from "./pages/Help";
+import { MarkMany } from "./pages/MarkMany";
 import { Updates } from "./pages/Updates";
 import { Helpdesk } from "./pages/Helpdesk";
 import { Announcements } from "./pages/Announcements";
@@ -61,6 +62,7 @@ export function App() {
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/attendance/calendar" element={<AttendanceCalendar />} />
           <Route path="/attendance/report" element={<AttendanceReport />} />
+          <Route path="/attendance/mark-many" element={<MarkMany />} />
           <Route path="/attendance/corrections" element={<Corrections />} />
           <Route path="/attendance/compliance" element={<Compliance />} />
           <Route path="/attendance/comp-off" element={<CompOffPage />} />
