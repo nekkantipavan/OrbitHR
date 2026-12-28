@@ -3,7 +3,7 @@ from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from apps.accounts.services import plant_scope
+from apps.accounts.services import department_scope, plant_scope
 
 from .models import Employment, Person
 
@@ -27,13 +27,35 @@ def visible_people(user, queryset=None):
     (else their last job, else their first coming one). Someone with no job belongs to no plant."""
     queryset = Person.objects.all() if queryset is None else queryset
     scope = plant_scope(user)
-    if scope is None:
+    units = department_scope(user)
+    if scope is None and units is None:
         return queryset
     today = timezone.localdate()
     jobs = Employment.objects.filter(person=OuterRef("pk"))
-    started = jobs.filter(valid_from__lte=today).order_by("-valid_from").values("plant_id")[:1]
-    coming = jobs.filter(valid_from__gt=today).order_by("valid_from").values("plant_id")[:1]
-    return queryset.annotate(scope_plant=Coalesce(Subquery(started), Subquery(coming))).filter(scope_plant__in=scope)
+    started_jobs = jobs.filter(valid_from__lte=today).order_by("-valid_from")
+    coming_jobs = jobs.filter(valid_from__gt=today).order_by("valid_from")
+    if scope is not None:
+        started, coming = started_jobs.values("plant_id")[:1], coming_jobs.values("plant_id")[:1]
+        queryset = queryset.annotate(scope_plant=Coalesce(Subquery(started), Subquery(coming))).filter(
+            scope_plant__in=scope
+        )
+    if units is not None:
+        started, coming = started_jobs.values("org_unit_id")[:1], coming_jobs.values("org_unit_id")[:1]
+        queryset = queryset.annotate(scope_unit=Coalesce(Subquery(started), Subquery(coming))).filter(
+            scope_unit__in=with_children(units)
+        )
+    return queryset
+
+
+def with_children(unit_ids) -> set:
+    """The units themselves plus every section and line under them."""
+    from apps.org.models import OrgUnit
+
+    found, frontier = set(unit_ids), set(unit_ids)
+    while frontier:
+        frontier = set(OrgUnit.objects.filter(parent_id__in=frontier).values_list("id", flat=True)) - found
+        found |= frontier
+    return found
 
 
 def get_visible_person(user, pk):

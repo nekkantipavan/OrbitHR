@@ -312,3 +312,5 @@ Two-step sign-in also keeps hashed recovery codes (`User.totp_recovery`, returne
 - Phone check-in (Built): `PUT /plants/{id}/geofence` (`attendance.manage`) sets the plant circle; `POST /me/check-in` creates a `Punch` (method mobile) via `attendance.services.mobile_punch` when inside the circle.
 
 - Appraisal self-review (Built): `talent.AppraisalSelfReview` (one per cycle and person) written through `PUT /me/appraisals/{cycle}`; `GET /me/appraisals` shows own cycles and the final manager rating only; appraisal reviews carry `self_rating`.
+
+- Department scoping (Built): `accounts.UserDepartment` limits a login to org units; `people.selectors.visible_people` applies it on top of the plant limit (children included). Plant-keyed records (payroll runs, devices, openings) use plant scope only.

@@ -3,7 +3,7 @@ from django.db import transaction
 from apps.core import audit
 
 from .catalog import PERMISSIONS, SYSTEM_ROLES
-from .models import Role, RolePermission, User, UserPlant, UserRole
+from .models import Role, RolePermission, User, UserDepartment, UserPlant, UserRole
 
 
 class AccessError(ValueError):
@@ -44,11 +44,22 @@ def plant_scope(user) -> frozenset | None:
     return user._plant_cache
 
 
+def department_scope(user) -> frozenset | None:
+    """The org units `user` is limited to (before adding their children), or None for every department."""
+    if not hasattr(user, "_department_cache"):
+        ids = frozenset(UserDepartment.objects.filter(user=user).values_list("org_unit_id", flat=True))
+        user._department_cache = ids or None
+    return user._department_cache
+
+
 def ensure_an_administrator_remains() -> None:
     """Call inside the change's transaction: raises (so the change is undone) if nobody is left who can
     manage users for the whole company."""
     admins = User.objects.filter(
-        is_active=True, role_links__role__grants__permission="access.manage", plant_links__isnull=True
+        is_active=True,
+        role_links__role__grants__permission="access.manage",
+        plant_links__isnull=True,
+        department_links__isnull=True,
     )
     if not admins.exists():
         raise AccessError("That would leave nobody able to manage users and roles.")

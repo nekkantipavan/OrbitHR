@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Department scoping: a login can be limited to departments (sections and lines under them come along) in Users and roles; applies to everything reached through people visibility (people, leave, expenses, attendance by person, approvals). Plant-level items such as payroll runs, devices and openings stay plant-wide, so do not give department heads payroll access; table has row-level security | Reference department scoping |
 | 28 Dec 2026 | Appraisal self-review: employees rate themselves (1 to 5, comments) in My appraisal while the cycle is open and their review is not final; managers see the self-rating beside theirs; the manager's rating stays hidden until final; table has row-level security | Reference appraisal self-review |
 | 28 Dec 2026 | Phone check-in with geofence, OFF by default per plant (explicit switch in Attendance settings; the dashboard card is hidden when off); when on, employees punch only inside the circle; method mobile, 60 s double-press guard, audited circle changes. GPS can be faked, so treat as convenience not proof | Reference check-in methods and geofence |
 | 28 Dec 2026 | Devices registry health: each punch device shows Reporting, Quiet for over a day or Never reported, with a warning when any active machine has gone quiet (screen existed; web only) | Reference devices registry |

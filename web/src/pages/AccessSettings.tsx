@@ -6,6 +6,8 @@ import {
   useMe,
   usePermissionCatalogue,
   usePlants,
+  useOrgLists,
+  useSetUserDepartments,
   useSetUserPlants,
   useResetMfa,
   useResetPassword,
@@ -86,10 +88,15 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
   const [resetting, setResetting] = useState(false);
   const plants = usePlants();
   const setPlants = useSetUserPlants();
+  const { units } = useOrgLists(true);
+  const setDepartments = useSetUserDepartments();
+  const [limitingDepartments, setLimitingDepartments] = useState(false);
+  const [chosenDepartments, setChosenDepartments] = useState<string[]>(user.departments ?? []);
+  const departmentNames = (user.departments ?? []).map((id) => units.find((u) => u.id === id)?.name ?? "Another department");
   const [limiting, setLimiting] = useState(false);
   const [chosen, setChosen] = useState<string[]>(user.plants ?? []);
   const plantNames = (user.plants ?? []).map((id) => plants.data?.find((p) => p.id === id)?.name ?? "Another plant");
-  const error = update.error?.message ?? reset.error?.message ?? setPlants.error?.message;
+  const error = update.error?.message ?? reset.error?.message ?? setPlants.error?.message ?? setDepartments.error?.message;
   const names = Object.fromEntries(roles.map((r) => [r.code, r.name]));
   return (
     <>
@@ -110,6 +117,7 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
             </span>
           )}
           {plantNames.length > 0 && <span className="mt-1 block text-xs text-ink-soft">Only {plantNames.join(", ")}</span>}
+          {departmentNames.length > 0 && <span className="mt-1 block text-xs text-ink-soft">Only the {departmentNames.join(", ")} department</span>}
         </td>
         <td className={tdClass}>
           <Pill tone={user.is_active ? "good" : "soft"}>{user.is_active ? "Active" : "Switched off"}</Pill>
@@ -121,6 +129,11 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
           {!isMe && (
             <button type="button" className="underline" onClick={() => setLimiting(!limiting)}>
               Plants<span className="sr-only"> for {user.username}</span>
+            </button>
+          )}
+          {!isMe && (
+            <button type="button" className="underline" onClick={() => setLimitingDepartments(!limitingDepartments)}>
+              Departments<span className="sr-only"> for {user.username}</span>
             </button>
           )}
           <button type="button" className="underline" onClick={() => setResetting(!resetting)}>
@@ -143,7 +156,7 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
           )}
         </td>
       </tr>
-      {(editing || resetting || limiting || error) && (
+      {(editing || resetting || limiting || limitingDepartments || error) && (
         <tr>
           <td colSpan={4} className="bg-wash/60 px-4 py-3">
             {editing && (
@@ -187,6 +200,31 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
                   onClick={() => setPlants.mutate({ id: user.id, plants: chosen }, { onSuccess: () => setLimiting(false) })}
                 >
                   Save plants
+                </button>
+              </div>
+            )}
+            {limitingDepartments && (
+              <div className="flex flex-wrap items-center gap-4 text-sm">
+                <span className="text-ink-soft">Tick none for every department. Sections and lines under a ticked department come with it.</span>
+                {units
+                  .filter((u) => u.kind === "department")
+                  .map((u) => (
+                    <label key={u.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={chosenDepartments.includes(u.id)}
+                        onChange={(e) => setChosenDepartments(e.target.checked ? [...chosenDepartments, u.id] : chosenDepartments.filter((x) => x !== u.id))}
+                      />
+                      {u.name}
+                    </label>
+                  ))}
+                <button
+                  type="button"
+                  className={buttonClass}
+                  disabled={setDepartments.isPending}
+                  onClick={() => setDepartments.mutate({ id: user.id, departments: chosenDepartments }, { onSuccess: () => setLimitingDepartments(false) })}
+                >
+                  Save departments
                 </button>
               </div>
             )}

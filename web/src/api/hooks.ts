@@ -696,6 +696,14 @@ export function useSetUserPlants() {
     onSuccess: () => client.invalidateQueries({ queryKey: ["users"] }),
   });
 }
+export function useSetUserDepartments() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, departments }: { id: string; departments: string[] }) =>
+      api<{ departments: string[] }>(`/users/${id}/departments`, { method: "PUT", body: { departments } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
 export function useResetPassword() {
   return useMutation({
     mutationFn: ({ id, password }: { id: string; password: string }) =>

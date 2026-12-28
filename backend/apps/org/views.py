@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts import services as access
-from apps.accounts.models import User, UserPlant
+from apps.accounts.models import User, UserDepartment, UserPlant
 from apps.accounts.permissions import PermissionByAction, PermissionByMethod
 from apps.accounts.scope import in_plants
 from apps.core import audit
@@ -51,6 +51,48 @@ class DesignationViewSet(viewsets.ReadOnlyModelViewSet):
 
 class PlantScopeInput(serializers.Serializer):
     plants = serializers.ListField(child=serializers.UUIDField())
+
+
+class DepartmentScopeInput(serializers.Serializer):
+    departments = serializers.ListField(child=serializers.UUIDField())
+
+
+class UserDepartments(APIView):
+    """Which departments a login is limited to (their sections and lines come with them); empty means all."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "access.manage", "PUT": "access.manage"}
+
+    def get(self, request, pk):
+        user = get_object_or_404(User, pk=pk)
+        return Response({"departments": sorted(str(x.org_unit_id) for x in user.department_links.all())})
+
+    @transaction.atomic
+    def put(self, request, pk):
+        user = get_object_or_404(User, pk=pk)
+        data = DepartmentScopeInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        wanted = set(data.validated_data["departments"])
+        if OrgUnit.objects.filter(id__in=wanted).count() != len(wanted):
+            raise serializers.ValidationError({"departments": "One of these departments does not exist."})
+        if wanted and user.id == request.user.id:
+            raise serializers.ValidationError({"detail": "You cannot limit your own login."})
+        UserDepartment.objects.filter(user=user).delete()
+        for unit_id in wanted:
+            UserDepartment.objects.create(user=user, org_unit_id=unit_id)
+        try:
+            access.ensure_an_administrator_remains()
+        except access.AccessError as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        departments = sorted(str(u) for u in wanted)
+        audit.record(
+            actor=request.user,
+            action="access.user.departments",
+            object_type="accounts.user",
+            object_id=user.id,
+            changes={"username": user.username, "departments": departments},
+        )
+        return Response({"departments": departments})
 
 
 class UserPlants(APIView):

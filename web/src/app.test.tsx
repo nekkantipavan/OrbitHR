@@ -2065,3 +2065,28 @@ describe("my appraisal", () => {
     await waitFor(() => expect(puts[0]).toEqual({ rating: 4, comments: "Met targets" }));
   });
 });
+
+describe("department limits", () => {
+  const meWith = (permissions: string[]) => ({ ...me, permissions });
+  it("limits a user to a chosen department", async () => {
+    const calls: unknown[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["access.manage", "org.view"]) };
+      if (url.endsWith("/users/u2/departments")) {
+        calls.push(JSON.parse(String(init?.body)));
+        return { body: { departments: ["d1"] } };
+      }
+      if (url.endsWith("/users")) return { body: [{ id: "u2", username: "asha", email: "", is_active: true, person_id: null, roles: [], plants: [], departments: [] }] };
+      if (url.endsWith("/org-units")) return { body: [{ id: "d1", code: "PRD", name: "Production", kind: "department", plant: "p1", parent: null }, { id: "l1", code: "L1", name: "Line 1", kind: "line", plant: "p1", parent: "d1" }] };
+      if (url.endsWith("/plants") || url.endsWith("/designations") || url.endsWith("/roles") || url.endsWith("/permissions")) return { body: [] };
+      return { status: 404 };
+    });
+    renderApp("/settings/access");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^Departments\s*for\s*asha$/ }));
+    expect(screen.queryByLabelText("Line 1")).not.toBeInTheDocument();
+    await user.click(await screen.findByLabelText("Production"));
+    await user.click(screen.getByRole("button", { name: "Save departments" }));
+    await waitFor(() => expect(calls).toEqual([{ departments: ["d1"] }]));
+  });
+});

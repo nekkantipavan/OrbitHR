@@ -70,6 +70,17 @@ class UserRole(TenantModel):
         constraints = [models.UniqueConstraint(fields=["user", "role"], name="uniq_role_per_user")]
 
 
+class UserDepartment(TenantModel):
+    """Limits a login to some departments (and the sections and lines under them). No rows means every
+    department. Like `UserPlant`, the unit is a plain id so `accounts` does not depend on `org`."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="department_links")
+    org_unit_id = models.UUIDField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "org_unit_id"], name="uniq_department_per_user")]
+
+
 class UserPlant(TenantModel):
     """Limits a login to some plants. No rows means every plant. The plant is a plain id so `accounts`
     does not depend on `org`; `org` checks it when it is set."""

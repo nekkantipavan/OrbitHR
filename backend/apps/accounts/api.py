@@ -158,6 +158,7 @@ def user_json(user: User) -> dict:
         "person_id": str(user.person_id) if user.person_id else None,
         "roles": sorted(link.role.code for link in user.role_links.all()),
         "plants": sorted(str(link.plant_id) for link in user.plant_links.all()),
+        "departments": sorted(str(link.org_unit_id) for link in user.department_links.all()),
     }
 
 
@@ -173,7 +174,7 @@ class UserViewSet(viewsets.ViewSet):
     }
 
     def _qs(self):
-        return User.objects.prefetch_related("role_links__role", "plant_links").order_by("username")
+        return User.objects.prefetch_related("role_links__role", "plant_links", "department_links").order_by("username")
 
     def _get(self, pk):
         from django.shortcuts import get_object_or_404
