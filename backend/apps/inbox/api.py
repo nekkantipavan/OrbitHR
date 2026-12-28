@@ -6,6 +6,7 @@ from datetime import timedelta
 from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -14,9 +15,10 @@ from apps.accounts.permissions import PermissionByMethod
 from apps.accounts.scope import in_plants
 from apps.accounts.services import permissions_for
 from apps.attendance.models import Regularisation
+from apps.comms.models import Announcement, TicketNote
 from apps.expenses.models import ExpenseClaim
 from apps.leave.models import LeaveRequest
-from apps.payroll.models import PayrollRun
+from apps.payroll.models import PayrollRun, Payslip
 from apps.people.models import Employment, Resignation
 from apps.people.selectors import visible_people
 from apps.talent.models import Opening
@@ -122,3 +124,74 @@ class Analytics(APIView):
                 "left_last_year": people.filter(exited_on__gt=year_before, exited_on__lte=on).count(),
             }
         )
+
+
+UPDATES_DAYS = 30
+
+
+def _own_login_person(user):
+    if not user.person_id:
+        raise NotFound("This login is not linked to an employee.")
+    return user.person_id
+
+
+class MyUpdates(APIView):
+    """What happened to the signed-in employee's own things in the last 30 days. Reads other apps, owns nothing."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user, person_id = request.user, _own_login_person(request.user)
+        since = timezone.now() - timedelta(days=UPDATES_DAYS)
+        items = []
+
+        def add(kind, at, text, link):
+            items.append({"kind": kind, "at": at, "text": text, "link": link})
+
+        for r in LeaveRequest.objects.filter(
+            person_id=person_id, status__in=["approved", "rejected"], decided_at__gte=since
+        ).select_related("leave_type"):
+            add(
+                "leave",
+                r.decided_at,
+                f"Your {r.leave_type.name} leave from {r.start_date} was {r.status}.",
+                "/my-leave",
+            )
+        for c in ExpenseClaim.objects.filter(
+            person_id=person_id, status__in=["approved", "rejected", "paid"], decided_at__gte=since
+        ):
+            add("expense", c.decided_at, f"Your {c.category} claim of {c.amount} was {c.status}.", "/expenses")
+        for n in (
+            TicketNote.objects.filter(ticket__person_id=person_id, internal=False, created_at__gte=since)
+            .exclude(author_id=user.id)
+            .select_related("ticket")
+        ):
+            add("ticket", n.created_at, f'HR replied to "{n.ticket.subject}".', "/help")
+        for s in Payslip.objects.filter(
+            person_id=person_id, run__status=PayrollRun.Status.APPROVED, created_at__gte=since
+        ).select_related("run"):
+            add("payslip", s.created_at, f"Your payslip for {s.run.month:02d}/{s.run.year} is ready.", "/my-payslips")
+        job = Employment.objects.filter(person_id=person_id, valid_to__isnull=True).first()
+        today = timezone.localdate()
+        for a in (
+            Announcement.objects.filter(created_at__gte=since)
+            .filter(
+                Q(starts_on__isnull=True) | Q(starts_on__lte=today), Q(ends_on__isnull=True) | Q(ends_on__gte=today)
+            )
+            .filter(Q(plant__isnull=True) | Q(plant_id=job.plant_id if job else None))
+        ):
+            add("notice", a.created_at, a.title, "/announcements")
+        items.sort(key=lambda i: i["at"], reverse=True)
+        seen = user.updates_seen_at
+        unread = sum(1 for i in items if seen is None or i["at"] > seen)
+        return Response({"unread": unread, "items": items[:50]})
+
+
+class MyUpdatesSeen(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        _own_login_person(request.user)
+        request.user.updates_seen_at = timezone.now()
+        request.user.save(update_fields=["updates_seen_at"])
+        return Response(status=204)

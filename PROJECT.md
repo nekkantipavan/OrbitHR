@@ -62,7 +62,7 @@ Settings: leave rules (reason required, block in probation, minimum notice, maxi
 - Working-time limits: the defaults are 48 hours a week, 10.5 a day, 10 days in a row, 8 hours' rest and 75 overtime hours a quarter. Confirm each for the pilot's state (the overtime limit in particular is often higher).
 - The newer screens (org chart to POSH) were checked in a real browser at desktop and phone widths on 27 Dec 2026 with demo data: layouts hold; the one fault found (dropdowns inside forms sitting beside their label) is fixed. Not checked with real pilot data.
 - Hiring, training, appraisal, letters, POSH: these are first versions built without a written specification. Confirm the fields, stages, rating scale, letter wording, and who sits on the POSH committee. An HR administrator can grant the committee role (it is audited); decide whether that is acceptable.
-- Not built: notifications, documents beyond employee files and letters, appraisal self-review. (Expense receipts and training certificates are built.)
+- Not built: email/SMS/WhatsApp notifications (an in-app feed, My updates, is built), documents beyond employee files and letters, appraisal self-review. (Expense receipts and training certificates are built.)
 - Expenses: categories, limits, whether a receipt is required, and whether claims are paid with salary (today they are only marked paid; receipts cannot be attached yet).
 - TDS: slabs, standard deduction, rebate limit and cess are entered as a rule; have an accountant check them and a sample payslip before real use. Not built: old-regime investment declarations, income from a previous employer or from months paid outside this system, Form 16 and the quarterly return.
 - Bonus and gratuity: the pilot's rate, ceilings and qualifying periods (entered as rules), and whether they are paid through a payroll run or separately (today reports only). Bonus counts a month only when basic and dearness pay are within the eligibility wage.
@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | My updates: `GET /me/updates` (last 30 days of decisions on own leave and expenses, HR ticket replies, new payslips, current notices; unread count from `User.updates_seen_at`) and `POST /me/updates/seen`; page /updates. Change Log row still to be copied into the Build Plan | Notifications gap against greytHR and Keka |
 | 28 Dec 2026 | Income tax surcharge with marginal relief, as an optional part of the TDS rule (no rates in code). Change Log row still to be copied into the Build Plan | TDS gap |
 | 28 Dec 2026 | Dashboard cards for joins this month and open positions; analytics by gender, time with the company and six months of joins and exits. Change Log row still to be copied into the Build Plan | Reference-screen gap |
 | 28 Dec 2026 | People list filters by plant, department, status and probation. Change Log row still to be copied into the Build Plan | Reference-screen gap |

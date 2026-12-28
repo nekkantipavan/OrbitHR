@@ -1,5 +1,6 @@
 import {
   Banknote,
+  Bell,
   Laptop,
   ListChecks,
   BarChart3,
@@ -69,6 +70,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Time",
     items: [
+      { to: "/updates", label: "My updates", needs: "self", icon: Bell },
       { to: "/my-leave", label: "My leave", needs: "self", icon: CalendarOff },
       { to: "/leave", label: "Leave", needs: "leave.view", icon: CalendarOff },
       { to: "/holidays", label: "Holidays", needs: "leave.view", icon: PartyPopper },
@@ -118,6 +120,7 @@ const SECTION: Record<string, { group: string; label: string }> = {
   leave: { group: "Time", label: "Leave" },
   "my-leave": { group: "Time", label: "My leave" },
   "my-payslips": { group: "Pay", label: "My payslips" },
+  updates: { group: "Time", label: "My updates" },
   help: { group: "Talent", label: "Help" },
   helpdesk: { group: "Talent", label: "Helpdesk" },
   announcements: { group: "Talent", label: "Announcements" },

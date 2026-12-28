@@ -20,6 +20,7 @@ import { MyPayslips } from "./pages/MyPayslips";
 import { MyResignation, Resignations } from "./pages/Resignation";
 import { MyLeave } from "./pages/MyLeave";
 import { Help } from "./pages/Help";
+import { Updates } from "./pages/Updates";
 import { Helpdesk } from "./pages/Helpdesk";
 import { Announcements } from "./pages/Announcements";
 import { Onboarding } from "./pages/Onboarding";
@@ -71,6 +72,7 @@ export function App() {
           <Route path="/resignations" element={<Resignations />} />
           <Route path="/my-leave" element={<MyLeave />} />
           <Route path="/help" element={<Help />} />
+          <Route path="/updates" element={<Updates />} />
           <Route path="/helpdesk" element={<Helpdesk />} />
           <Route path="/announcements" element={<Announcements />} />
           <Route path="/leave" element={<Leave />} />

@@ -914,3 +914,20 @@ export function useRemoveAnnouncement() {
     onSuccess: () => client.invalidateQueries({ queryKey: ["announcements"] }),
   });
 }
+
+export type UpdateItem = { kind: "leave" | "expense" | "ticket" | "payslip" | "notice"; at: string; text: string; link: string };
+export function useMyUpdates(enabled: boolean) {
+  return useQuery({
+    queryKey: ["my-updates"],
+    enabled,
+    refetchInterval: 60_000,
+    queryFn: () => api<{ unread: number; items: UpdateItem[] }>("/me/updates"),
+  });
+}
+export function useMarkUpdatesSeen() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api("/me/updates/seen", { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["my-updates"] }),
+  });
+}

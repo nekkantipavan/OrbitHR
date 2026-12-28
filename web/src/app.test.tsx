@@ -1751,3 +1751,16 @@ describe("helpdesk", () => {
     expect(screen.getByText("High")).toBeInTheDocument();
   });
 });
+
+describe("my updates", () => {
+  it("lists what happened to the employee's own requests", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, person_id: "p1", permissions: [] } };
+      if (url.endsWith("/me/updates"))
+        return { body: { unread: 1, items: [{ kind: "leave", at: "2025-01-06T10:00:00Z", text: "Your Casual leave from 2025-01-06 was approved.", link: "/my-leave" }] } };
+      return { status: 404 };
+    });
+    renderApp("/updates");
+    expect(await screen.findByText(/Casual leave from 2025-01-06 was approved/)).toBeInTheDocument();
+  });
+});

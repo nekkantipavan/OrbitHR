@@ -22,6 +22,7 @@ class User(TenantModel, AbstractBaseUser):
     is_active = models.BooleanField(default=True)
     # Link to the employee record, kept as a plain id so `accounts` does not depend on `people`.
     person_id = models.UUIDField(null=True, blank=True)
+    updates_seen_at = models.DateTimeField(null=True, blank=True, help_text="When this login last opened My updates.")
 
     USERNAME_FIELD = "username"
     objects = UserManager()
