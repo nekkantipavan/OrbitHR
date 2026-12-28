@@ -56,3 +56,12 @@ select:not([multiple]) {
   background-size: 1rem;
   padding-right: 2.5rem;
 }
+
+/* Printing a page (ID card, payslip lists) leaves out the app chrome. */
+@media print {
+  body > div nav,
+  body > div header,
+  [role="tablist"] {
+    display: none !important;
+  }
+}

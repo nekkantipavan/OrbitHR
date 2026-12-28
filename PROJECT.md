@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | ID card tab on the employee page: printable card with the active badge number; printing hides the app menus. Change Log row still to be copied into the Build Plan | Reference ID card screen |
 | 28 Dec 2026 | My updates: `GET /me/updates` (last 30 days of decisions on own leave and expenses, HR ticket replies, new payslips, current notices; unread count from `User.updates_seen_at`) and `POST /me/updates/seen`; page /updates. Change Log row still to be copied into the Build Plan | Notifications gap against greytHR and Keka |
 | 28 Dec 2026 | Income tax surcharge with marginal relief, as an optional part of the TDS rule (no rates in code). Change Log row still to be copied into the Build Plan | TDS gap |
 | 28 Dec 2026 | Dashboard cards for joins this month and open positions; analytics by gender, time with the company and six months of joins and exits. Change Log row still to be copied into the Build Plan | Reference-screen gap |

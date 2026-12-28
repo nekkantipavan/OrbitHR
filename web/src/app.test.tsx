@@ -1764,3 +1764,18 @@ describe("my updates", () => {
     expect(await screen.findByText(/Casual leave from 2025-01-06 was approved/)).toBeInTheDocument();
   });
 });
+
+describe("id card", () => {
+  it("shows the card with the active badge number", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["people.view", "attendance.view"] } };
+      if (url.endsWith("/people/p1")) return { body: person() };
+      if (url.endsWith("/people/p1/contacts")) return { body: [] };
+      if (url.endsWith("/people/p1/badges")) return { body: [{ id: "b1", badge_id: "RF-9001", is_active: true, created_at: "2025-01-01T00:00:00Z" }] };
+      return { status: 404 };
+    });
+    renderApp("/employees/p1?tab=idcard");
+    expect(await screen.findByLabelText("ID card")).toBeInTheDocument();
+    expect(await screen.findByText("RF-9001")).toBeInTheDocument();
+  });
+});

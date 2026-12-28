@@ -34,6 +34,7 @@ import { buttonClass, Field, FormError, inputClass, Panel } from "../components/
 import { ExitPanel } from "../components/ExitPanel";
 import { ChecklistPanel } from "../components/ChecklistPanel";
 import { AssetsPanel } from "../components/AssetsPanel";
+import { IdCardPanel } from "../components/IdCardPanel";
 import { PortalAccessPanel } from "../components/PortalAccessPanel";
 import { LoansPanel } from "../components/LoansPanel";
 import { ShiftChip } from "../components/ShiftChip";
@@ -50,7 +51,7 @@ const KIND: Record<Contact["kind"], string> = {
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
 
-type TabKey = "profile" | "records" | "documents" | "leave" | "attendance" | "payroll" | "portal" | "onboarding";
+type TabKey = "profile" | "records" | "documents" | "leave" | "attendance" | "payroll" | "portal" | "onboarding" | "idcard";
 const STATUS_TONE = { active: "good", notice: "warn", exited: "soft" } as const;
 const STATUS_TEXT = { active: "Active", notice: "On notice", exited: "Exited" } as const;
 
@@ -82,6 +83,7 @@ export function EmployeeDetail() {
     ...(can("leave.view") ? [{ key: "leave" as TabKey, label: "Leave" }] : []),
     ...(can("attendance.view") ? [{ key: "attendance" as TabKey, label: "Attendance" }] : []),
     ...(can("checklists.view") ? [{ key: "onboarding" as TabKey, label: "Onboarding" }] : []),
+    ...(can("people.view") ? [{ key: "idcard" as TabKey, label: "ID card" }] : []),
     ...(can("access.manage") ? [{ key: "portal" as TabKey, label: "Portal access" }] : []),
     ...(can("payroll.view") ? [{ key: "payroll" as TabKey, label: "Payroll" }] : []),
   ];
@@ -160,6 +162,7 @@ export function EmployeeDetail() {
         {tab === "documents" && <DocumentsPanel id={id} canManage={can("people.sensitive.manage")} />}
         {tab === "leave" && <LeaveBalancesPanel id={id} />}
         {tab === "portal" && <PortalAccessPanel id={id} />}
+        {tab === "idcard" && <IdCardPanel person={p} />}
         {tab === "onboarding" && <ChecklistPanel id={id} kind="onboarding" canManage={can("checklists.manage")} />}
         {tab === "attendance" && (
           <>
