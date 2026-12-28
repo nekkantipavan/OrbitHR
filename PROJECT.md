@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Reports (reference): every list with Export CSV now also has Save as PDF, which opens the print dialog with the app menus hidden | Reference attendance report PDF export |
 | 28 Dec 2026 | ID cards (reference): staff can ask for a new or replacement ID card from My documents; HR gets an ID cards tab with a to-print count and a Mark printed button | Reference ID card reissue and print queue |
 | 28 Dec 2026 | Devices (reference): each device now has a kind (biometric, RFID card, QR scanner), location and notes; Add device opens in a side drawer; the list shows kind and location | Reference devices screen |
 | 28 Dec 2026 | Check-in methods drawer (reference): company switches for biometric, RFID card and badge QR punches (off means the punches are kept but do not count) and the per-plant phone check-in, in a side drawer on Attendance settings; reusable Drawer component | Reference check-in methods |

@@ -1,3 +1,4 @@
+import { ExportCsv } from "./components/ExportCsv";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -2237,5 +2238,16 @@ describe("check-in methods", () => {
     await waitFor(() => expect(patches[0]).toEqual({ allow_qr: false }));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("saving a list as PDF", () => {
+  it("offers Save as PDF next to Export CSV and opens the print dialog", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    render(<ExportCsv name="x" header={["A"]} rows={[["1"]]} />);
+    expect(screen.getByRole("button", { name: "Export CSV" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Save as PDF" }));
+    expect(print).toHaveBeenCalled();
+    print.mockRestore();
   });
 });
