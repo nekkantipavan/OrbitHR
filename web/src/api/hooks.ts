@@ -1013,3 +1013,25 @@ export function useCheckIn() {
     onSuccess: () => client.invalidateQueries({ queryKey: ["attendance"] }),
   });
 }
+
+export type MyAppraisalRow = {
+  cycle: string;
+  name: string;
+  starts_on: string;
+  ends_on: string;
+  open: boolean;
+  self_rating: number | null;
+  self_comments: string;
+  final_rating: number | null;
+  final_comments: string;
+};
+export function useMyAppraisals() {
+  return useQuery({ queryKey: ["my-appraisals"], queryFn: () => api<MyAppraisalRow[]>("/me/appraisals") });
+}
+export function useSaveSelfReview(cycle: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { rating: number; comments: string }) => api(`/me/appraisals/${cycle}`, { method: "PUT", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["my-appraisals"] }),
+  });
+}

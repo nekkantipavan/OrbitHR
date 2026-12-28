@@ -12,6 +12,8 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from rest_framework import mixins, serializers, viewsets
+from rest_framework.exceptions import NotFound
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -26,6 +28,7 @@ from apps.people.selectors import get_visible_person, visible_people
 from .models import (
     AppraisalCycle,
     AppraisalReview,
+    AppraisalSelfReview,
     Candidate,
     LetterTemplate,
     Opening,
@@ -215,15 +218,86 @@ class AppraisalCycleViewSet(RecordViewSet):
             raise serializers.ValidationError({"ends_on": "A cycle cannot end before it starts."})
 
 
+def _self_review(row):
+    return AppraisalSelfReview.objects.filter(cycle_id=row.cycle_id, person_id=row.person_id).first()
+
+
+class MyAppraisals(APIView):
+    """The signed-in employee's own appraisal cycles: their self-review and, once final, the manager's rating."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not request.user.person_id:
+            raise NotFound("This login is not linked to an employee.")
+        person_id, today = request.user.person_id, timezone.localdate()
+        mine = {r.cycle_id: r for r in AppraisalSelfReview.objects.filter(person_id=person_id)}
+        final = {
+            r.cycle_id: r
+            for r in AppraisalReview.objects.filter(person_id=person_id, status=AppraisalReview.Status.FINAL)
+        }
+        rows = []
+        for c in AppraisalCycle.objects.order_by("-starts_on"):
+            s, f = mine.get(c.id), final.get(c.id)
+            rows.append(
+                {
+                    "cycle": str(c.id),
+                    "name": c.name,
+                    "starts_on": c.starts_on,
+                    "ends_on": c.ends_on,
+                    "open": c.starts_on <= today <= c.ends_on and f is None,
+                    "self_rating": s.rating if s else None,
+                    "self_comments": s.comments if s else "",
+                    "final_rating": f.rating if f else None,
+                    "final_comments": f.comments if f else "",
+                }
+            )
+        return Response(rows)
+
+    @transaction.atomic
+    def put(self, request, cycle_id):
+        if not request.user.person_id:
+            raise NotFound("This login is not linked to an employee.")
+        cycle = get_object_or_404(AppraisalCycle, pk=cycle_id)
+        try:
+            rating = serializers.IntegerField(min_value=1, max_value=5).run_validation(request.data.get("rating"))
+            comments = serializers.CharField(max_length=2000, allow_blank=True).run_validation(
+                request.data.get("comments") or ""
+            )
+        except serializers.ValidationError:
+            return Response({"detail": "Give a rating from 1 to 5 and comments up to 2000 characters."}, status=400)
+        person_id, today = request.user.person_id, timezone.localdate()
+        decided = AppraisalReview.objects.filter(
+            cycle=cycle, person_id=person_id, status=AppraisalReview.Status.FINAL
+        ).exists()
+        if decided or not cycle.starts_on <= today <= cycle.ends_on:
+            return Response({"detail": "This review is closed, so it can no longer be changed."}, status=409)
+        AppraisalSelfReview.objects.update_or_create(
+            cycle=cycle, person_id=person_id, defaults={"rating": rating, "comments": comments}
+        )
+        audit.record(
+            actor=request.user,
+            action="talent.self_review.save",
+            object_type="talent.cycle",
+            object_id=cycle.id,
+            changes={"rating": rating},
+        )
+        return Response({"cycle": str(cycle.id), "self_rating": rating, "self_comments": comments})
+
+
 class AppraisalReviewViewSet(PersonRecordViewSet):
     area, audit_name, model = "appraisal", "talent.review", AppraisalReview
     serializer_class = model_serializer(
         AppraisalReview,
-        ["cycle", "person", "rating", "comments", "status", "who", "cycle_name"],
+        ["cycle", "person", "rating", "comments", "status", "who", "cycle_name", "self_rating", "self_comments"],
         rating=serializers.IntegerField(min_value=1, max_value=5),
         who=serializers.SerializerMethodField(),
         get_who=lambda self, row: who(row.person),
         cycle_name=serializers.CharField(source="cycle.name", read_only=True),
+        self_rating=serializers.SerializerMethodField(),
+        get_self_rating=lambda self, row: _self_review(row).rating if _self_review(row) else None,
+        self_comments=serializers.SerializerMethodField(),
+        get_self_comments=lambda self, row: _self_review(row).comments if _self_review(row) else "",
     )
 
     def extra(self):

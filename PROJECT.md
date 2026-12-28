@@ -62,7 +62,7 @@ Settings: leave rules (reason required, block in probation, minimum notice, maxi
 - Working-time limits: the defaults are 48 hours a week, 10.5 a day, 10 days in a row, 8 hours' rest and 75 overtime hours a quarter. Confirm each for the pilot's state (the overtime limit in particular is often higher).
 - The newer screens (org chart to POSH) were checked in a real browser at desktop and phone widths on 27 Dec 2026 with demo data: layouts hold; the one fault found (dropdowns inside forms sitting beside their label) is fixed. Not checked with real pilot data.
 - Hiring, training, appraisal, letters, POSH: these are first versions built without a written specification. Confirm the fields, stages, rating scale, letter wording, and who sits on the POSH committee. An HR administrator can grant the committee role (it is audited); decide whether that is acceptable.
-- Not built: email/SMS/WhatsApp notifications (an in-app feed, My updates, is built), documents beyond employee files and letters, appraisal self-review. (Expense receipts and training certificates are built.)
+- Not built: email/SMS/WhatsApp notifications (an in-app feed, My updates, is built), documents beyond employee files and letters. (Expense receipts and training certificates are built.)
 - Expenses: categories, limits, whether a receipt is required, and whether claims are paid with salary (today they are only marked paid; receipts cannot be attached yet).
 - TDS: slabs, standard deduction, rebate limit and cess are entered as a rule; have an accountant check them and a sample payslip before real use. Not built: old-regime investment declarations, income from a previous employer or from months paid outside this system, the official Form 16 and the quarterly return (a yearly summary of approved payslips exists as the tax statement).
 - Bonus and gratuity: the pilot's rate, ceilings and qualifying periods (entered as rules), and whether they are paid through a payroll run or separately (today reports only). Bonus counts a month only when basic and dearness pay are within the eligibility wage.
@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Appraisal self-review: employees rate themselves (1 to 5, comments) in My appraisal while the cycle is open and their review is not final; managers see the self-rating beside theirs; the manager's rating stays hidden until final; table has row-level security | Reference appraisal self-review |
 | 28 Dec 2026 | Phone check-in with geofence, OFF by default per plant (explicit switch in Attendance settings; the dashboard card is hidden when off); when on, employees punch only inside the circle; method mobile, 60 s double-press guard, audited circle changes. GPS can be faked, so treat as convenience not proof | Reference check-in methods and geofence |
 | 28 Dec 2026 | Devices registry health: each punch device shows Reporting, Quiet for over a day or Never reported, with a warning when any active machine has gone quiet (screen existed; web only) | Reference devices registry |
 | 28 Dec 2026 | Documents vault checking: each uploaded paper is To check, Verified or Rejected (with a reason); Verify and Reject on the employee Documents tab; unchecked papers appear in Approvals as kind Document | Reference documents approve/reject |

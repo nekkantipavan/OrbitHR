@@ -2043,3 +2043,25 @@ describe("phone check-in switched off", () => {
     expect(screen.queryByRole("button", { name: "Check in or out" })).not.toBeInTheDocument();
   });
 });
+
+describe("my appraisal", () => {
+  it("saves a self-review for an open cycle", async () => {
+    const puts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, person_id: "p1", permissions: [] } };
+      if (url.endsWith("/me/appraisals/c1") && init?.method === "PUT") {
+        puts.push(JSON.parse(String(init.body)));
+        return { body: {} };
+      }
+      if (url.endsWith("/me/appraisals"))
+        return { body: [{ cycle: "c1", name: "2026", starts_on: "2026-01-01", ends_on: "2026-12-31", open: true, self_rating: null, self_comments: "", final_rating: null, final_comments: "" }] };
+      return { body: [] };
+    });
+    renderApp("/my-appraisal");
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("Your rating for 2026 (1 to 5)"), "4");
+    await user.type(screen.getByLabelText("Comments for 2026"), "Met targets");
+    await user.click(screen.getByRole("button", { name: "Submit self-review" }));
+    await waitFor(() => expect(puts[0]).toEqual({ rating: 4, comments: "Met targets" }));
+  });
+});

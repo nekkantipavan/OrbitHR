@@ -19,6 +19,7 @@ import { Assets } from "./pages/Assets";
 import { MyPayslips } from "./pages/MyPayslips";
 import { MyResignation, Resignations } from "./pages/Resignation";
 import { MyLeave } from "./pages/MyLeave";
+import { MyAppraisal } from "./pages/MyAppraisal";
 import { Help } from "./pages/Help";
 import { MarkMany } from "./pages/MarkMany";
 import { Updates } from "./pages/Updates";
@@ -73,6 +74,7 @@ export function App() {
           <Route path="/resignation" element={<MyResignation />} />
           <Route path="/resignations" element={<Resignations />} />
           <Route path="/my-leave" element={<MyLeave />} />
+          <Route path="/my-appraisal" element={<MyAppraisal />} />
           <Route path="/help" element={<Help />} />
           <Route path="/updates" element={<Updates />} />
           <Route path="/helpdesk" element={<Helpdesk />} />

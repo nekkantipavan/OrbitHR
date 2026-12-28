@@ -17,6 +17,8 @@ for prefix, view in (
     router.register(prefix, view, basename=prefix)
 
 urlpatterns = [
+    path("me/appraisals", api.MyAppraisals.as_view()),
+    path("me/appraisals/<uuid:cycle_id>", api.MyAppraisals.as_view()),
     path("training-attendance/<uuid:pk>/certificate", api.TrainingCertificate.as_view()),
     path("people/<uuid:person_id>/letters/<uuid:pk>", api.Letter.as_view()),
     path("people/<uuid:person_id>/letters/<uuid:pk>.pdf", api.LetterPdf.as_view()),

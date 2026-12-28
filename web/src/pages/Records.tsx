@@ -99,7 +99,7 @@ export function Appraisal() {
           { key: "rating", label: "Rating (1 to 5)", type: "number" },
           { key: "comments", label: "Comments", type: "textarea" },
         ]}
-        line={(r) => `${s(r, "who")}, ${s(r, "cycle_name")}: ${s(r, "rating")} of 5`}
+        line={(r) => `${s(r, "who")}, ${s(r, "cycle_name")}: ${s(r, "rating")} of 5${r.self_rating ? `, self-rating ${s(r, "self_rating")}` : ""}`}
         change={{ key: "status", label: "Status", options: ["draft", "final"] }}
       />
     </div>

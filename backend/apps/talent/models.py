@@ -86,6 +86,18 @@ class AppraisalReview(TenantModel):
         constraints = [models.UniqueConstraint(fields=["cycle", "person"], name="one_review_per_cycle")]
 
 
+class AppraisalSelfReview(TenantModel):
+    """What the employee says about their own year, written before the manager's review."""
+
+    cycle = models.ForeignKey(AppraisalCycle, on_delete=models.PROTECT, related_name="self_reviews")
+    person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="self_reviews")
+    rating = models.PositiveSmallIntegerField()
+    comments = models.CharField(max_length=2000, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["cycle", "person"], name="one_self_review_per_cycle")]
+
+
 class LetterTemplate(TenantModel):
     name = models.CharField(max_length=80)
     body = models.TextField()
