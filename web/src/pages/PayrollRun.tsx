@@ -1,7 +1,7 @@
 import { Banknote, Calculator, Users } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useApproveRun, useBankAdvice, useBuildRun, useMe, usePayrollRun, useReturnFiles , useVariance } from "../api/hooks";
+import { useApproveRun, useBankAdvice, useBuildRun, useMe, usePayrollRun, useReturnFiles, useRunCheck, useVariance } from "../api/hooks";
 import { buttonClass, FormError, ghostButtonClass, Panel } from "../components/Form";
 import { ExportCsv } from "../components/ExportCsv";
 import { PageHeader, Pill, StatCard, tdClass, thClass } from "../components/ui";
@@ -17,6 +17,7 @@ export function PayrollRunPage() {
   const returns = useReturnFiles(id, run.data?.status === "approved" && can("people.sensitive.view"));
   const bank = useBankAdvice(id, run.data?.status === "approved" && can("people.sensitive.view"));
   const variance = useVariance(id, Boolean(run.data?.generated_at));
+  const check = useRunCheck(id, run.data?.status === "draft");
   const build = useBuildRun(id);
   const approve = useApproveRun(id);
   const [allow, setAllow] = useState(false);
@@ -60,6 +61,24 @@ export function PayrollRunPage() {
           <StatCard index={2} icon={Banknote} title="Total gross" hint="Before deductions" tint="mint" value={s.gross ? rupees(s.gross) : "–"} />
           <StatCard index={3} icon={Calculator} title="Total net pay" hint="What is paid out" tint="lilac" value={s.net ? rupees(s.net) : "–"} />
         </div>
+      )}
+
+      {r.status === "draft" && check.data && (
+        <Panel title="Before you build">
+          {check.data.issues.length === 0 ? (
+            <p role="status" className="text-sm">Nothing to fix for {check.data.employees} people.</p>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {check.data.issues.map((i) => (
+                <li key={i.code}>
+                  <Pill tone={i.level === "stop" ? "warn" : "soft"}>{i.level === "stop" ? "Fix first" : "Check"}</Pill>{" "}
+                  {i.text}
+                  {i.people.length > 0 && <span className="block text-ink-soft">{i.people.join(", ")}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
       )}
 
       {r.status === "draft" && can("payroll.manage") && (

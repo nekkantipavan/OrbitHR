@@ -11,7 +11,7 @@ from django.db.models import Q
 from apps.assets.models import AssetIssue
 from apps.leave import services as leave_services
 from apps.leave.models import LeaveType
-from apps.people.models import Employment, Person
+from apps.people.models import Employment, Person, PersonBankAccount
 
 from .models import Loan, PayrollRun, Payslip
 from .services import ZERO, PayrollRuleError, month_days, recovered, rule_for, rupee, salary_on
@@ -172,3 +172,74 @@ def tax_statement(person, year: int) -> dict:
         for key, value in (("gross", s.gross), ("pf", pf), ("tds", tds), ("deductions", s.deductions), ("net", s.net)):
             totals[key] += value
     return {"financial_year": f"{year}-{(year + 1) % 100:02d}", "months": months, "totals": totals}
+
+
+def run_check(run: PayrollRun) -> dict:
+    """What would go wrong or be missed if this run were built now. 'stop' holds the run up; 'warn' does not."""
+    from apps.attendance.models import Regularisation
+    from apps.leave.models import LeaveRequest
+
+    from .services import paid_days, rule_for
+
+    start, end = month_days(run.year, run.month)
+    people = Person.objects.filter(
+        id__in=Employment.objects.filter(plant=run.plant, valid_from__lt=end)
+        .filter(Q(valid_to__isnull=True) | Q(valid_to__gt=start))
+        .values("person_id")
+    ).order_by("employee_code")
+    no_salary, unsettled, no_bank, working = [], [], [], []
+    banked = set(PersonBankAccount.objects.filter(is_primary=True).values_list("person_id", flat=True))
+    for person in people:
+        days = paid_days(person, run.year, run.month, plant=run.plant)
+        if days.employed == 0:
+            continue
+        working.append(person)
+        if salary_on(person, days.last_employed) is None:
+            no_salary.append(person.employee_code)
+        elif days.unresolved:
+            unsettled.append(person.employee_code)
+        if person.id not in banked:
+            no_bank.append(person.employee_code)
+    ids = [p.id for p in working]
+    codes_by_id = {p.id: p.employee_code for p in working}
+    pending_leave = LeaveRequest.objects.filter(
+        person_id__in=ids, status="pending", start_date__lt=end, end_date__gte=start
+    ).values_list("person_id", flat=True)
+    pending_fix = Regularisation.objects.filter(person_id__in=ids, status="pending", date__gte=start, date__lt=end)
+    issues = []
+
+    def add(code, level, text, people=()):
+        if people:
+            issues.append({"code": code, "level": level, "text": text, "people": sorted(set(people))})
+
+    add("no_salary", "stop", "No salary is set, so these people would be left off the run.", no_salary)
+    add(
+        "unsettled_days",
+        "stop",
+        "Days with a missing punch or nothing recorded. Settle them in attendance first.",
+        unsettled,
+    )
+    add("no_bank", "warn", "No primary bank account, so they are left off the bank file.", no_bank)
+    add(
+        "pending_leave",
+        "warn",
+        "Leave waiting for a decision this month. Unapproved leave is paid as worked or not.",
+        [codes_by_id[i] for i in pending_leave],
+    )
+    add(
+        "pending_correction",
+        "warn",
+        "Attendance corrections waiting for a decision this month.",
+        [codes_by_id[r.person_id] for r in pending_fix],
+    )
+    for kind, label in (("pf", "Provident Fund"), ("esi", "ESI")):
+        if rule_for(kind, start) is None:
+            issues.append(
+                {
+                    "code": f"no_{kind}_rule",
+                    "level": "warn",
+                    "text": f"No {label} rule is in force for this month.",
+                    "people": [],
+                }
+            )
+    return {"ready": not any(i["level"] == "stop" for i in issues), "issues": issues, "employees": len(working)}

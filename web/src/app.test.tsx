@@ -1874,3 +1874,20 @@ describe("mark many", () => {
     expect(await screen.findByText(/1 sent for approval/)).toBeInTheDocument();
   });
 });
+
+describe("payroll run check", () => {
+  it("lists what to fix before building", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["payroll.view", "payroll.manage"] } };
+      if (url.endsWith("/payroll-runs/r1/check"))
+        return { body: { ready: false, employees: 2, issues: [{ code: "no_salary", level: "stop", text: "No salary is set, so these people would be left off the run.", people: ["E1"] }] } };
+      if (url.endsWith("/payroll-runs/r1"))
+        return { body: { id: "r1", year: 2025, month: 1, plant: { id: "pl", name: "Main" }, status: "draft", summary: {}, generated_at: null, payslips: [] } };
+      return { status: 404 };
+    });
+    renderApp("/payroll/r1");
+    expect(await screen.findByText("Before you build")).toBeInTheDocument();
+    expect(await screen.findByText(/would be left off the run/)).toBeInTheDocument();
+    expect(screen.getByText("Fix first")).toBeInTheDocument();
+  });
+});

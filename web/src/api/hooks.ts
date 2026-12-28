@@ -491,6 +491,14 @@ export type Who = { employee_code: string; name: string };
 export type Variance = { previous: { year: number; month: number } | null; rows: (Who & { before: string; now: string; change: string })[] };
 export type BonusReport = { total: string; rows: (Who & { days: string; wage: string; bonus: string })[] };
 export type GratuityReport = { total: string; rows: (Who & { joined: string; years: number; eligible: boolean; wage: string; amount: string })[] };
+export type RunCheck = {
+  ready: boolean;
+  employees: number;
+  issues: { code: string; level: "stop" | "warn"; text: string; people: string[] }[];
+};
+export function useRunCheck(runId: string, enabled: boolean) {
+  return useQuery({ queryKey: ["run-check", runId], enabled, queryFn: () => api<RunCheck>(`/payroll-runs/${runId}/check`) });
+}
 export function useVariance(runId: string, enabled: boolean) {
   return useQuery({ queryKey: ["variance", runId], enabled, queryFn: () => api<Variance>(`/payroll-runs/${runId}/variance`) });
 }

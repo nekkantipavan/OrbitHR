@@ -193,6 +193,14 @@ class RunDetail(APIView):
         return Response({**run_json(run), "payslips": [payslip_row(s) for s in slips]})
 
 
+class RunCheck(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, pk):
+        return Response(reports.run_check(_run(request, pk)))
+
+
 class RunGenerate(APIView):
     permission_classes = [PermissionByMethod]
     method_permissions = {"POST": "payroll.manage"}

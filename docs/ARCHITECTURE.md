@@ -302,3 +302,5 @@ Domain and server are deferred until the app is about 30% built. Until then, a t
 Two-step sign-in also keeps hashed recovery codes (`User.totp_recovery`, returned once by `/auth/mfa/enable`), a failure count and lock time, and `POST /users/{id}/mfa-reset` (`access.manage`) clears it for a lost phone.
 
 `apps/attendance`: `POST /regularisations/bulk` raises one pending `Regularisation` per person (no new table); approval is the normal `decide` call, so the rule that someone else approves still holds.
+
+`apps/payroll`: `reports.run_check(run)` behind `GET /payroll-runs/{id}/check` (`payroll.view`, plant-scoped) reads people, salary, bank accounts, leave and attendance corrections; it changes nothing and has no table.
