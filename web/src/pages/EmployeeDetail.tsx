@@ -36,6 +36,7 @@ import { buttonClass, Field, FormError, inputClass, Panel } from "../components/
 import { ExitPanel } from "../components/ExitPanel";
 import { ChecklistPanel } from "../components/ChecklistPanel";
 import { AssetsPanel } from "../components/AssetsPanel";
+import { TaxStatement } from "../components/TaxStatement";
 import { IdCardPanel } from "../components/IdCardPanel";
 import { PortalAccessPanel } from "../components/PortalAccessPanel";
 import { LoansPanel } from "../components/LoansPanel";
@@ -178,6 +179,7 @@ export function EmployeeDetail() {
           <div className="space-y-5">
             <SalaryPanel id={id} canManage={can("payroll.manage")} />
             <LoansPanel id={id} canManage={can("payroll.manage")} />
+            <TaxStatement path={`/people/${id}/tax-statement`} />
           </div>
         )}
         {tab === "profile" && <ExitPanel id={id} canManage={can("people.manage")} canSeePay={can("payroll.view")} />}

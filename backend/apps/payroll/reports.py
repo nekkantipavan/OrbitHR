@@ -142,3 +142,33 @@ def settlement(person, on: date) -> dict:
     )
     assets = [{"tag": i.asset.tag, "kind": i.asset.kind, "make_model": i.asset.make_model} for i in held]
     return {"gratuity": gratuity_owed, "loans": loans, "leave": leave, "assets": assets}
+
+
+def tax_statement(person, year: int) -> dict:
+    """One person's pay and tax for the financial year that starts in April `year`, from approved payslips only."""
+    slips = (
+        Payslip.objects.filter(person=person, run__status=PayrollRun.Status.APPROVED)
+        .filter(Q(run__year=year, run__month__gte=4) | Q(run__year=year + 1, run__month__lte=3))
+        .select_related("run")
+        .prefetch_related("lines")
+        .order_by("run__year", "run__month")
+    )
+    months = []
+    totals = {"gross": ZERO, "pf": ZERO, "tds": ZERO, "deductions": ZERO, "net": ZERO}
+    for s in slips:
+        pf = sum((x.amount for x in s.lines.all() if x.code == "PF" and x.kind == "deduction"), ZERO)
+        tds = Decimal(s.snapshot.get("tds") or "0")
+        months.append(
+            {
+                "year": s.run.year,
+                "month": s.run.month,
+                "gross": s.gross,
+                "pf": pf,
+                "tds": tds,
+                "deductions": s.deductions,
+                "net": s.net,
+            }
+        )
+        for key, value in (("gross", s.gross), ("pf", pf), ("tds", tds), ("deductions", s.deductions), ("net", s.net)):
+            totals[key] += value
+    return {"financial_year": f"{year}-{(year + 1) % 100:02d}", "months": months, "totals": totals}

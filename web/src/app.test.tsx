@@ -1804,3 +1804,25 @@ describe("id card", () => {
     expect(await screen.findByText("RF-9001")).toBeInTheDocument();
   });
 });
+
+describe("tax statement", () => {
+  it("shows an employee's year of approved pay", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, person_id: "p1", permissions: [] } };
+      if (url.endsWith("/me/payslips")) return { body: [] };
+      if (url.includes("/me/tax-statement"))
+        return {
+          body: {
+            financial_year: "2024-25",
+            months: [{ year: 2025, month: 1, gross: "12000.00", pf: "1440.00", tds: "0.00", deductions: "1440.00", net: "10560.00" }],
+            totals: { gross: "12000.00", pf: "1440.00", tds: "0.00", deductions: "1440.00", net: "10560.00" },
+            note: "not the official Form 16",
+          },
+        };
+      return { status: 404 };
+    });
+    renderApp("/my-payslips");
+    expect(await screen.findByText("Tax statement")).toBeInTheDocument();
+    expect(await screen.findByText(/not the official Form 16/)).toBeInTheDocument();
+  });
+});

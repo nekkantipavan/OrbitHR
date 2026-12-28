@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { useMe } from "../api/hooks";
 import type { PayslipDetail } from "../api/types";
 import { ghostButtonClass } from "../components/Form";
+import { TaxStatement } from "../components/TaxStatement";
 import { PageHeader } from "../components/ui";
 import { monthName, rupees } from "../lib/money";
 
@@ -43,6 +44,9 @@ export function MyPayslips() {
           </li>
         ))}
       </ul>
+      <div className="mt-8 border-t border-line pt-6">
+        <TaxStatement path="/me/tax-statement" />
+      </div>
     </div>
   );
 }

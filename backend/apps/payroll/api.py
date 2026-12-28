@@ -16,6 +16,7 @@ from apps.accounts.scope import in_plants, require_company_wide, require_plant
 from apps.accounts.services import permissions_for
 from apps.core import audit
 from apps.org.models import Plant
+from apps.people.models import Person
 from apps.people.selectors import get_visible_person
 
 from . import pdf, reports, services
@@ -655,3 +656,49 @@ class StructureDetail(APIView):
         _audit(request, "payroll.structure.delete", "payroll.salarystructure", s.id, {"name": s.name})
         s.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+STATEMENT_NOTE = (
+    "A summary of approved payslips for the financial year, for the employee's records and tax filing. "
+    "It is not the official Form 16, which the company issues from the tax portal after quarterly returns."
+)
+
+
+def _statement_json(data: dict) -> dict:
+    def money(d):
+        return {k: format(v, ".2f") for k, v in d.items()}
+
+    months = [{**m, **money({k: m[k] for k in ("gross", "pf", "tds", "deductions", "net")})} for m in data["months"]]
+    return {
+        "financial_year": data["financial_year"],
+        "months": months,
+        "totals": money(data["totals"]),
+        "note": STATEMENT_NOTE,
+    }
+
+
+def _year_param(request) -> int:
+    try:
+        return serializers.IntegerField(min_value=2000, max_value=2100).run_validation(request.query_params.get("year"))
+    except serializers.ValidationError:
+        raise RuleBroken("Give the year the financial year starts in.") from None
+
+
+class PersonTaxStatement(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "payroll.view"}
+
+    def get(self, request, person_id):
+        person = get_visible_person(request.user, person_id)
+        year = _year_param(request)
+        return Response(_statement_json(reports.tax_statement(person, year)))
+
+
+class MyTaxStatement(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not request.user.person_id:
+            raise NotFound("This login is not linked to an employee.")
+        person = get_object_or_404(Person, pk=request.user.person_id)
+        return Response(_statement_json(reports.tax_statement(person, _year_param(request))))
