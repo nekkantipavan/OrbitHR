@@ -1912,3 +1912,29 @@ describe("hiring board", () => {
     await waitFor(() => expect(patches[0]).toEqual({ stage: "interview" }));
   });
 });
+
+describe("approval time limits", () => {
+  it("marks overdue requests and saves a limit", async () => {
+    const puts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["people.view", "access.manage"] } };
+      if (url.endsWith("/approval-policies/leave") && init?.method === "PUT") {
+        puts.push(JSON.parse(String(init.body)));
+        return { body: {} };
+      }
+      if (url.endsWith("/approval-policies"))
+        return { body: ["leave", "attendance", "expense", "resignation", "payroll"].map((kind) => ({ kind, sla_days: null })) };
+      if (url.endsWith("/approvals"))
+        return { body: { count: 1, items: [{ kind: "leave", id: "a1", who: "E1 Asha", summary: "Leave 2025-01-07 to 2025-01-07", link: "/leave", waiting_days: 4, overdue: true }] } };
+      return { body: [] };
+    });
+    renderApp("/approvals");
+    const user = userEvent.setup();
+    expect(await screen.findByText("Overdue")).toBeInTheDocument();
+    expect(screen.getByText(/waiting 4 days/)).toBeInTheDocument();
+    const box = await screen.findByLabelText("Leave");
+    await user.type(box, "3");
+    await user.tab();
+    await waitFor(() => expect(puts[0]).toEqual({ sla_days: 3 }));
+  });
+});

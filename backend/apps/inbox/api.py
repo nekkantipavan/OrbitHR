@@ -16,12 +16,52 @@ from apps.accounts.scope import in_plants
 from apps.accounts.services import permissions_for
 from apps.attendance.models import Regularisation
 from apps.comms.models import Announcement, TicketNote
+from apps.core.audit import record
 from apps.expenses.models import ExpenseClaim
 from apps.leave.models import LeaveRequest
+from apps.org.models import ApprovalPolicy
 from apps.payroll.models import PayrollRun, Payslip
 from apps.people.models import Employment, Resignation
 from apps.people.selectors import visible_people
 from apps.talent.models import Opening
+
+KINDS = ("leave", "attendance", "expense", "resignation", "payroll")
+
+
+class ApprovalPolicies(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "access.manage"}
+
+    def get(self, request):
+        days = dict(ApprovalPolicy.objects.values_list("kind", "sla_days"))
+        return Response([{"kind": k, "sla_days": days.get(k)} for k in KINDS])
+
+
+class ApprovalPolicyDetail(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"PUT": "access.manage"}
+
+    def put(self, request, kind):
+        if kind not in KINDS:
+            raise NotFound("Unknown kind of request.")
+        field = serializers.IntegerField(min_value=1, max_value=60, allow_null=True)
+        try:
+            days = field.run_validation(request.data.get("sla_days"))
+        except serializers.ValidationError:
+            return Response(
+                {"detail": "Give a whole number of days from 1 to 60, or leave it empty for no limit."}, status=400
+            )
+        if days is None:
+            ApprovalPolicy.objects.filter(kind=kind).delete()
+        else:
+            ApprovalPolicy.objects.update_or_create(kind=kind, defaults={"sla_days": days})
+        record(
+            actor=request.user,
+            action="approvals.policy.set",
+            object_type="approval_policy",
+            changes={"kind": kind, "sla_days": days},
+        )
+        return Response({"kind": kind, "sla_days": days})
 
 
 class Approvals(APIView):
@@ -33,8 +73,24 @@ class Approvals(APIView):
         people = visible_people(user).values("pk")
         items = []
 
+        limits = dict(ApprovalPolicy.objects.values_list("kind", "sla_days"))
+        now = timezone.now()
+
         def add(kind, obj, who, summary, link):
-            items.append({"kind": kind, "id": str(obj.id), "who": who, "summary": summary, "link": link})
+            since = getattr(obj, "created_at", None) or now
+            age = max((now - since).days, 0)
+            limit = limits.get(kind)
+            items.append(
+                {
+                    "kind": kind,
+                    "id": str(obj.id),
+                    "who": who,
+                    "summary": summary,
+                    "link": link,
+                    "waiting_days": age,
+                    "overdue": limit is not None and age >= limit,
+                }
+            )
 
         def waiting(model):
             rows = model.objects.filter(status="pending", person_id__in=people).exclude(requested_by_id=user.id)
@@ -59,6 +115,7 @@ class Approvals(APIView):
             runs = in_plants(PayrollRun.objects.filter(status="draft", generated_at__isnull=False), user)
             for run in runs.exclude(created_by_id=user.id).exclude(generated_by_id=user.id).select_related("plant"):
                 add("payroll", run, run.plant.name, f"Payroll {run.month:02d}/{run.year}", f"/payroll/{run.id}")
+        items.sort(key=lambda i: (not i["overdue"], -i["waiting_days"]))
         return Response({"count": len(items), "items": items})
 
 

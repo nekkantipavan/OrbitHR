@@ -304,3 +304,5 @@ Two-step sign-in also keeps hashed recovery codes (`User.totp_recovery`, returne
 `apps/attendance`: `POST /regularisations/bulk` raises one pending `Regularisation` per person (no new table); approval is the normal `decide` call, so the rule that someone else approves still holds.
 
 `apps/payroll`: `reports.run_check(run)` behind `GET /payroll-runs/{id}/check` (`payroll.view`, plant-scoped) reads people, salary, bank accounts, leave and attendance corrections; it changes nothing and has no table.
+
+- Approval policies (Built): `org.ApprovalPolicy` (kind, sla_days) is set through `PUT /approval-policies/{kind}` (`access.manage`) and read by the inbox approvals list to flag overdue items.

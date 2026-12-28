@@ -85,3 +85,13 @@ class Grade(TenantModel):
 
     def __str__(self):
         return self.name
+
+
+class ApprovalPolicy(TenantModel):
+    """How many days a kind of request may wait for a decision before it counts as overdue."""
+
+    kind = models.CharField(max_length=20)
+    sla_days = models.PositiveSmallIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tenant", "kind"], name="uniq_approval_policy_per_tenant")]

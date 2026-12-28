@@ -573,7 +573,7 @@ export function useClaimAction() {
     onSuccess: () => client.invalidateQueries(),
   });
 }
-export type Approval = { kind: string; id: string; who: string; summary: string; link: string };
+export type Approval = { kind: string; id: string; who: string; summary: string; link: string; waiting_days: number; overdue: boolean };
 export function useApprovals() {
   return useQuery({ queryKey: ["approvals"], queryFn: () => api<{ count: number; items: Approval[] }>("/approvals") });
 }
@@ -966,5 +966,20 @@ export function useDeleteStructure() {
   return useMutation({
     mutationFn: (id: string) => api(`/salary-structures/${id}`, { method: "DELETE" }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["salary-structures"] }),
+  });
+}
+
+export type ApprovalPolicy = { kind: string; sla_days: number | null };
+export function useApprovalPolicies(enabled: boolean) {
+  return useQuery({ queryKey: ["approval-policies"], queryFn: () => api<ApprovalPolicy[]>("/approval-policies"), enabled });
+}
+export function useSetApprovalPolicy() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (v: ApprovalPolicy) => api(`/approval-policies/${v.kind}`, { method: "PUT", body: { sla_days: v.sla_days } }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["approval-policies"] });
+      client.invalidateQueries({ queryKey: ["approvals"] });
+    },
   });
 }
