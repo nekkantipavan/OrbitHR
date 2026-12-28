@@ -2444,3 +2444,17 @@ describe("tax declaration", () => {
     await waitFor(() => expect(puts).toEqual([{ regime: "old", deductions: { "80C": "100000" } }]));
   });
 });
+
+describe("letters from document requests", () => {
+  it("offers HR a letter download for the person who asked", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["helpdesk.view", "helpdesk.manage", "letters.view"] } };
+      if (url.endsWith("/document-requests"))
+        return { body: [{ id: "r1", person: { id: "p2", employee_code: "E2", name: "Ravi" }, kind: "experience_letter", kind_label: "Experience letter", note: "", status: "requested", response: "", created_at: "2026-12-01T00:00:00Z", handled_at: null }] };
+      if (url.endsWith("/letter-templates")) return { body: [{ id: "t1", name: "Experience letter", body: "x" }] };
+      return { body: [] };
+    });
+    renderApp("/document-requests");
+    expect(await screen.findByRole("link", { name: "Download letter" })).toHaveAttribute("href", "/api/v1/people/p2/letters/t1.pdf");
+  });
+});

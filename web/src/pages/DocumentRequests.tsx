@@ -1,5 +1,7 @@
 import { FileText, IdCard } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { api } from "../api/client";
 import {
   useAskDocument,
   useDocumentRequests,
@@ -230,6 +232,43 @@ export function DocumentQueue() {
   );
 }
 
+/** HR picks a letter template and downloads the letter filled in for the person who asked. */
+function LetterLink({ row }: { row: DocumentRequestRow }) {
+  const templates = useQuery({
+    queryKey: ["letter-templates"],
+    retry: false,
+    queryFn: () => api<{ id: string; name: string }[]>("/letter-templates"),
+  });
+  const [chosen, setChosen] = useState("");
+  const list = templates.data ?? [];
+  if (list.length === 0) return null;
+  const id = chosen || list[0].id;
+  return (
+    <div className="flex items-end gap-2">
+      <label className="text-sm font-medium">
+        Letter for {row.person.name}
+        <select
+          className={`${inputClass} mt-1`}
+          value={id}
+          onChange={(e) => setChosen(e.target.value)}
+        >
+          {list.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <a
+        className={ghostButtonClass}
+        href={`/api/v1/people/${row.person.id}/letters/${id}.pdf`}
+      >
+        Download letter
+      </a>
+    </div>
+  );
+}
+
 function Row({ row }: { row: DocumentRequestRow }) {
   const handle = useHandleDocumentRequest();
   const [text, setText] = useState("");
@@ -249,6 +288,7 @@ function Row({ row }: { row: DocumentRequestRow }) {
       </div>
       {row.status === "requested" ? (
         <div className="mt-2 flex flex-wrap items-end gap-3">
+          {!row.kind.startsWith("id_card") && <LetterLink row={row} />}
           <label className="text-sm font-medium">
             Reply to {row.person.name}
             <input
