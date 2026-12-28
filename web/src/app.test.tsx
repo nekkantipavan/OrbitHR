@@ -2090,3 +2090,31 @@ describe("department limits", () => {
     await waitFor(() => expect(calls).toEqual([{ departments: ["d1"] }]));
   });
 });
+
+describe("expenses tabs", () => {
+  it("shows totals and filters claims by status and search", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["expenses.view"] } };
+      if (url.endsWith("/expense-claims")) {
+        const base = { spent_on: "2025-01-10", category: "Travel", description: "", requested_by_id: "x" };
+        return {
+          body: [
+            { ...base, id: "c1", person: { id: "p1", employee_code: "E1", name: "Asha" }, amount: "400.00", status: "pending" },
+            { ...base, id: "c2", person: { id: "p2", employee_code: "E2", name: "Ravi" }, amount: "600.00", status: "paid" },
+          ],
+        };
+      }
+      return { body: [] };
+    });
+    renderApp("/expenses");
+    const user = userEvent.setup();
+    expect(await screen.findByText("E1 Asha")).toBeInTheDocument();
+    expect(screen.getByText("E2 Ravi")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /Paid/ }));
+    expect(screen.queryByText("E1 Asha")).not.toBeInTheDocument();
+    expect(screen.getByText("E2 Ravi")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /All/ }));
+    await user.type(screen.getByLabelText("Search claims"), "asha");
+    expect(screen.queryByText("E2 Ravi")).not.toBeInTheDocument();
+  });
+});

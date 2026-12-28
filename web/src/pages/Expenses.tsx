@@ -2,31 +2,65 @@ import { useState, type FormEvent } from "react";
 import { useAddClaim, useAttachReceipt, useClaimAction, useClaims, useMe, usePeople } from "../api/hooks";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { ExportCsv } from "../components/ExportCsv";
-import { PageHeader, Pill, Select } from "../components/ui";
+import { CheckCircle2, Clock, Receipt, Wallet } from "lucide-react";
+import { PageHeader, Pill, SearchBox, Select, StatCard, Tabs } from "../components/ui";
 import { rupees } from "../lib/money";
 
 const TONE = { pending: "warn", approved: "good", paid: "good", rejected: "soft" } as const;
 
+type Filter = "all" | "pending" | "approved" | "rejected" | "paid";
+
 export function Expenses() {
+  const [tab, setTab] = useState<Filter>("all");
+  const [find, setFind] = useState("");
   const { data: me } = useMe();
   const can = (p: string) => me?.permissions.includes(p) ?? false;
   const claims = useClaims(can("expenses.view"));
   const act = useClaimAction();
   const attach = useAttachReceipt();
+  const all = claims.data ?? [];
+  const sum = (rows: typeof all) => rows.reduce((t, c) => t + Number(c.amount), 0);
+  const by = (s: string) => all.filter((c) => c.status === s);
+  const needle = find.trim().toLowerCase();
+  const shown = all.filter(
+    (c) =>
+      (tab === "all" || c.status === tab) &&
+      (!needle || `${c.person.employee_code} ${c.person.name} ${c.category} ${c.description}`.toLowerCase().includes(needle)),
+  );
   return (
     <div className="max-w-5xl space-y-5">
       <PageHeader title="Expenses" subtitle="Claims are entered here, approved by someone else, then marked paid." />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard index={1} icon={Receipt} title="Total claims" value={all.length} footer={`Claimed ${rupees(String(sum(all)))}`} tint="blue" />
+        <StatCard index={2} icon={Clock} title="Awaiting approval" value={by("pending").length} footer={`${rupees(String(sum(by("pending"))))} in review`} tint="sand" />
+        <StatCard index={3} icon={CheckCircle2} title="Approved" value={by("approved").length} footer={`${rupees(String(sum(by("approved"))))} pending payout`} tint="mint" />
+        <StatCard index={4} icon={Wallet} title="Paid" value={by("paid").length} footer={`${rupees(String(sum(by("paid"))))} paid to staff`} tint="mint" />
+      </div>
       {can("expenses.request") && <AddClaim />}
       <Panel title="Claims">
         <FormError message={claims.error?.message ?? act.error?.message ?? attach.error?.message} />
-        {claims.data?.length === 0 && <p className="text-sm text-ink-soft">No claims yet.</p>}
+        <Tabs
+          tabs={[
+            { key: "all", label: "All", count: all.length },
+            { key: "pending", label: "Submitted", count: by("pending").length },
+            { key: "approved", label: "Approved", count: by("approved").length },
+            { key: "rejected", label: "Rejected", count: by("rejected").length },
+            { key: "paid", label: "Paid", count: by("paid").length },
+          ]}
+          active={tab}
+          onChange={setTab}
+        />
+        <div className="my-3 max-w-sm">
+          <SearchBox value={find} onChange={setFind} placeholder="Search staff, claim or note" label="Search claims" />
+        </div>
+        {claims.data && shown.length === 0 && <p className="text-sm text-ink-soft">{all.length === 0 ? "No claims yet." : "No claims match."}</p>}
         <ExportCsv
           name="expense-claims"
           header={["Employee code", "Name", "Spent on", "Category", "Amount", "Status", "For"]}
-          rows={(claims.data ?? []).map((c) => [c.person.employee_code, c.person.name, c.spent_on, c.category, c.amount, c.status, c.description])}
+          rows={shown.map((c) => [c.person.employee_code, c.person.name, c.spent_on, c.category, c.amount, c.status, c.description])}
         />
         <ul className="divide-y divide-line text-sm">
-          {(claims.data ?? []).map((c) => (
+          {shown.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <span>
                 <span className="font-medium">

@@ -8,7 +8,7 @@ pastel stat cards with a big green number and a small caption, pill tabs with co
 Excel and PDF export buttons on reports, right-hand drawers (not pages) for add and settings forms, empty states with an icon and a button.
 
 Screens to match and their status:
-- Expenses: stat cards (total claims, awaiting approval, approved, reimbursed), status tabs with counts (All, Draft, Submitted, Approved, Rejected, Paid), search, receipt column, View button. Status tabs: being built.
+- Expenses: stat cards (total claims, awaiting approval, approved, reimbursed), status tabs with counts (All, Draft, Submitted, Approved, Rejected, Paid), search, receipt column, View button. Built.
 - Attendance reports: date range, cards (range, present, absent, staff), per-person table with Present, Absent, Leave, Half, Late min, Excel and PDF. Excel is CSV today; PDF not built.
 - Check-in methods drawer: allowed methods (biometric, RFID card, staff badge QR, geofence, self mark without GPS, require geofence for self mark), plant geofence with latitude, longitude, radius. Phone geofence built; the other method switches not built.
 - Devices: registry table with name, module, kind, status, health, location, notes; Add device in a right drawer. Registry built; drawer style and kind/location/notes fields not built.
