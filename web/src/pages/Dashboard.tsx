@@ -67,6 +67,7 @@ export function Dashboard() {
   });
   const thisMonth = figures.data?.monthly?.at(-1);
   const monthly = figures.data?.monthly ?? [];
+  const anyMovement = monthly.some((m) => m.joined || m.left);
   const peak = Math.max(1, ...monthly.flatMap((m) => [m.joined, m.left]));
   const departments = (figures.data?.by_department ?? []).slice(0, 6);
   const biggest = Math.max(1, ...departments.map((d) => d.count));
@@ -320,10 +321,15 @@ export function Dashboard() {
             <p className="text-sm text-ink-soft">
               People by month, last {monthly.length} months
             </p>
+            {!anyMovement && (
+              <p className="mt-6 text-sm text-ink-soft">
+                No one joined or left in these months.
+              </p>
+            )}
             <div
               role="img"
               aria-label={`Joined and left by month: ${monthly.map((m) => `${m.month} ${m.joined} joined ${m.left} left`).join(", ")}`}
-              className="mt-5 flex h-36 items-end gap-3"
+              className={`mt-5 flex h-36 items-end gap-3 ${anyMovement ? "" : "hidden"}`}
             >
               {monthly.map((m) => (
                 <div
