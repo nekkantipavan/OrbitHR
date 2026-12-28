@@ -180,3 +180,23 @@ def test_nobody_sees_another_companys_leave(acme, globex, world):
     assert other.get(f"{API}/people/{world['person'].id}/leave-balances").status_code == 404
     make_user(acme, "nobody", roles=())
     assert logged_in_client(acme, "nobody").get(f"{API}/leave-requests").status_code == 403
+
+
+def test_a_leave_request_prints_as_a_pdf_slip(acme, world):
+    client = logged_in_client(acme)
+    made = client.post(f"{API}/leave-requests", body(world), format="json").json()
+    client.post(f"{API}/leave-requests/{made['id']}/decide", {"decision": "approve", "note": "Enjoy"}, format="json")
+    got = client.get(f"{API}/leave-requests/{made['id']}/pdf")
+    assert got.status_code == 200
+    assert got["Content-Type"] == "application/pdf"
+    assert got.content.startswith(b"%PDF")
+    assert "leave-E1" in got["Content-Disposition"]
+
+
+def test_the_leave_slip_needs_permission_and_a_real_request(acme, world):
+    client = logged_in_client(acme)
+    made = client.post(f"{API}/leave-requests", body(world), format="json").json()
+    make_user(acme, "viewer1", roles=("posh_committee",))
+    assert logged_in_client(acme, "viewer1").get(f"{API}/leave-requests/{made['id']}/pdf").status_code == 403
+    missing = "00000000-0000-0000-0000-000000000000"
+    assert client.get(f"{API}/leave-requests/{missing}/pdf").status_code == 404

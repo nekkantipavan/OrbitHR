@@ -13,6 +13,7 @@ urlpatterns = [
     path("leave-requests", api.RequestList.as_view()),
     path("leave-requests/preview", api.Preview.as_view()),
     path("leave-requests/<uuid:pk>/decide", api.RequestDecide.as_view()),
+    path("leave-requests/<uuid:pk>/pdf", api.RequestPdf.as_view()),
     path("leave-requests/<uuid:pk>/cancel", api.RequestCancel.as_view()),
     path("people/<uuid:person_id>/leave-balances", api.Balances.as_view()),
     *router.urls,

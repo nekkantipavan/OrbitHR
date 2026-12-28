@@ -2458,3 +2458,18 @@ describe("letters from document requests", () => {
     expect(await screen.findByRole("link", { name: "Download letter" })).toHaveAttribute("href", "/api/v1/people/p2/letters/t1.pdf");
   });
 });
+
+describe("leave slip", () => {
+  it("links each request card to its printable slip", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["leave.view", "leave.approve"] } };
+      if (url.includes("/leave-requests"))
+        return { body: [{ id: "r1", person: { id: "p1", employee_code: "E1", name: "Asha" }, leave_type: { id: "t1", code: "CL", name: "Casual" }, start_date: "2025-01-06", end_date: "2025-01-08", half_day: false, days: "3.0", reason: "", status: "pending", requested_by_id: "other", decision_note: "", created_at: "2025-01-01T00:00:00Z" }] };
+      return { status: 404 };
+    });
+    renderApp("/leave");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: /Approvals/ }));
+    expect(await screen.findByRole("link", { name: /Print slip for/ })).toHaveAttribute("href", "/api/v1/leave-requests/r1/pdf");
+  });
+});

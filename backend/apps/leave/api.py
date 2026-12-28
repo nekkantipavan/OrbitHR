@@ -1,5 +1,6 @@
 from django.db import transaction
 from django.db.models import F, Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
@@ -15,7 +16,7 @@ from apps.core import audit
 from apps.people.models import Person
 from apps.people.selectors import get_visible_person, visible_people
 
-from . import services
+from . import pdf, services
 from .models import Holiday, LeaveRequest, LeaveType
 from .serializers import (
     HolidaySerializer,
@@ -177,6 +178,20 @@ class RequestDecide(APIView):
             request, f"leave.request.{decision}", "leave.leaverequest", req.id, {"start": req.start_date.isoformat()}
         )
         return Response(leave_request_json(req))
+
+
+class RequestPdf(APIView):
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "leave.view"}
+
+    def get(self, request, pk):
+        req = get_object_or_404(LeaveRequest.objects.select_related("person", "leave_type"), pk=pk)
+        get_visible_person(request.user, req.person_id)
+        response = HttpResponse(pdf.leave_slip_pdf(req), content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'attachment; filename="leave-{req.person.employee_code}-{req.start_date}.pdf"'
+        )
+        return response
 
 
 class RequestCancel(APIView):

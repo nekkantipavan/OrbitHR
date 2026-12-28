@@ -336,6 +336,9 @@ function RequestCard({ item, canApprove, canCancel, mine }: { item: LeaveRequest
       </p>
       {item.reason && <p className="mt-1">{item.reason}</p>}
       {item.decision_note && <p className="mt-1 text-ink-soft">Note: {item.decision_note}</p>}
+      <a className="mt-2 inline-block text-action underline" href={`/api/v1/leave-requests/${item.id}/pdf`}>
+        Print slip for {item.person.employee_code}, {item.start_date}
+      </a>
       {item.status === "pending" && canApprove && (
         <div className="mt-3">
           {mine ? (
