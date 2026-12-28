@@ -683,6 +683,9 @@ export function useResetPassword() {
       api<void>(`/users/${id}/password`, { method: "POST", body: { password } }),
   });
 }
+export function useResetMfa() {
+  return useMutation({ mutationFn: (id: string) => api<void>(`/users/${id}/mfa-reset`, { method: "POST" }) });
+}
 export function useSaveAccessRole() {
   const client = useQueryClient();
   return useMutation({

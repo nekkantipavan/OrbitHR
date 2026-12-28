@@ -13,9 +13,11 @@ export function MfaPanel() {
   const [password, setPassword] = useState("");
   const refresh = () => client.invalidateQueries({ queryKey: ["me"] });
   const start = useMutation({ mutationFn: () => api<{ secret: string; uri: string }>("/auth/mfa/setup", { method: "POST" }), onSuccess: setSetup });
+  const [recovery, setRecovery] = useState<string[] | null>(null);
   const enable = useMutation({
-    mutationFn: () => api("/auth/mfa/enable", { method: "POST", body: { code } }),
-    onSuccess: () => {
+    mutationFn: () => api<{ recovery_codes: string[] }>("/auth/mfa/enable", { method: "POST", body: { code } }),
+    onSuccess: (data) => {
+      setRecovery(data.recovery_codes);
       setSetup(null);
       setCode("");
       refresh();
@@ -58,7 +60,18 @@ export function MfaPanel() {
           <FormError message={enable.error?.message} />
         </form>
       )}
-      {me?.mfa_enabled && (
+      {recovery && (
+        <div className="mb-4 space-y-2 text-sm" role="status">
+          <p className="font-medium">Save these recovery codes now. Each works once if you lose your phone. They will not be shown again.</p>
+          <ul className="grid grid-cols-2 gap-1 rounded-control bg-wash p-3 font-mono">
+            {recovery.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+          <button type="button" className={buttonClass} onClick={() => setRecovery(null)}>I have saved them</button>
+        </div>
+      )}
+      {me?.mfa_enabled && !recovery && (
         <form
           className="grid gap-3 text-sm"
           onSubmit={(e) => {

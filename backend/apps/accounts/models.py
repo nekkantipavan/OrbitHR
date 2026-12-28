@@ -25,6 +25,9 @@ class User(TenantModel, AbstractBaseUser):
     totp_secret = models.CharField(max_length=64, blank=True)
     totp_enabled = models.BooleanField(default=False)
     totp_last_counter = models.BigIntegerField(default=0, help_text="Newest code step accepted, so a code works once.")
+    totp_recovery = models.JSONField(default=list, blank=True, help_text="Hashes of unused recovery codes.")
+    totp_failures = models.PositiveSmallIntegerField(default=0)
+    totp_locked_until = models.DateTimeField(null=True, blank=True)
     updates_seen_at = models.DateTimeField(null=True, blank=True, help_text="When this login last opened My updates.")
 
     USERNAME_FIELD = "username"

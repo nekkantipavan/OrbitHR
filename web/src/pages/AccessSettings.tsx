@@ -7,6 +7,7 @@ import {
   usePermissionCatalogue,
   usePlants,
   useSetUserPlants,
+  useResetMfa,
   useResetPassword,
   useSaveAccessRole,
   useUpdateUser,
@@ -78,6 +79,7 @@ function UsersPanel({ users, roles, meId }: { users: AccessUser[]; roles: Access
 function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[]; isMe: boolean }) {
   const update = useUpdateUser();
   const reset = useResetPassword();
+  const resetMfa = useResetMfa();
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<string[]>(user.roles);
   const [password, setPassword] = useState("");
@@ -123,6 +125,15 @@ function UserRow({ user, roles, isMe }: { user: AccessUser; roles: AccessRole[];
           )}
           <button type="button" className="underline" onClick={() => setResetting(!resetting)}>
             Reset password<span className="sr-only"> for {user.username}</span>
+          </button>
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              if (window.confirm(`Turn off two-step sign-in for ${user.username}? Use this when they lost their phone.`)) resetMfa.mutate(user.id);
+            }}
+          >
+            Reset two-step<span className="sr-only"> for {user.username}</span>
           </button>
           {!isMe && (
             <button type="button" className="underline" onClick={() => update.mutate({ id: user.id, is_active: !user.is_active })}>

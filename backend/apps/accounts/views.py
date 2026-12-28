@@ -1,6 +1,11 @@
+import hashlib
+import secrets
+from datetime import timedelta
+
 from django.contrib.auth import authenticate, login, logout, password_validation, update_session_auth_hash
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import serializers
 from rest_framework.authentication import SessionAuthentication
@@ -86,10 +91,9 @@ def login_view(request):
         code = data.validated_data["code"]
         if not code:
             return Response({"detail": "Enter the code from your authenticator app.", "mfa_required": True}, status=401)
-        if not _spend_code(user, code):
-            return Response(
-                {"detail": "That code is not right, or was already used.", "mfa_required": True}, status=401
-            )
+        refused = _check_code_at_login(user, code)
+        if refused is not None:
+            return refused
     login(request._request, user)
     request._request.session[TENANT_SESSION_KEY] = str(tenant.id)
     return Response(MeSerializer(user).data)
@@ -136,14 +140,52 @@ def change_password(request):
     return Response(status=204)
 
 
+MAX_FAILURES = 5
+LOCK_MINUTES = 15
+
+
+def _hash_recovery(code: str) -> str:
+    return hashlib.sha256(code.replace("-", "").strip().lower().encode()).hexdigest()
+
+
+def _new_recovery_codes() -> tuple[list[str], list[str]]:
+    plain = [f"{secrets.token_hex(2)}-{secrets.token_hex(2)}" for _ in range(8)]
+    return plain, [_hash_recovery(c) for c in plain]
+
+
 def _spend_code(user, code: str) -> bool:
-    """True once for each valid code: a step at or before the last accepted one is refused."""
+    """True once for each valid code: a step at or before the last accepted one is refused. Recovery codes count too."""
+    code = (code or "").strip()
+    hashed = _hash_recovery(code)
+    if hashed in (user.totp_recovery or []):
+        user.totp_recovery = [h for h in user.totp_recovery if h != hashed]
+        user.save(update_fields=["totp_recovery", "updated_at"])
+        return True
     counter = totp.matching_counter(user.totp_secret, code)
     if counter is None or counter <= user.totp_last_counter:
         return False
     user.totp_last_counter = counter
     user.save(update_fields=["totp_last_counter", "updated_at"])
     return True
+
+
+def _check_code_at_login(user, code: str) -> Response | None:
+    """None when the code is good. Otherwise the refusal; too many misses lock the login for a while."""
+    now = timezone.now()
+    if user.totp_locked_until and user.totp_locked_until > now:
+        return Response(
+            {"detail": f"Too many wrong codes. Try again in {LOCK_MINUTES} minutes.", "mfa_required": True}, status=429
+        )
+    if _spend_code(user, code):
+        if user.totp_failures:
+            user.totp_failures, user.totp_locked_until = 0, None
+            user.save(update_fields=["totp_failures", "totp_locked_until", "updated_at"])
+        return None
+    user.totp_failures += 1
+    if user.totp_failures >= MAX_FAILURES:
+        user.totp_failures, user.totp_locked_until = 0, now + timedelta(minutes=LOCK_MINUTES)
+    user.save(update_fields=["totp_failures", "totp_locked_until", "updated_at"])
+    return Response({"detail": "That code is not right, or was already used.", "mfa_required": True}, status=401)
 
 
 @api_view(["POST"])
@@ -175,10 +217,11 @@ def mfa_enable(request):
         raise serializers.ValidationError(
             {"code": "That code is not right. Check the time on your phone and try again."}
         )
-    user.totp_enabled = True
-    user.save(update_fields=["totp_enabled", "updated_at"])
+    plain, hashed = _new_recovery_codes()
+    user.totp_enabled, user.totp_recovery = True, hashed
+    user.save(update_fields=["totp_enabled", "totp_recovery", "updated_at"])
     audit.record(actor=user, action="access.mfa.enable", object_type="accounts.user", object_id=user.id, changes={})
-    return Response(status=204)
+    return Response({"recovery_codes": plain})  # shown once; only hashes are kept
 
 
 class DisableInput(serializers.Serializer):
@@ -199,7 +242,17 @@ def mfa_disable(request):
         raise serializers.ValidationError({"password": "That is not your password."})
     if not _spend_code(user, data.validated_data["code"]):
         raise serializers.ValidationError({"code": "That code is not right, or was already used."})
-    user.totp_enabled, user.totp_secret, user.totp_last_counter = False, "", 0
-    user.save(update_fields=["totp_enabled", "totp_secret", "totp_last_counter", "updated_at"])
+    clear_mfa(user)
     audit.record(actor=user, action="access.mfa.disable", object_type="accounts.user", object_id=user.id, changes={})
     return Response(status=204)
+
+
+def clear_mfa(user) -> None:
+    user.totp_enabled, user.totp_secret, user.totp_last_counter = False, "", 0
+    user.totp_recovery, user.totp_failures, user.totp_locked_until = [], 0, None
+    user.save(
+        update_fields=[
+            "totp_enabled", "totp_secret", "totp_last_counter", "totp_recovery", "totp_failures", "totp_locked_until",
+            "updated_at",
+        ]
+    )  # fmt: skip

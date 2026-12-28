@@ -169,6 +169,7 @@ class UserViewSet(viewsets.ViewSet):
         "create": "access.manage",
         "partial_update": "access.manage",
         "password": "access.manage",
+        "mfa_reset": "access.manage",
     }
 
     def _qs(self):
@@ -246,6 +247,20 @@ class UserViewSet(viewsets.ViewSet):
         user.save(update_fields=["password", "updated_at"])
         audit.record(
             actor=request.user, action="access.user.password_reset", object_type="accounts.user", object_id=user.id,
+            changes={"username": user.username},
+        )  # fmt: skip
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], url_path="mfa-reset")
+    @transaction.atomic
+    def mfa_reset(self, request, pk=None):
+        """For a lost phone: switch off two-step sign-in for this login so they can sign in and set it up again."""
+        from .views import clear_mfa
+
+        user = self._get(pk)
+        clear_mfa(user)
+        audit.record(
+            actor=request.user, action="access.user.mfa_reset", object_type="accounts.user", object_id=user.id,
             changes={"username": user.username},
         )  # fmt: skip
         return Response(status=status.HTTP_204_NO_CONTENT)

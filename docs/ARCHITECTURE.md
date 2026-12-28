@@ -298,3 +298,5 @@ Domain and server are deferred until the app is about 30% built. Until then, a t
 `apps/payroll` reports also include `tax_statement(person, year)` behind `GET /people/{id}/tax-statement` and `GET /me/tax-statement` (financial year starting April `year`; approved payslips only; TDS read from each payslip's snapshot). No new tables.
 
 `apps/accounts`: `User.totp_secret`, `totp_enabled`, `totp_last_counter`; `POST /auth/mfa/setup|enable|disable`; `POST /auth/login` takes an optional `code` and answers 401 with `mfa_required: true` when the login has two-step on. `GET /auth/me` returns `mfa_enabled`.
+
+Two-step sign-in also keeps hashed recovery codes (`User.totp_recovery`, returned once by `/auth/mfa/enable`), a failure count and lock time, and `POST /users/{id}/mfa-reset` (`access.manage`) clears it for a lost phone.
