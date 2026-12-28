@@ -998,10 +998,13 @@ export function useSetApprovalPolicy() {
 export function useSaveGeofence(plantId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { latitude?: string; longitude?: string; geofence_m: number | null }) =>
+    mutationFn: (body: { enabled: boolean; latitude?: string; longitude?: string; geofence_m?: number }) =>
       api(`/plants/${plantId}/geofence`, { method: "PUT", body }),
     onSuccess: () => client.invalidateQueries({ queryKey: ["plants"] }),
   });
+}
+export function useCheckInEnabled(enabled: boolean) {
+  return useQuery({ queryKey: ["check-in-enabled"], enabled, queryFn: () => api<{ enabled: boolean }>("/me/check-in") });
 }
 export function useCheckIn() {
   const client = useQueryClient();

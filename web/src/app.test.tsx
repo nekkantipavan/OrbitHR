@@ -1994,6 +1994,7 @@ describe("phone check-in", () => {
     });
     mockApi((url, init) => {
       if (url.endsWith("/auth/me")) return { body: { ...me, person_id: "p1", permissions: [] } };
+      if (url.endsWith("/me/check-in") && init?.method !== "POST") return { body: { enabled: true } };
       if (url.endsWith("/me/check-in")) {
         posts.push(JSON.parse(String(init?.body)));
         return { status: 201, body: { punched_at: "2026-12-28T09:00:00Z" } };
@@ -2021,10 +2022,24 @@ describe("phone check-in", () => {
     });
     renderApp("/settings/attendance");
     const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Allow phone check-in at Main Plant"));
     await user.type(await screen.findByLabelText("Latitude for Main Plant"), "12.9716");
     await user.type(screen.getByLabelText("Longitude for Main Plant"), "77.5946");
     await user.type(screen.getByLabelText("Radius in metres for Main Plant"), "150");
-    await user.click(screen.getByRole("button", { name: "Save circle" }));
-    await waitFor(() => expect(puts[0]).toEqual({ latitude: "12.9716", longitude: "77.5946", geofence_m: 150 }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(puts[0]).toEqual({ enabled: true, latitude: "12.9716", longitude: "77.5946", geofence_m: 150 }));
+  });
+});
+
+describe("phone check-in switched off", () => {
+  it("shows no check-in card when the plant has it off", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, person_id: "p1", permissions: [] } };
+      if (url.endsWith("/me/check-in")) return { body: { enabled: false } };
+      return { body: [] };
+    });
+    renderApp("/");
+    await screen.findByRole("heading", { name: "Dashboard" });
+    expect(screen.queryByRole("button", { name: "Check in or out" })).not.toBeInTheDocument();
   });
 });

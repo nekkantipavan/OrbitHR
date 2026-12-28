@@ -221,11 +221,7 @@ def _metres_between(lat1, lng1, lat2, lng2) -> float:
     return 2 * 6_371_000 * asin(sqrt(a))
 
 
-@transaction.atomic
-def mobile_punch(person, latitude: float, longitude: float) -> dict:
-    """A phone punch. Returns {"error", "status"} when refused, else {"punch"}."""
-    import uuid
-
+def _current_plant(person):
     from apps.people.models import Employment
 
     today = timezone.localdate()
@@ -235,8 +231,21 @@ def mobile_punch(person, latitude: float, longitude: float) -> dict:
         .select_related("plant")
         .first()
     )
-    plant = job.plant if job else None
-    if plant is None or not plant.geofence_m or plant.latitude is None or plant.longitude is None:
+    return job.plant if job else None
+
+
+def mobile_enabled(person) -> bool:
+    plant = _current_plant(person)
+    return bool(plant and plant.mobile_checkin and plant.geofence_m and plant.latitude is not None)
+
+
+@transaction.atomic
+def mobile_punch(person, latitude: float, longitude: float) -> dict:
+    """A phone punch. Returns {"error", "status"} when refused, else {"punch"}."""
+    import uuid
+
+    plant = _current_plant(person)
+    if not mobile_enabled(person):
         return {"error": "Phone check-in is not switched on for your plant.", "status": 409}
     away = _metres_between(latitude, longitude, float(plant.latitude), float(plant.longitude))
     if away > plant.geofence_m:

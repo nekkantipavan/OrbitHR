@@ -46,7 +46,7 @@ export interface Person {
 }
 
 export interface Page<T> { count: number; next: string | null; previous: string | null; results: T[] }
-export interface Plant { id: string; code: string; name: string; state: string; latitude?: string | null; longitude?: string | null; geofence_m?: number | null }
+export interface Plant { id: string; code: string; name: string; state: string; latitude?: string | null; longitude?: string | null; geofence_m?: number | null; mobile_checkin?: boolean }
 export interface OrgUnit { id: string; code: string; name: string; kind: string; plant: string; parent: string | null }
 export interface Designation { id: string; name: string }
 

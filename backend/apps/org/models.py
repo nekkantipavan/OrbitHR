@@ -27,6 +27,7 @@ class Plant(TenantModel):
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     geofence_m = models.PositiveIntegerField(null=True, blank=True, help_text="Punch radius in metres.")
+    mobile_checkin = models.BooleanField(default=False, help_text="Allow punching from a phone inside the radius.")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["tenant", "code"], name="uniq_plant_code_per_tenant")]

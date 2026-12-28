@@ -1,13 +1,30 @@
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
-import { useOrgLists, useSaveGeofence, useDevices, useMe, usePolicy, useSaveDevice, useSavePolicy, useUnmatched } from "../api/hooks";
+import {
+  useOrgLists,
+  useSaveGeofence,
+  useDevices,
+  useMe,
+  usePolicy,
+  useSaveDevice,
+  useSavePolicy,
+  useUnmatched,
+} from "../api/hooks";
 import type { AttendancePolicy, Device, Plant } from "../api/types";
-import { buttonClass, Field, FormError, ghostButtonClass, inputClass, Panel } from "../components/Form";
+import {
+  buttonClass,
+  Field,
+  FormError,
+  ghostButtonClass,
+  inputClass,
+  Panel,
+} from "../components/Form";
 import { usePlantChoice } from "../components/PlantSelect";
 import { clock, dateClock } from "../lib/attendance";
 import { PageHeader, Pill } from "../components/ui";
 
-const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
+const fieldsOf = (error: unknown): Record<string, string> =>
+  error instanceof ApiError ? error.fields : {};
 
 export function AttendanceSettings() {
   const { data: me } = useMe();
@@ -21,8 +38,13 @@ export function AttendanceSettings() {
     );
   return (
     <div className="max-w-4xl space-y-5">
-      <PageHeader title="Attendance settings" subtitle="Grace and working-hour rules, punch devices and badges." />
-      {policy.data && <PolicyPanel policy={policy.data} canManage={canManage} />}
+      <PageHeader
+        title="Attendance settings"
+        subtitle="Grace and working-hour rules, punch devices and badges."
+      />
+      {policy.data && (
+        <PolicyPanel policy={policy.data} canManage={canManage} />
+      )}
       <DevicesPanel canManage={canManage} />
       <GeofencePanel canManage={canManage} />
       <UnmatchedPanel />
@@ -30,19 +52,65 @@ export function AttendanceSettings() {
   );
 }
 
-const POLICY_FIELDS: { key: keyof AttendancePolicy; label: string; help: string }[] = [
-  { key: "grace_minutes", label: "Grace period (minutes)", help: "Arriving or leaving this close to shift time is not counted late or early." },
-  { key: "half_day_minutes", label: "Half day from (minutes worked)", help: "Less than this is absent." },
-  { key: "full_day_minutes", label: "Full day from (minutes worked)", help: "Also the working day for shifts without times." },
-  { key: "overtime_after_minutes", label: "Overtime counts from (minutes extra)", help: "Smaller amounts of extra time are ignored." },
-  { key: "weekly_hours", label: "Most hours in a week", help: "Shown on the compliance report. The Factories Act says 48." },
-  { key: "daily_hours", label: "Most hours in a day", help: "Overtime included. Check your state's limit." },
-  { key: "days_in_row", label: "Most days in a row", help: "Without a day off." },
-  { key: "rest_hours", label: "Least rest between days (hours)", help: "From leaving to coming back." },
-  { key: "quarter_overtime_hours", label: "Most overtime in a quarter (hours)", help: "Many states allow more than 75." },
+const POLICY_FIELDS: {
+  key: keyof AttendancePolicy;
+  label: string;
+  help: string;
+}[] = [
+  {
+    key: "grace_minutes",
+    label: "Grace period (minutes)",
+    help: "Arriving or leaving this close to shift time is not counted late or early.",
+  },
+  {
+    key: "half_day_minutes",
+    label: "Half day from (minutes worked)",
+    help: "Less than this is absent.",
+  },
+  {
+    key: "full_day_minutes",
+    label: "Full day from (minutes worked)",
+    help: "Also the working day for shifts without times.",
+  },
+  {
+    key: "overtime_after_minutes",
+    label: "Overtime counts from (minutes extra)",
+    help: "Smaller amounts of extra time are ignored.",
+  },
+  {
+    key: "weekly_hours",
+    label: "Most hours in a week",
+    help: "Shown on the compliance report. The Factories Act says 48.",
+  },
+  {
+    key: "daily_hours",
+    label: "Most hours in a day",
+    help: "Overtime included. Check your state's limit.",
+  },
+  {
+    key: "days_in_row",
+    label: "Most days in a row",
+    help: "Without a day off.",
+  },
+  {
+    key: "rest_hours",
+    label: "Least rest between days (hours)",
+    help: "From leaving to coming back.",
+  },
+  {
+    key: "quarter_overtime_hours",
+    label: "Most overtime in a quarter (hours)",
+    help: "Many states allow more than 75.",
+  },
 ];
 
-function PolicyPanel({ policy, canManage }: { policy: AttendancePolicy; canManage: boolean }) {
+function PolicyPanel({
+  policy,
+  canManage,
+}: {
+  policy: AttendancePolicy;
+  canManage: boolean;
+}) {
   const save = useSavePolicy();
   const [form, setForm] = useState({ ...policy });
   const errors = fieldsOf(save.error);
@@ -64,7 +132,9 @@ function PolicyPanel({ policy, canManage }: { policy: AttendancePolicy; canManag
                 className={inputClass}
                 value={form[f.key]}
                 disabled={!canManage}
-                onChange={(e) => setForm({ ...form, [f.key]: Number(e.target.value) })}
+                onChange={(e) =>
+                  setForm({ ...form, [f.key]: Number(e.target.value) })
+                }
               />
             </Field>
             <p className="mt-1 text-xs text-ink-soft">{f.help}</p>
@@ -72,15 +142,26 @@ function PolicyPanel({ policy, canManage }: { policy: AttendancePolicy; canManag
         ))}
         {canManage && (
           <div className="sm:col-span-2">
-            <button type="submit" className={buttonClass} disabled={save.isPending}>
+            <button
+              type="submit"
+              className={buttonClass}
+              disabled={save.isPending}
+            >
               Save rules
             </button>
             {save.isSuccess && (
               <span role="status" className="ml-3 text-sm text-ink-soft">
-                Saved. Days already worked out keep their old figures until they are worked out again.
+                Saved. Days already worked out keep their old figures until they
+                are worked out again.
               </span>
             )}
-            <FormError message={save.error instanceof Error && !Object.keys(errors).length ? save.error.message : undefined} />
+            <FormError
+              message={
+                save.error instanceof Error && !Object.keys(errors).length
+                  ? save.error.message
+                  : undefined
+              }
+            />
           </div>
         )}
       </form>
@@ -93,13 +174,24 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
   return (
     <Panel title="Devices">
       <p className="mb-3 text-sm text-ink-soft">
-        Each punching device has a code. The gateway sends it with every punch, so a device must be listed here before
-        you can see when it last reported.
+        Each punching device has a code. The gateway sends it with every punch,
+        so a device must be listed here before you can see when it last
+        reported.
       </p>
-      {devices.data?.length === 0 && <p className="text-sm text-ink-soft">No devices yet.</p>}
-      {(devices.data ?? []).filter((d) => d.is_active && deviceHealth(d) === "quiet").length > 0 && (
+      {devices.data?.length === 0 && (
+        <p className="text-sm text-ink-soft">No devices yet.</p>
+      )}
+      {(devices.data ?? []).filter(
+        (d) => d.is_active && deviceHealth(d) === "quiet",
+      ).length > 0 && (
         <p className="mb-2 text-sm text-danger" role="status">
-          {(devices.data ?? []).filter((d) => d.is_active && deviceHealth(d) === "quiet").length} device(s) have not sent a punch in over a day. Check power and network.
+          {
+            (devices.data ?? []).filter(
+              (d) => d.is_active && deviceHealth(d) === "quiet",
+            ).length
+          }{" "}
+          device(s) have not sent a punch in over a day. Check power and
+          network.
         </p>
       )}
       <ul className="divide-y divide-line text-sm">
@@ -117,7 +209,9 @@ function GeofencePanel({ canManage }: { canManage: boolean }) {
   return (
     <Panel title="Phone check-in">
       <p className="mb-3 text-sm text-ink-soft">
-        Staff can punch from their phone only inside this circle around the plant. Leave a plant without a radius to switch phone check-in off there.
+        Staff can punch from their phone only inside this circle around the
+        plant. It is off unless you switch it on for a plant. Machine punches
+        are not affected either way.
       </p>
       <ul className="divide-y divide-line text-sm">
         {plants.map((p) => (
@@ -128,12 +222,27 @@ function GeofencePanel({ canManage }: { canManage: boolean }) {
   );
 }
 
-function GeofenceRow({ plant, canManage }: { plant: Plant; canManage: boolean }) {
+function GeofenceRow({
+  plant,
+  canManage,
+}: {
+  plant: Plant;
+  canManage: boolean;
+}) {
   const save = useSaveGeofence(plant.id);
-  const [form, setForm] = useState({ latitude: plant.latitude ?? "", longitude: plant.longitude ?? "", radius: plant.geofence_m ? String(plant.geofence_m) : "" });
+  const [on, setOn] = useState(!!plant.mobile_checkin);
+  const [form, setForm] = useState({
+    latitude: plant.latitude ?? "",
+    longitude: plant.longitude ?? "",
+    radius: plant.geofence_m ? String(plant.geofence_m) : "",
+  });
   function here() {
     navigator.geolocation?.getCurrentPosition((pos) =>
-      setForm((f) => ({ ...f, latitude: pos.coords.latitude.toFixed(6), longitude: pos.coords.longitude.toFixed(6) })),
+      setForm((f) => ({
+        ...f,
+        latitude: pos.coords.latitude.toFixed(6),
+        longitude: pos.coords.longitude.toFixed(6),
+      })),
     );
   }
   return (
@@ -144,30 +253,78 @@ function GeofenceRow({ plant, canManage }: { plant: Plant; canManage: boolean })
           className="mt-2 grid gap-3 sm:grid-cols-4"
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate(form.radius ? { latitude: form.latitude, longitude: form.longitude, geofence_m: Number(form.radius) } : { geofence_m: null });
+            save.mutate(
+              on
+                ? {
+                    enabled: true,
+                    latitude: form.latitude,
+                    longitude: form.longitude,
+                    geofence_m: Number(form.radius),
+                  }
+                : { enabled: false },
+            );
           }}
         >
-          <Field label={`Latitude for ${plant.name}`}>
-            <input className={inputClass} value={form.latitude} onChange={(e) => setForm({ ...form, latitude: e.target.value })} />
-          </Field>
-          <Field label={`Longitude for ${plant.name}`}>
-            <input className={inputClass} value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} />
-          </Field>
-          <Field label={`Radius in metres for ${plant.name}`}>
-            <input className={inputClass} inputMode="numeric" value={form.radius} onChange={(e) => setForm({ ...form, radius: e.target.value })} />
-          </Field>
+          <label className="flex items-center gap-2 sm:col-span-4">
+            <input
+              type="checkbox"
+              checked={on}
+              onChange={(e) => setOn(e.target.checked)}
+            />
+            Allow phone check-in at {plant.name}
+          </label>
+          {on && (
+            <>
+              <Field label={`Latitude for ${plant.name}`}>
+                <input
+                  className={inputClass}
+                  value={form.latitude}
+                  onChange={(e) =>
+                    setForm({ ...form, latitude: e.target.value })
+                  }
+                />
+              </Field>
+              <Field label={`Longitude for ${plant.name}`}>
+                <input
+                  className={inputClass}
+                  value={form.longitude}
+                  onChange={(e) =>
+                    setForm({ ...form, longitude: e.target.value })
+                  }
+                />
+              </Field>
+              <Field label={`Radius in metres for ${plant.name}`}>
+                <input
+                  className={inputClass}
+                  inputMode="numeric"
+                  value={form.radius}
+                  onChange={(e) => setForm({ ...form, radius: e.target.value })}
+                />
+              </Field>
+            </>
+          )}
           <div className="flex items-end gap-2">
-            <button type="button" className={ghostButtonClass} onClick={here}>
-              Use my location
-            </button>
-            <button type="submit" className={buttonClass} disabled={save.isPending}>
-              Save circle
+            {on && (
+              <button type="button" className={ghostButtonClass} onClick={here}>
+                Use my location
+              </button>
+            )}
+            <button
+              type="submit"
+              className={buttonClass}
+              disabled={save.isPending}
+            >
+              Save
             </button>
           </div>
           <FormError message={save.error?.message} />
         </form>
       ) : (
-        <p className="text-ink-soft">{plant.geofence_m ? `${plant.geofence_m} metres` : "Phone check-in is off"}</p>
+        <p className="text-ink-soft">
+          {plant.mobile_checkin
+            ? `On, within ${plant.geofence_m} metres`
+            : "Off"}
+        </p>
       )}
     </li>
   );
@@ -176,12 +333,23 @@ function GeofenceRow({ plant, canManage }: { plant: Plant; canManage: boolean })
 const QUIET_HOURS = 24;
 
 /** Reporting if it punched in the last day, Quiet if longer, Never if no punch has arrived. */
-export function deviceHealth(device: Device, now = Date.now()): "reporting" | "quiet" | "never" {
+export function deviceHealth(
+  device: Device,
+  now = Date.now(),
+): "reporting" | "quiet" | "never" {
   if (!device.last_seen_at) return "never";
-  return now - new Date(device.last_seen_at).getTime() > QUIET_HOURS * 3_600_000 ? "quiet" : "reporting";
+  return now - new Date(device.last_seen_at).getTime() > QUIET_HOURS * 3_600_000
+    ? "quiet"
+    : "reporting";
 }
 
-function DeviceRow({ device, canManage }: { device: Device; canManage: boolean }) {
+function DeviceRow({
+  device,
+  canManage,
+}: {
+  device: Device;
+  canManage: boolean;
+}) {
   const save = useSaveDevice(device.id);
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
@@ -190,11 +358,25 @@ function DeviceRow({ device, canManage }: { device: Device; canManage: boolean }
         {device.code}, {device.plant_name}
       </span>
       <span className={device.last_seen_at ? "text-ink-soft" : "text-danger"}>
-        {device.last_seen_at ? `Last punch ${dateClock(device.last_seen_at)}` : "No punch received yet"}
+        {device.last_seen_at
+          ? `Last punch ${dateClock(device.last_seen_at)}`
+          : "No punch received yet"}
       </span>
       {device.is_active ? (
-        <Pill tone={{ reporting: "good", quiet: "warn", never: "soft" }[deviceHealth(device)] as "good" | "warn" | "soft"}>
-          {{ reporting: "Reporting", quiet: "Quiet for over a day", never: "Never reported" }[deviceHealth(device)]}
+        <Pill
+          tone={
+            { reporting: "good", quiet: "warn", never: "soft" }[
+              deviceHealth(device)
+            ] as "good" | "warn" | "soft"
+          }
+        >
+          {
+            {
+              reporting: "Reporting",
+              quiet: "Quiet for over a day",
+              never: "Never reported",
+            }[deviceHealth(device)]
+          }
         </Pill>
       ) : (
         <span className="text-ink-soft">Not in use</span>
@@ -206,7 +388,9 @@ function DeviceRow({ device, canManage }: { device: Device; canManage: boolean }
           disabled={save.isPending}
           onClick={() => save.mutate({ is_active: !device.is_active })}
         >
-          {device.is_active ? `Stop using ${device.code}` : `Use ${device.code} again`}
+          {device.is_active
+            ? `Stop using ${device.code}`
+            : `Use ${device.code} again`}
         </button>
       )}
     </li>
@@ -220,18 +404,37 @@ function AddDevice() {
   const errors = fieldsOf(save.error);
   function submit(e: FormEvent) {
     e.preventDefault();
-    save.mutate({ ...form, plant }, { onSuccess: () => setForm({ code: "", name: "" }) });
+    save.mutate(
+      { ...form, plant },
+      { onSuccess: () => setForm({ code: "", name: "" }) },
+    );
   }
   return (
-    <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-4" noValidate>
+    <form
+      onSubmit={submit}
+      className="mt-4 grid gap-3 sm:grid-cols-4"
+      noValidate
+    >
       <Field label="Device code" error={errors.code}>
-        <input className={inputClass} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+        <input
+          className={inputClass}
+          value={form.code}
+          onChange={(e) => setForm({ ...form, code: e.target.value })}
+        />
       </Field>
       <Field label="Device name" error={errors.name}>
-        <input className={inputClass} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <input
+          className={inputClass}
+          value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+        />
       </Field>
       <Field label="Device plant" error={errors.plant}>
-        <select className={inputClass} value={plant} onChange={(e) => setPlant(e.target.value)}>
+        <select
+          className={inputClass}
+          value={plant}
+          onChange={(e) => setPlant(e.target.value)}
+        >
           {plants.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -250,20 +453,28 @@ function AddDevice() {
 
 function UnmatchedPanel() {
   const { data: me } = useMe();
-  const unmatched = useUnmatched(me?.permissions.includes("attendance.view") ?? false);
+  const unmatched = useUnmatched(
+    me?.permissions.includes("attendance.view") ?? false,
+  );
   return (
     <Panel title="Punches nobody owns">
       <p className="mb-3 text-sm text-ink-soft">
-        These punches came from a badge that is not on any employee. Add the badge on the employee's page and the
-        punches are attached to them automatically.
+        These punches came from a badge that is not on any employee. Add the
+        badge on the employee's page and the punches are attached to them
+        automatically.
       </p>
-      {unmatched.data?.length === 0 && <p className="text-sm text-ink-soft">None. Every punch matched an employee.</p>}
+      {unmatched.data?.length === 0 && (
+        <p className="text-sm text-ink-soft">
+          None. Every punch matched an employee.
+        </p>
+      )}
       <ul className="divide-y divide-line text-sm tabular-nums">
         {unmatched.data?.map((p) => (
           <li key={p.id} className="flex flex-wrap gap-x-4 py-2">
             <span className="font-medium">Badge {p.badge_id}</span>
             <span className="text-ink-soft">
-              {dateClock(p.punched_at)} ({clock(p.punched_at)}), device {p.device_code}
+              {dateClock(p.punched_at)} ({clock(p.punched_at)}), device{" "}
+              {p.device_code}
             </span>
           </li>
         ))}

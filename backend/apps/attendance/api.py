@@ -411,7 +411,7 @@ class DeviceViewSet(
 
 
 class PlantGeofence(APIView):
-    """The circle around a plant inside which phone check-in is allowed. No radius means phone check-in is off."""
+    """Whether staff may punch from a phone at a plant, and the circle they must be inside. Off unless switched on."""
 
     permission_classes = [PermissionByMethod]
     method_permissions = {"PUT": "attendance.manage"}
@@ -420,29 +420,30 @@ class PlantGeofence(APIView):
     def put(self, request, pk):
         require_plant(request.user, pk)
         plant = get_object_or_404(Plant, pk=pk)
-        radius = request.data.get("geofence_m")
-        if radius is None:
-            plant.geofence_m = None
-        else:
+        enabled = request.data.get("enabled")
+        if not isinstance(enabled, bool):
+            return Response({"detail": "Say whether phone check-in is on or off."}, status=400)
+        if enabled:
             try:
                 lat = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-90, max_value=90)
                 lng = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-180, max_value=180)
                 size = serializers.IntegerField(min_value=20, max_value=2000)
                 plant.latitude = lat.run_validation(request.data.get("latitude"))
                 plant.longitude = lng.run_validation(request.data.get("longitude"))
-                plant.geofence_m = size.run_validation(radius)
+                plant.geofence_m = size.run_validation(request.data.get("geofence_m"))
             except serializers.ValidationError:
                 return Response(
                     {"detail": "Give latitude (-90 to 90), longitude (-180 to 180) and a radius of 20 to 2000 metres."},
                     status=400,
                 )
-        plant.save(update_fields=["latitude", "longitude", "geofence_m", "updated_at"])
+        plant.mobile_checkin = enabled
+        plant.save(update_fields=["latitude", "longitude", "geofence_m", "mobile_checkin", "updated_at"])
         audit.record(
             actor=request.user,
             action="attendance.geofence.set",
             object_type="org.plant",
             object_id=plant.id,
-            changes={"geofence_m": plant.geofence_m},
+            changes={"enabled": enabled, "geofence_m": plant.geofence_m},
         )
         return Response(
             {
@@ -450,6 +451,7 @@ class PlantGeofence(APIView):
                 "latitude": plant.latitude,
                 "longitude": plant.longitude,
                 "geofence_m": plant.geofence_m,
+                "mobile_checkin": plant.mobile_checkin,
             }
         )
 
@@ -458,6 +460,13 @@ class MyCheckIn(APIView):
     """Punch from the employee's own phone, only from inside the circle of the plant they work at."""
 
     permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Whether the Check in button should be shown to this login at all."""
+        if not request.user.person_id:
+            return Response({"enabled": False})
+        person = get_object_or_404(Person, pk=request.user.person_id)
+        return Response({"enabled": services.mobile_enabled(person)})
 
     def post(self, request):
         if not request.user.person_id:

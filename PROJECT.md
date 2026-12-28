@@ -93,7 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
-| 28 Dec 2026 | Phone check-in with geofence: HR sets a circle per plant (Attendance settings); employees punch from the dashboard only inside it; method mobile, 60 s double-press guard, audited circle changes. GPS can be faked, so treat as convenience not proof | Reference check-in methods and geofence |
+| 28 Dec 2026 | Phone check-in with geofence, OFF by default per plant (explicit switch in Attendance settings; the dashboard card is hidden when off); when on, employees punch only inside the circle; method mobile, 60 s double-press guard, audited circle changes. GPS can be faked, so treat as convenience not proof | Reference check-in methods and geofence |
 | 28 Dec 2026 | Devices registry health: each punch device shows Reporting, Quiet for over a day or Never reported, with a warning when any active machine has gone quiet (screen existed; web only) | Reference devices registry |
 | 28 Dec 2026 | Documents vault checking: each uploaded paper is To check, Verified or Rejected (with a reason); Verify and Reject on the employee Documents tab; unchecked papers appear in Approvals as kind Document | Reference documents approve/reject |
 | 28 Dec 2026 | Approval time limits: HR sets days per kind of request (leave, attendance, expense, resignation, payroll); waiting items show their age, overdue ones are tagged and listed first; `ApprovalPolicy` table in org with row-level security | Reference approval policies with SLA |

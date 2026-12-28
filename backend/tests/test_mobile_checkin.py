@@ -31,7 +31,7 @@ def world(acme):
 
 
 def set_circle(world, **over):
-    body = {**GATE, "geofence_m": 150, **over}
+    body = {**GATE, "enabled": True, "geofence_m": 150, **over}
     return world["hr"].put(f"{API}/plants/{world['plant'].id}/geofence", body, format="json")
 
 
@@ -39,14 +39,27 @@ def test_hr_sets_and_clears_the_circle(acme, world):
     assert set_circle(world).status_code == 200
     assert set_circle(world, geofence_m=5).status_code == 400  # too small to be reliable
     assert set_circle(world, latitude="95").status_code == 400
-    cleared = world["hr"].put(f"{API}/plants/{world['plant'].id}/geofence", {"geofence_m": None}, format="json")
-    assert cleared.status_code == 200 and cleared.json()["geofence_m"] is None
+    cleared = world["hr"].put(f"{API}/plants/{world['plant'].id}/geofence", {"enabled": False}, format="json")
+    assert (
+        cleared.status_code == 200 and cleared.json()["mobile_checkin"] is False and cleared.json()["geofence_m"] == 150
+    )
+    assert world["hr"].put(f"{API}/plants/{world['plant'].id}/geofence", GATE, format="json").status_code == 400
     assert (
         logged_in_client(acme, "nobody")
         .put(f"{API}/plants/{world['plant'].id}/geofence", GATE, format="json")
         .status_code
         == 403
     )
+
+
+def test_it_is_off_until_hr_switches_it_on_and_the_button_follows(acme, world):
+    assert world["a"].get(f"{API}/me/check-in").json() == {"enabled": False}
+    set_circle(world)
+    assert world["a"].get(f"{API}/me/check-in").json() == {"enabled": True}
+    set_circle(world, enabled=False)
+    assert world["a"].get(f"{API}/me/check-in").json() == {"enabled": False}
+    assert world["a"].post(f"{API}/me/check-in", GATE, format="json").status_code == 409
+    assert logged_in_client(acme, "nobody").get(f"{API}/me/check-in").json() == {"enabled": False}
 
 
 def test_a_check_in_inside_the_circle_becomes_a_punch(acme, world):
