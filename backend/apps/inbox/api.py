@@ -21,11 +21,11 @@ from apps.expenses.models import ExpenseClaim
 from apps.leave.models import LeaveRequest
 from apps.org.models import ApprovalPolicy
 from apps.payroll.models import PayrollRun, Payslip
-from apps.people.models import Employment, Resignation
+from apps.people.models import Employment, PersonDocument, Resignation
 from apps.people.selectors import visible_people
 from apps.talent.models import Opening
 
-KINDS = ("leave", "attendance", "expense", "resignation", "payroll")
+KINDS = ("leave", "attendance", "expense", "resignation", "document", "payroll")
 
 
 class ApprovalPolicies(APIView):
@@ -111,6 +111,10 @@ class Approvals(APIView):
         if "people.manage" in may:
             for r in waiting(Resignation):
                 add("resignation", r, who(r.person), f"Resignation, last day {r.last_working_day}", "/resignations")
+        if "people.sensitive.manage" in may:
+            unchecked = PersonDocument.objects.filter(review_status="pending", person_id__in=people)
+            for r in unchecked.select_related("person").order_by("created_at")[:100]:
+                add("document", r, who(r.person), f"{r.title} to check", f"/people/{r.person_id}")
         if "payroll.approve" in may:
             runs = in_plants(PayrollRun.objects.filter(status="draft", generated_at__isnull=False), user)
             for run in runs.exclude(created_by_id=user.id).exclude(generated_by_id=user.id).select_related("plant"):

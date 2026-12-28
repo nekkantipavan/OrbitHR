@@ -21,6 +21,7 @@ import {
   usePerson,
   useRemoveContact,
   useRemoveDocument,
+  useReviewDocument,
   useSalary,
   useSalaryStructures,
   useSaveStructure,
@@ -396,6 +397,7 @@ function DocumentsPanel({ id, canManage }: { id: string; canManage: boolean }) {
   const documents = useDocuments(id, true);
   const upload = useUploadDocument(id);
   const remove = useRemoveDocument(id);
+  const review = useReviewDocument(id);
   const [form, setForm] = useState({ doc_type: "offer_letter", title: "", expires_on: "" });
   const [file, setFile] = useState<File | null>(null);
   const errors = fieldsOf(upload.error);
@@ -431,6 +433,28 @@ function DocumentsPanel({ id, canManage }: { id: string; canManage: boolean }) {
               <span className={d.is_expired ? "text-danger" : "text-ink-soft"}>
                 {d.is_expired ? "Expired" : "Valid until"} {d.expires_on}
               </span>
+            )}
+            <Pill tone={d.review_status === "verified" ? "good" : d.review_status === "rejected" ? "danger" : "warn"}>
+              {d.review_status === "verified" ? "Verified" : d.review_status === "rejected" ? "Rejected" : "To check"}
+            </Pill>
+            {d.review_status === "rejected" && d.review_note && <span className="text-danger">{d.review_note}</span>}
+            {canManage && d.review_status !== "verified" && (
+              <button type="button" className="text-sm underline" onClick={() => review.mutate({ documentId: d.id, decision: "verified" })} aria-label={`Verify ${d.title}`}>
+                Verify
+              </button>
+            )}
+            {canManage && d.review_status === "pending" && (
+              <button
+                type="button"
+                className="text-sm text-danger underline"
+                aria-label={`Reject ${d.title}`}
+                onClick={() => {
+                  const note = window.prompt("Why is this rejected?");
+                  if (note?.trim()) review.mutate({ documentId: d.id, decision: "rejected", note });
+                }}
+              >
+                Reject
+              </button>
             )}
             {canManage && (
               <button

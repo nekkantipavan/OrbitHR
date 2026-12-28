@@ -45,9 +45,21 @@ class DocumentSerializer(serializers.ModelSerializer):
             "size",
             "expires_on",
             "is_expired",
+            "review_status",
+            "review_note",
+            "reviewed_at",
             "created_at",
         ]
-        read_only_fields = ["id", "original_name", "content_type", "size", "created_at"]
+        read_only_fields = [
+            "id",
+            "original_name",
+            "content_type",
+            "size",
+            "review_status",
+            "review_note",
+            "reviewed_at",
+            "created_at",
+        ]
 
     def validate_file(self, upload):
         if upload.size > MAX_BYTES:

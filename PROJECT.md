@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Documents vault checking: each uploaded paper is To check, Verified or Rejected (with a reason); Verify and Reject on the employee Documents tab; unchecked papers appear in Approvals as kind Document | Reference documents approve/reject |
 | 28 Dec 2026 | Approval time limits: HR sets days per kind of request (leave, attendance, expense, resignation, payroll); waiting items show their age, overdue ones are tagged and listed first; `ApprovalPolicy` table in org with row-level security | Reference approval policies with SLA |
 | 28 Dec 2026 | Hiring pipeline board: candidates in columns by stage (applied to rejected) with a move control, on the Hiring page; uses the existing candidates API and shares its list with the add form. Change Log row still to be copied into the Build Plan | Reference hiring pipeline board |
 | 28 Dec 2026 | Payroll pre-run check: `GET /payroll-runs/{id}/check` lists, before building, people with no salary and unsettled days ("fix first") and people with no bank account, pending leave or corrections this month, and missing PF/ESI rules ("check"); shown as Before you build on the run page. Change Log row still to be copied into the Build Plan | Payroll error complaint about greytHR and Keka |

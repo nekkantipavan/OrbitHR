@@ -146,6 +146,17 @@ export function useUploadDocument(id: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: ["documents", id] }),
   });
 }
+export function useReviewDocument(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { documentId: string; decision: "verified" | "rejected"; note?: string }) =>
+      api<PersonDocument>(`/people/${id}/documents/${v.documentId}/review`, { method: "POST", body: { decision: v.decision, note: v.note } }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["documents", id] });
+      client.invalidateQueries({ queryKey: ["approvals"] });
+    },
+  });
+}
 export function useRemoveDocument(id: string) {
   const client = useQueryClient();
   return useMutation({

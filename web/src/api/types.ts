@@ -77,6 +77,8 @@ export interface PersonDocument {
   size: number;
   expires_on: string | null;
   is_expired: boolean;
+  review_status: "pending" | "verified" | "rejected";
+  review_note: string;
   created_at: string;
 }
 

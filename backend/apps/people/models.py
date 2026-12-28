@@ -197,6 +197,10 @@ class PersonDocument(TenantModel):
     size = models.PositiveIntegerField()
     expires_on = models.DateField(null=True, blank=True)
     uploaded_by_id = models.UUIDField(null=True, blank=True)
+    review_status = models.CharField(max_length=10, default="pending")  # pending, verified, rejected
+    review_note = models.CharField(max_length=300, blank=True)
+    reviewed_by_id = models.UUIDField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
 
 
 class Resignation(TenantModel):

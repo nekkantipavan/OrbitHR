@@ -132,3 +132,31 @@ def test_uploads_and_deletes_are_audited_without_the_file_content(acme, admin, p
     assert [r.action for r in rows] == ["people.document.add", "people.document.remove"]
     assert all(r.changes["doc_type"] == "offer_letter" for r in rows)
     assert "%PDF" not in json.dumps([r.changes for r in rows])
+
+
+def test_a_new_document_waits_for_checking_then_is_verified_or_rejected(acme, admin, person):
+    doc = upload(admin, person).json()
+    assert doc["review_status"] == "pending" and doc["review_note"] == ""
+    url = f"/api/v1/people/{person.id}/documents/{doc['id']}/review"
+    assert admin.post(url, {"decision": "maybe"}, format="json").status_code == 400
+    assert admin.post(url, {"decision": "rejected"}, format="json").status_code == 400  # a reason is needed
+    done = admin.post(url, {"decision": "rejected", "note": "Photo is blurred"}, format="json")
+    assert (
+        done.status_code == 200
+        and done.json()["review_status"] == "rejected"
+        and done.json()["review_note"] == "Photo is blurred"
+    )
+    ok = admin.post(url, {"decision": "verified"}, format="json").json()
+    assert ok["review_status"] == "verified" and ok["review_note"] == "" and ok["reviewed_at"]
+    with tenant_context(acme.id):
+        assert AuditLog.objects.filter(action="people.document.review").count() == 2
+
+
+def test_reviewing_needs_the_manage_permission_and_the_approvals_list_shows_unchecked_papers(acme, admin, person):
+    doc = upload(admin, person).json()
+    url = f"/api/v1/people/{person.id}/documents/{doc['id']}/review"
+    assert viewer_client(acme).post(url, {"decision": "verified"}, format="json").status_code == 403
+    items = admin.get("/api/v1/approvals").json()["items"]
+    assert [(i["kind"], i["id"]) for i in items] == [("document", doc["id"])]
+    admin.post(url, {"decision": "verified"}, format="json")
+    assert admin.get("/api/v1/approvals").json()["items"] == []

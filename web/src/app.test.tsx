@@ -1938,3 +1938,38 @@ describe("approval time limits", () => {
     await waitFor(() => expect(puts[0]).toEqual({ sla_days: 3 }));
   });
 });
+
+describe("document checking", () => {
+  const baseHandler =
+    (permissions: string[], extra: Handler = () => ({ status: 404 })): Handler =>
+    (url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions } };
+      if (url.endsWith("/people/p1") && (init?.method ?? "GET") === "GET") return { body: person() };
+      if (url.endsWith("/people/p1/contacts") && (init?.method ?? "GET") === "GET") return { body: [] };
+      return extra(url, init);
+    };
+
+  it("shows the check status and verifies a paper", async () => {
+    const posts: Record<string, unknown>[] = [];
+    mockApi(
+      baseHandler(["people.view", "people.sensitive.view", "people.sensitive.manage"], (url, init) => {
+        if (url.endsWith("/statutory")) return { body: { pan: "", uan: "", pf_number: "", esi_number: "" } };
+        if (url.endsWith("/bank-accounts")) return { body: [] };
+        if (url.endsWith("/documents/d1/review")) {
+          posts.push(JSON.parse(String(init?.body)));
+          return { body: {} };
+        }
+        if (url.endsWith("/documents"))
+          return {
+            body: [{ id: "d1", doc_type: "id_proof", title: "Aadhaar copy", original_name: "a.pdf", content_type: "application/pdf", size: 1024, expires_on: null, is_expired: false, review_status: "pending", review_note: "", created_at: "2026-01-01T00:00:00Z" }],
+          };
+        return { status: 404 };
+      }),
+    );
+    renderApp("/employees/p1?tab=documents");
+    const user = userEvent.setup();
+    expect(await screen.findByText("To check")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Verify Aadhaar copy" }));
+    await waitFor(() => expect(posts[0]).toEqual({ decision: "verified" }));
+  });
+});

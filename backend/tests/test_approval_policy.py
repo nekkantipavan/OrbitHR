@@ -17,7 +17,9 @@ pytestmark = pytest.mark.django_db
 def test_policies_list_every_kind_and_can_be_set(acme, world):  # noqa: F811
     hr = world["hr"]
     kinds = {p["kind"]: p["sla_days"] for p in hr.get(f"{API}/approval-policies").json()}
-    assert set(kinds) == {"leave", "attendance", "expense", "resignation", "payroll"} and set(kinds.values()) == {None}
+    assert set(kinds) == {"leave", "attendance", "expense", "resignation", "document", "payroll"} and set(
+        kinds.values()
+    ) == {None}
     assert hr.put(f"{API}/approval-policies/expense", {"sla_days": 2}, format="json").status_code == 200
     assert hr.put(f"{API}/approval-policies/expense", {"sla_days": 0}, format="json").status_code == 400
     assert hr.put(f"{API}/approval-policies/bogus", {"sla_days": 2}, format="json").status_code == 404

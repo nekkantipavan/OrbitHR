@@ -1,6 +1,7 @@
 from django.db import transaction
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import generics, parsers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -160,6 +161,35 @@ class DocumentDetail(PersonScoped, generics.DestroyAPIView):
         stored = document.file
         document.delete()
         stored.delete(save=False)
+
+
+class DocumentReview(PersonScoped, APIView):
+    """HR checks a paper: verified, or rejected with the reason the employee needs to fix it."""
+
+    method_permissions = {"POST": "people.sensitive.manage"}
+
+    @transaction.atomic
+    def post(self, request, person_id, pk):
+        document = get_object_or_404(PersonDocument, pk=pk, person=self.person())
+        decision = request.data.get("decision")
+        note = str(request.data.get("note") or "").strip()[:300]
+        if decision not in ("verified", "rejected"):
+            return Response({"detail": "Choose verified or rejected."}, status=400)
+        if decision == "rejected" and not note:
+            return Response({"detail": "Say why it is rejected so it can be fixed."}, status=400)
+        document.review_status = decision
+        document.review_note = note if decision == "rejected" else ""
+        document.reviewed_by_id = request.user.id
+        document.reviewed_at = timezone.now()
+        document.save(update_fields=["review_status", "review_note", "reviewed_by_id", "reviewed_at", "updated_at"])
+        audit.record(
+            actor=request.user,
+            action="people.document.review",
+            object_type="people.person",
+            object_id=document.person_id,
+            changes={"title": document.title, "decision": decision},
+        )
+        return Response(DocumentSerializer(document).data)
 
 
 class DocumentDownload(PersonScoped, APIView):

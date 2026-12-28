@@ -3,7 +3,7 @@ import { useApprovalPolicies, useApprovals, useMe, useSetApprovalPolicy } from "
 import { FormError, Panel, inputClass } from "../components/Form";
 import { PageHeader, Pill } from "../components/ui";
 
-const KIND: Record<string, string> = { resignation: "Resignation", leave: "Leave", attendance: "Attendance", expense: "Expense", payroll: "Payroll" };
+const KIND: Record<string, string> = { resignation: "Resignation", document: "Document", leave: "Leave", attendance: "Attendance", expense: "Expense", payroll: "Payroll" };
 
 function PolicyPanel() {
   const policies = useApprovalPolicies(true);
