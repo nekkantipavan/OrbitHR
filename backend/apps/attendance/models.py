@@ -9,6 +9,10 @@ from common.models import TenantModel
 class AttendancePolicy(TenantModel):
     """Company-wide attendance rules. One row per company, created with defaults on first use."""
 
+    allow_biometric = models.BooleanField(default=True, help_text="Fingerprint or face machine punches count.")
+    allow_rfid = models.BooleanField(default=True, help_text="RFID or NFC card punches count.")
+    allow_qr = models.BooleanField(default=True, help_text="Staff badge QR punches count.")
+
     grace_minutes = models.PositiveSmallIntegerField(
         default=10, help_text="Lateness or early leaving within this is ignored."
     )

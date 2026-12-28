@@ -10,7 +10,7 @@ Excel and PDF export buttons on reports, right-hand drawers (not pages) for add 
 Screens to match and their status:
 - Expenses: stat cards (total claims, awaiting approval, approved, reimbursed), status tabs with counts (All, Draft, Submitted, Approved, Rejected, Paid), search, receipt column, View button. Built.
 - Attendance reports: date range, cards (range, present, absent, staff), per-person table with Present, Absent, Leave, Half, Late min, Excel and PDF. Excel is CSV today; PDF not built.
-- Check-in methods drawer: allowed methods (biometric, RFID card, staff badge QR, geofence, self mark without GPS, require geofence for self mark), plant geofence with latitude, longitude, radius. Phone geofence built; the other method switches not built.
+- Check-in methods drawer: allowed methods (biometric, RFID card, staff badge QR, geofence, self mark without GPS, require geofence for self mark), plant geofence with latitude, longitude, radius. Built: biometric, RFID and QR switches plus per-plant phone check-in in a drawer. Not built: a separate self-mark-without-GPS method.
 - Devices: registry table with name, module, kind, status, health, location, notes; Add device in a right drawer. Registry built; drawer style and kind/location/notes fields not built.
 - ID cards: reissue requests (lost card) and a print queue, with stat cards. Card print built; reissue requests and print queue not built.
 - Document requests: staff ask for a letter or certificate, HR fulfils. Built (the letter itself is still made from the Letters page; HR replies where to collect it).

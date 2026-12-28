@@ -49,6 +49,9 @@ class PolicySerializer(serializers.ModelSerializer):
             "half_day_minutes",
             "full_day_minutes",
             "overtime_after_minutes",
+            "allow_biometric",
+            "allow_rfid",
+            "allow_qr",
             *LIMITS,
         ]
 
@@ -58,7 +61,7 @@ class PolicySerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({name: f"Must be between {low} and {high}."})
         current = {f: getattr(self.instance, f) for f in self.fields} if self.instance else {}
         merged = {**current, **attrs}
-        for name, value in ((n, v) for n, v in merged.items() if n not in LIMITS):
+        for name, value in ((n, v) for n, v in merged.items() if n not in LIMITS and not n.startswith("allow_")):
             if value < 0 or value > 1440:
                 raise serializers.ValidationError({name: "Must be between 0 and 1440 minutes."})
         if merged["half_day_minutes"] > merged["full_day_minutes"]:

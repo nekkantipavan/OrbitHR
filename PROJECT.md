@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Check-in methods drawer (reference): company switches for biometric, RFID card and badge QR punches (off means the punches are kept but do not count) and the per-plant phone check-in, in a side drawer on Attendance settings; reusable Drawer component | Reference check-in methods |
 | 28 Dec 2026 | Salary structures can now be managed in Payroll settings: add, edit (name, PF/ESI/PT flags, components and amounts) and delete; editing does not change salaries already set. Percentage-based components are not built (amounts are fixed rupees) | Reference salary structure management |
 | 28 Dec 2026 | Document requests (from the reference): staff ask for an employment, salary, experience or address letter (Documents); HR queue with Ready and Decline (a reason is required to decline), plant and department limited; the answer appears in My updates; table has row-level security | Reference document requests |
 | 28 Dec 2026 | Expenses matches the reference: four summary cards (total, awaiting approval, approved, paid with amounts), status tabs with counts, search; reference notes saved in docs/REFERENCE-NOTES.md | Reference expenses screen |

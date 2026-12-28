@@ -2022,6 +2022,7 @@ describe("phone check-in", () => {
     });
     renderApp("/settings/attendance");
     const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Check-in methods" }));
     await user.click(await screen.findByLabelText("Allow phone check-in at Main Plant"));
     await user.type(await screen.findByLabelText("Latitude for Main Plant"), "12.9716");
     await user.type(screen.getByLabelText("Longitude for Main Plant"), "77.5946");
@@ -2183,5 +2184,28 @@ describe("salary structures", () => {
     await waitFor(() =>
       expect(puts[0]).toEqual({ name: "Operator A", pf_applicable: true, esi_applicable: false, pt_applicable: true, lines: [{ component: "c1", amount: "13000" }] }),
     );
+  });
+});
+
+describe("check-in methods", () => {
+  it("switches a method off from the drawer", async () => {
+    const patches: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["attendance.view", "attendance.manage", "org.view"] } };
+      if (url.endsWith("/attendance/policy") && init?.method === "PATCH") {
+        patches.push(JSON.parse(String(init.body)));
+        return { body: {} };
+      }
+      if (url.endsWith("/attendance/policy"))
+        return { body: { grace_minutes: 10, half_day_minutes: 240, full_day_minutes: 480, overtime_after_minutes: 30, weekly_hours: 48, daily_hours: 9, days_in_row: 6, rest_hours: 8, quarter_overtime_hours: 75, allow_biometric: true, allow_rfid: true, allow_qr: true } };
+      return { body: [] };
+    });
+    renderApp("/settings/attendance");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Check-in methods" }));
+    await user.click(await screen.findByLabelText("Staff badge QR"));
+    await waitFor(() => expect(patches[0]).toEqual({ allow_qr: false }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

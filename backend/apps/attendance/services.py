@@ -89,6 +89,15 @@ def _minutes(delta: timedelta) -> int:
     return max(0, int(delta.total_seconds() // 60))
 
 
+def counted_methods(policy) -> list:
+    """The punch methods this company trusts. Phone punches are governed by each plant's own switch."""
+    methods = ["mobile"]
+    for name in ("biometric", "rfid", "qr"):
+        if getattr(policy, f"allow_{name}"):
+            methods.append(name)
+    return methods
+
+
 @transaction.atomic
 def compute_day(person, day: date) -> AttendanceDay | None:
     """Works out and stores one person's day. Returns None (and stores nothing) if they had no job that day, or if
@@ -111,7 +120,9 @@ def compute_day(person, day: date) -> AttendanceDay | None:
     else:
         lower, upper = window(person, day, slot)
         times = list(
-            Punch.objects.filter(person=person, punched_at__gte=lower, punched_at__lt=upper)
+            Punch.objects.filter(
+                person=person, punched_at__gte=lower, punched_at__lt=upper, method__in=counted_methods(policy)
+            )
             .order_by("punched_at")
             .values_list("punched_at", flat=True)
         )

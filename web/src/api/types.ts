@@ -167,6 +167,9 @@ export interface AttendancePolicy {
   days_in_row: number;
   rest_hours: number;
   quarter_overtime_hours: number;
+  allow_biometric?: boolean;
+  allow_rfid?: boolean;
+  allow_qr?: boolean;
 }
 export interface Badge {
   id: string;

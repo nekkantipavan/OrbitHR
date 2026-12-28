@@ -19,6 +19,7 @@ import {
   inputClass,
   Panel,
 } from "../components/Form";
+import { Drawer } from "../components/Drawer";
 import { usePlantChoice } from "../components/PlantSelect";
 import { clock, dateClock } from "../lib/attendance";
 import { PageHeader, Pill } from "../components/ui";
@@ -30,6 +31,7 @@ export function AttendanceSettings() {
   const { data: me } = useMe();
   const canManage = me?.permissions.includes("attendance.manage") ?? false;
   const policy = usePolicy();
+  const [methods, setMethods] = useState(false);
   if (policy.isError)
     return (
       <p role="alert" className="text-sm">
@@ -41,19 +43,35 @@ export function AttendanceSettings() {
       <PageHeader
         title="Attendance settings"
         subtitle="Grace and working-hour rules, punch devices and badges."
+        actions={
+          <button
+            type="button"
+            className={ghostButtonClass}
+            onClick={() => setMethods(true)}
+          >
+            Check-in methods
+          </button>
+        }
       />
+      {methods && (
+        <Drawer title="Check-in methods" onClose={() => setMethods(false)}>
+          {policy.data && (
+            <MethodsPanel policy={policy.data} canManage={canManage} />
+          )}
+          <GeofencePanel canManage={canManage} />
+        </Drawer>
+      )}
       {policy.data && (
         <PolicyPanel policy={policy.data} canManage={canManage} />
       )}
       <DevicesPanel canManage={canManage} />
-      <GeofencePanel canManage={canManage} />
       <UnmatchedPanel />
     </div>
   );
 }
 
 const POLICY_FIELDS: {
-  key: keyof AttendancePolicy;
+  key: Exclude<keyof AttendancePolicy, "allow_biometric" | "allow_rfid" | "allow_qr">;
   label: string;
   help: string;
 }[] = [
@@ -116,7 +134,9 @@ function PolicyPanel({
   const errors = fieldsOf(save.error);
   function submit(e: FormEvent) {
     e.preventDefault();
-    save.mutate(form);
+    const { allow_biometric, allow_rfid, allow_qr, ...rules } = form;
+    (void allow_biometric, void allow_rfid, void allow_qr);
+    save.mutate(rules as AttendancePolicy);
   }
   return (
     <Panel title="Rules for working out a day">
@@ -201,6 +221,52 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
       </ul>
       {canManage && <AddDevice />}
     </Panel>
+  );
+}
+
+function MethodsPanel({
+  policy,
+  canManage,
+}: {
+  policy: AttendancePolicy;
+  canManage: boolean;
+}) {
+  const save = useSavePolicy();
+  const items = [
+    {
+      key: "allow_biometric",
+      label: "Biometric (fingerprint or face machine)",
+    },
+    { key: "allow_rfid", label: "RFID or NFC card" },
+    { key: "allow_qr", label: "Staff badge QR" },
+  ] as const;
+  return (
+    <section aria-label="Allowed methods">
+      <h3 className="mb-2 text-sm font-semibold">Allowed methods</h3>
+      <div className="space-y-2 text-sm">
+        {items.map((m) => (
+          <label key={m.key} className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={policy[m.key] !== false}
+              disabled={!canManage || save.isPending}
+              onChange={(e) =>
+                save.mutate({
+                  [m.key]: e.target.checked,
+                } as unknown as AttendancePolicy)
+              }
+            />
+            {m.label}
+          </label>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-ink-soft">
+        A switched-off method keeps its punches on record but they no longer
+        count towards a day. Use Process on the attendance page to work out
+        earlier days again. Phone check-in is set for each plant below.
+      </p>
+      <FormError message={save.error?.message} />
+    </section>
   );
 }
 
