@@ -54,3 +54,26 @@ def test_only_those_who_manage_attendance_may_change_them(acme, plant_world):  #
         logged_in_client(acme).patch(f"{API}/attendance/policy", {"allow_rfid": "maybe"}, format="json").status_code
         == 400
     )
+
+
+def test_a_device_records_its_kind_location_and_notes(acme, plant_world):  # noqa: F811
+    hr = logged_in_client(acme)
+    body = {"code": "gate-9", "name": "Side gate", "plant": str(plant_world["plant"].id)}
+    made = hr.post(
+        f"{API}/devices",
+        {**body, "kind": "rfid", "location": "Gate 2, near the canteen", "notes": "Bought 2025"},
+        format="json",
+    )
+    assert made.status_code == 201, made.content
+    assert (made.json()["kind"], made.json()["location"], made.json()["notes"]) == (
+        "rfid",
+        "Gate 2, near the canteen",
+        "Bought 2025",
+    )
+    plain = hr.post(f"{API}/devices", {**body, "code": "gate-10"}, format="json").json()
+    assert (plain["kind"], plain["location"]) == ("biometric", "")
+    assert hr.post(f"{API}/devices", {**body, "code": "gate-11", "kind": "toaster"}, format="json").status_code == 400
+    assert (
+        hr.patch(f"{API}/devices/{made.json()['id']}", {"location": "Main gate"}, format="json").json()["location"]
+        == "Main gate"
+    )

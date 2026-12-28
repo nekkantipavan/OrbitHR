@@ -714,11 +714,14 @@ describe("attendance", () => {
     await waitFor(() => expect(posts.some((p) => p.method === "PATCH")).toBe(true));
     expect(posts.find((p) => p.method === "PATCH")?.body).toMatchObject({ grace_minutes: 5, full_day_minutes: 480 });
 
-    await user.type(screen.getByLabelText("Device code"), "gate-3");
-    await user.type(screen.getByLabelText("Device name"), "Stores gate");
     await user.click(screen.getByRole("button", { name: "Add device" }));
+    await user.type(await screen.findByLabelText("Device code"), "gate-3");
+    await user.type(screen.getByLabelText("Device name"), "Stores gate");
+    await user.selectOptions(screen.getByLabelText("Kind"), "rfid");
+    await user.type(screen.getByLabelText("Location"), "Gate 2");
+    await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(posts.some((p) => p.method === "POST")).toBe(true));
-    expect(posts.find((p) => p.method === "POST")?.body).toMatchObject({ code: "gate-3", name: "Stores gate", plant: "pl1" });
+    expect(posts.find((p) => p.method === "POST")?.body).toMatchObject({ code: "gate-3", name: "Stores gate", plant: "pl1", kind: "rfid", location: "Gate 2" });
   });
 
   it("shows settings read-only to someone who may only view", async () => {

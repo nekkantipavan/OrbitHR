@@ -15,7 +15,7 @@ class DeviceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Device
-        fields = ["id", "code", "name", "plant", "plant_name", "is_active", "last_seen_at"]
+        fields = ["id", "code", "name", "plant", "plant_name", "is_active", "last_seen_at", "kind", "location", "notes"]
         read_only_fields = ["id", "last_seen_at"]
 
     def validate_code(self, value):

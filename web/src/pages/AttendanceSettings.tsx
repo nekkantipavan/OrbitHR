@@ -71,7 +71,10 @@ export function AttendanceSettings() {
 }
 
 const POLICY_FIELDS: {
-  key: Exclude<keyof AttendancePolicy, "allow_biometric" | "allow_rfid" | "allow_qr">;
+  key: Exclude<
+    keyof AttendancePolicy,
+    "allow_biometric" | "allow_rfid" | "allow_qr"
+  >;
   label: string;
   help: string;
 }[] = [
@@ -422,6 +425,8 @@ function DeviceRow({
       <span className="font-medium">{device.name}</span>
       <span className="text-ink-soft">
         {device.code}, {device.plant_name}
+        {device.kind ? `, ${KIND_LABEL[device.kind] ?? device.kind}` : ""}
+        {device.location ? `, ${device.location}` : ""}
       </span>
       <span className={device.last_seen_at ? "text-ink-soft" : "text-danger"}>
         {device.last_seen_at
@@ -463,36 +468,68 @@ function DeviceRow({
   );
 }
 
+const KIND_LABEL: Record<string, string> = {
+  biometric: "Biometric",
+  rfid: "RFID card",
+  qr: "QR scanner",
+};
+
+/** A button that opens the add-device form in a side drawer. */
 function AddDevice() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={`${buttonClass} mt-4`}
+        onClick={() => setOpen(true)}
+      >
+        Add device
+      </button>
+      {open && (
+        <Drawer title="Add device" onClose={() => setOpen(false)}>
+          <DeviceForm onDone={() => setOpen(false)} />
+        </Drawer>
+      )}
+    </>
+  );
+}
+
+function DeviceForm({ onDone }: { onDone: () => void }) {
   const save = useSaveDevice();
   const { plant, setPlant, plants } = usePlantChoice();
-  const [form, setForm] = useState({ code: "", name: "" });
+  const [form, setForm] = useState({
+    code: "",
+    name: "",
+    kind: "biometric",
+    location: "",
+    notes: "",
+  });
   const errors = fieldsOf(save.error);
   function submit(e: FormEvent) {
     e.preventDefault();
-    save.mutate(
-      { ...form, plant },
-      { onSuccess: () => setForm({ code: "", name: "" }) },
-    );
+    save.mutate({ ...form, plant }, { onSuccess: onDone });
   }
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) =>
+    setForm({ ...form, [key]: e.target.value });
   return (
-    <form
-      onSubmit={submit}
-      className="mt-4 grid gap-3 sm:grid-cols-4"
-      noValidate
-    >
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      <p className="text-sm text-ink-soft">
+        The code is what the gateway sends with each punch. It cannot be changed
+        later.
+      </p>
       <Field label="Device code" error={errors.code}>
         <input
           className={inputClass}
           value={form.code}
-          onChange={(e) => setForm({ ...form, code: e.target.value })}
+          onChange={set("code")}
         />
       </Field>
       <Field label="Device name" error={errors.name}>
         <input
           className={inputClass}
           value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          onChange={set("name")}
         />
       </Field>
       <Field label="Device plant" error={errors.plant}>
@@ -508,9 +545,38 @@ function AddDevice() {
           ))}
         </select>
       </Field>
-      <div className="self-end">
+      <Field label="Kind" error={errors.kind}>
+        <select className={inputClass} value={form.kind} onChange={set("kind")}>
+          {Object.entries(KIND_LABEL).map(([k, l]) => (
+            <option key={k} value={k}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Location" error={errors.location}>
+        <input
+          className={inputClass}
+          value={form.location}
+          placeholder="Gate 2, near the canteen"
+          onChange={set("location")}
+        />
+      </Field>
+      <Field label="Notes" error={errors.notes}>
+        <textarea
+          className={inputClass}
+          rows={3}
+          value={form.notes}
+          onChange={set("notes")}
+        />
+      </Field>
+      <FormError message={errors.detail} />
+      <div className="flex justify-end gap-3">
+        <button type="button" className={ghostButtonClass} onClick={onDone}>
+          Cancel
+        </button>
         <button type="submit" className={buttonClass} disabled={save.isPending}>
-          Add device
+          Save
         </button>
       </div>
     </form>

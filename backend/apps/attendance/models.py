@@ -46,6 +46,13 @@ class Device(TenantModel):
     plant = models.ForeignKey(Plant, on_delete=models.PROTECT, related_name="+")
     is_active = models.BooleanField(default=True)
     last_seen_at = models.DateTimeField(null=True, blank=True)
+    kind = models.CharField(
+        max_length=12,
+        default="biometric",
+        choices=[("biometric", "Biometric"), ("rfid", "RFID card"), ("qr", "QR scanner")],
+    )
+    location = models.CharField(max_length=120, blank=True)
+    notes = models.CharField(max_length=500, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["tenant", "code"], name="uniq_device_code_per_tenant")]
