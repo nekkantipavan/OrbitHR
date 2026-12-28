@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.leave import services as leave_services
@@ -210,6 +211,56 @@ def record_punch(
     if punch.person_id:
         recompute_around(punch.person, punched_at)
     return punch, True
+
+
+def _metres_between(lat1, lng1, lat2, lng2) -> float:
+    from math import asin, cos, radians, sin, sqrt
+
+    dlat, dlng = radians(lat2 - lat1), radians(lng2 - lng1)
+    a = sin(dlat / 2) ** 2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlng / 2) ** 2
+    return 2 * 6_371_000 * asin(sqrt(a))
+
+
+@transaction.atomic
+def mobile_punch(person, latitude: float, longitude: float) -> dict:
+    """A phone punch. Returns {"error", "status"} when refused, else {"punch"}."""
+    import uuid
+
+    from apps.people.models import Employment
+
+    today = timezone.localdate()
+    job = (
+        Employment.objects.filter(person=person, valid_from__lte=today)
+        .filter(Q(valid_to__isnull=True) | Q(valid_to__gt=today))
+        .select_related("plant")
+        .first()
+    )
+    plant = job.plant if job else None
+    if plant is None or not plant.geofence_m or plant.latitude is None or plant.longitude is None:
+        return {"error": "Phone check-in is not switched on for your plant.", "status": 409}
+    away = _metres_between(latitude, longitude, float(plant.latitude), float(plant.longitude))
+    if away > plant.geofence_m:
+        return {
+            "error": (
+                f"You are about {round(away)} metres from {plant.name}; "
+                f"check-in works within {plant.geofence_m} metres."
+            ),
+            "status": 403,
+        }
+    now = timezone.now()
+    if Punch.objects.filter(person=person, method="mobile", punched_at__gt=now - timedelta(seconds=60)).exists():
+        return {"error": "You just checked in. Wait a minute before punching again.", "status": 429}
+    punch = Punch.objects.create(
+        punch_uid=uuid.uuid4().hex,
+        device_code="mobile",
+        badge_id="mobile",
+        method="mobile",
+        punched_at=now,
+        received_at=now,
+        person=person,
+    )
+    recompute_around(person, now)
+    return {"punch": punch, "error": None}
 
 
 @transaction.atomic

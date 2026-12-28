@@ -994,3 +994,19 @@ export function useSetApprovalPolicy() {
     },
   });
 }
+
+export function useSaveGeofence(plantId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { latitude?: string; longitude?: string; geofence_m: number | null }) =>
+      api(`/plants/${plantId}/geofence`, { method: "PUT", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["plants"] }),
+  });
+}
+export function useCheckIn() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { latitude: string; longitude: string }) => api<{ punched_at: string }>("/me/check-in", { method: "POST", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["attendance"] }),
+  });
+}

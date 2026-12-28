@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
-import { useDevices, useMe, usePolicy, useSaveDevice, useSavePolicy, useUnmatched } from "../api/hooks";
-import type { AttendancePolicy, Device } from "../api/types";
-import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
+import { useOrgLists, useSaveGeofence, useDevices, useMe, usePolicy, useSaveDevice, useSavePolicy, useUnmatched } from "../api/hooks";
+import type { AttendancePolicy, Device, Plant } from "../api/types";
+import { buttonClass, Field, FormError, ghostButtonClass, inputClass, Panel } from "../components/Form";
 import { usePlantChoice } from "../components/PlantSelect";
 import { clock, dateClock } from "../lib/attendance";
 import { PageHeader, Pill } from "../components/ui";
@@ -24,6 +24,7 @@ export function AttendanceSettings() {
       <PageHeader title="Attendance settings" subtitle="Grace and working-hour rules, punch devices and badges." />
       {policy.data && <PolicyPanel policy={policy.data} canManage={canManage} />}
       <DevicesPanel canManage={canManage} />
+      <GeofencePanel canManage={canManage} />
       <UnmatchedPanel />
     </div>
   );
@@ -108,6 +109,67 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
       </ul>
       {canManage && <AddDevice />}
     </Panel>
+  );
+}
+
+function GeofencePanel({ canManage }: { canManage: boolean }) {
+  const { plants } = useOrgLists(true);
+  return (
+    <Panel title="Phone check-in">
+      <p className="mb-3 text-sm text-ink-soft">
+        Staff can punch from their phone only inside this circle around the plant. Leave a plant without a radius to switch phone check-in off there.
+      </p>
+      <ul className="divide-y divide-line text-sm">
+        {plants.map((p) => (
+          <GeofenceRow key={p.id} plant={p} canManage={canManage} />
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function GeofenceRow({ plant, canManage }: { plant: Plant; canManage: boolean }) {
+  const save = useSaveGeofence(plant.id);
+  const [form, setForm] = useState({ latitude: plant.latitude ?? "", longitude: plant.longitude ?? "", radius: plant.geofence_m ? String(plant.geofence_m) : "" });
+  function here() {
+    navigator.geolocation?.getCurrentPosition((pos) =>
+      setForm((f) => ({ ...f, latitude: pos.coords.latitude.toFixed(6), longitude: pos.coords.longitude.toFixed(6) })),
+    );
+  }
+  return (
+    <li className="py-3">
+      <p className="font-medium">{plant.name}</p>
+      {canManage ? (
+        <form
+          className="mt-2 grid gap-3 sm:grid-cols-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate(form.radius ? { latitude: form.latitude, longitude: form.longitude, geofence_m: Number(form.radius) } : { geofence_m: null });
+          }}
+        >
+          <Field label={`Latitude for ${plant.name}`}>
+            <input className={inputClass} value={form.latitude} onChange={(e) => setForm({ ...form, latitude: e.target.value })} />
+          </Field>
+          <Field label={`Longitude for ${plant.name}`}>
+            <input className={inputClass} value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} />
+          </Field>
+          <Field label={`Radius in metres for ${plant.name}`}>
+            <input className={inputClass} inputMode="numeric" value={form.radius} onChange={(e) => setForm({ ...form, radius: e.target.value })} />
+          </Field>
+          <div className="flex items-end gap-2">
+            <button type="button" className={ghostButtonClass} onClick={here}>
+              Use my location
+            </button>
+            <button type="submit" className={buttonClass} disabled={save.isPending}>
+              Save circle
+            </button>
+          </div>
+          <FormError message={save.error?.message} />
+        </form>
+      ) : (
+        <p className="text-ink-soft">{plant.geofence_m ? `${plant.geofence_m} metres` : "Phone check-in is off"}</p>
+      )}
+    </li>
   );
 }
 

@@ -14,6 +14,8 @@ urlpatterns = [
     path("attendance/compliance", api.ComplianceView.as_view()),
     path("attendance/comp-off", api.CompOffView.as_view()),
     path("attendance/muster", api.MusterView.as_view()),
+    path("plants/<uuid:pk>/geofence", api.PlantGeofence.as_view()),
+    path("me/check-in", api.MyCheckIn.as_view()),
     path("attendance/policy", api.PolicyView.as_view()),
     path("attendance/unmatched-punches", api.UnmatchedPunchView.as_view()),
     path("people/<uuid:person_id>/attendance", api.PersonAttendanceView.as_view()),

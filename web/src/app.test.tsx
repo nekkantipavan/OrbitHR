@@ -1984,3 +1984,47 @@ describe("device health", () => {
     expect(deviceHealth({ ...base, last_seen_at: "2026-12-26T08:00:00Z" }, now)).toBe("quiet");
   });
 });
+
+describe("phone check-in", () => {
+  it("sends the phone position to the server and shows the answer", async () => {
+    const posts: Record<string, unknown>[] = [];
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { getCurrentPosition: (ok: (p: unknown) => void) => ok({ coords: { latitude: 12.9716, longitude: 77.5946 } }) },
+    });
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, person_id: "p1", permissions: [] } };
+      if (url.endsWith("/me/check-in")) {
+        posts.push(JSON.parse(String(init?.body)));
+        return { status: 201, body: { punched_at: "2026-12-28T09:00:00Z" } };
+      }
+      return { body: [] };
+    });
+    renderApp("/");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Check in or out" }));
+    await waitFor(() => expect(posts[0]).toEqual({ latitude: "12.971600", longitude: "77.594600" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Punched at");
+  });
+
+  it("saves a plant circle from attendance settings", async () => {
+    const puts: Record<string, unknown>[] = [];
+    mockApi((url, init) => {
+      if (url.endsWith("/auth/me")) return { body: { ...me, permissions: ["attendance.view", "attendance.manage", "org.view"] } };
+      if (url.endsWith("/plants/pl1/geofence")) {
+        puts.push(JSON.parse(String(init?.body)));
+        return { body: {} };
+      }
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "MP", name: "Main Plant", state: "KA", latitude: null, longitude: null, geofence_m: null }] };
+      if (url.endsWith("/attendance/policy")) return { body: { grace_minutes: 10, half_day_minutes: 240, full_day_minutes: 480, overtime_after_minutes: 30, weekly_hours: 48, daily_hours: 9, days_in_row: 6, rest_hours: 8, quarter_overtime_hours: 75 } };
+      return { body: [] };
+    });
+    renderApp("/settings/attendance");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Latitude for Main Plant"), "12.9716");
+    await user.type(screen.getByLabelText("Longitude for Main Plant"), "77.5946");
+    await user.type(screen.getByLabelText("Radius in metres for Main Plant"), "150");
+    await user.click(screen.getByRole("button", { name: "Save circle" }));
+    await waitFor(() => expect(puts[0]).toEqual({ latitude: "12.9716", longitude: "77.5946", geofence_m: 150 }));
+  });
+});

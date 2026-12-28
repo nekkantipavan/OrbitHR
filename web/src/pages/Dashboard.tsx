@@ -3,6 +3,7 @@ import { Banknote, Briefcase, CalendarOff, Clock, UserPlus, Users } from "lucide
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { useDaily, useLeaveRequests, useMe, usePayrollRuns, usePeople } from "../api/hooks";
+import { CheckInCard } from "../components/CheckInCard";
 import { usePlantChoice } from "../components/PlantSelect";
 import { Avatar, PageHeader, Pill, Select, StatCard } from "../components/ui";
 import { STATUS_LABEL } from "../lib/attendance";
@@ -64,6 +65,7 @@ export function Dashboard() {
           ) : undefined
         }
       />
+      {me?.person_id && <CheckInCard />}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard index={1} icon={Users} title="People" hint="On the books" tint="blue" value={people.data?.count ?? "–"} footer="Active and past employees" tag="All plants" />

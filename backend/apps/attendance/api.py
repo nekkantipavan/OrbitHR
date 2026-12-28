@@ -5,7 +5,8 @@ from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -407,6 +408,74 @@ class DeviceViewSet(
                 object_id=device.id,
                 changes={"code": device.code, "fields": changed},
             )
+
+
+class PlantGeofence(APIView):
+    """The circle around a plant inside which phone check-in is allowed. No radius means phone check-in is off."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"PUT": "attendance.manage"}
+
+    @transaction.atomic
+    def put(self, request, pk):
+        require_plant(request.user, pk)
+        plant = get_object_or_404(Plant, pk=pk)
+        radius = request.data.get("geofence_m")
+        if radius is None:
+            plant.geofence_m = None
+        else:
+            try:
+                lat = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-90, max_value=90)
+                lng = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-180, max_value=180)
+                size = serializers.IntegerField(min_value=20, max_value=2000)
+                plant.latitude = lat.run_validation(request.data.get("latitude"))
+                plant.longitude = lng.run_validation(request.data.get("longitude"))
+                plant.geofence_m = size.run_validation(radius)
+            except serializers.ValidationError:
+                return Response(
+                    {"detail": "Give latitude (-90 to 90), longitude (-180 to 180) and a radius of 20 to 2000 metres."},
+                    status=400,
+                )
+        plant.save(update_fields=["latitude", "longitude", "geofence_m", "updated_at"])
+        audit.record(
+            actor=request.user,
+            action="attendance.geofence.set",
+            object_type="org.plant",
+            object_id=plant.id,
+            changes={"geofence_m": plant.geofence_m},
+        )
+        return Response(
+            {
+                "id": str(plant.id),
+                "latitude": plant.latitude,
+                "longitude": plant.longitude,
+                "geofence_m": plant.geofence_m,
+            }
+        )
+
+
+class MyCheckIn(APIView):
+    """Punch from the employee's own phone, only from inside the circle of the plant they work at."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not request.user.person_id:
+            raise NotFound("This login is not linked to an employee.")
+        try:
+            lat = serializers.DecimalField(max_digits=9, decimal_places=6, min_value=-90, max_value=90).run_validation(
+                request.data.get("latitude")
+            )
+            lng = serializers.DecimalField(
+                max_digits=9, decimal_places=6, min_value=-180, max_value=180
+            ).run_validation(request.data.get("longitude"))
+        except serializers.ValidationError:
+            return Response({"detail": "Your phone did not share its location."}, status=400)
+        person = get_object_or_404(Person, pk=request.user.person_id)
+        result = services.mobile_punch(person, float(lat), float(lng))
+        if result["error"]:
+            return Response({"detail": result["error"]}, status=result["status"])
+        return Response({"punched_at": result["punch"].punched_at}, status=201)
 
 
 class PolicyView(APIView):

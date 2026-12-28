@@ -308,3 +308,5 @@ Two-step sign-in also keeps hashed recovery codes (`User.totp_recovery`, returne
 - Approval policies (Built): `org.ApprovalPolicy` (kind, sla_days) is set through `PUT /approval-policies/{kind}` (`access.manage`) and read by the inbox approvals list to flag overdue items.
 
 - Document checking (Built): `people.PersonDocument.review_status` (pending, verified, rejected) set by `POST /people/{id}/documents/{doc}/review` (`people.sensitive.manage`); pending papers are listed by the inbox approvals view.
+
+- Phone check-in (Built): `PUT /plants/{id}/geofence` (`attendance.manage`) sets the plant circle; `POST /me/check-in` creates a `Punch` (method mobile) via `attendance.services.mobile_punch` when inside the circle.
