@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, RefreshCw, Search, type LucideIcon } from "lucide-react";
-import type { ReactNode, SelectHTMLAttributes } from "react";
+import { useState, type ReactNode, type SelectHTMLAttributes } from "react";
 import { NavLink } from "react-router-dom";
 import { STATUS_CLASS, STATUS_LABEL } from "../lib/attendance";
 import { ghostButtonClass, pillInputClass } from "./Form";
@@ -107,7 +107,8 @@ export function Pill({ tone = "soft", children }: { tone?: keyof typeof PILL; ch
   return <span className={`inline-block whitespace-nowrap rounded-full px-3 py-0.5 text-xs font-semibold ${PILL[tone]}`}>{children}</span>;
 }
 
-export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" | "lg" }) {
+export function Avatar({ name, size = "md", photoOf }: { name: string; size?: "sm" | "md" | "lg"; photoOf?: string }) {
+  const [broken, setBroken] = useState(false);
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -115,6 +116,8 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md"
     .map((w) => w[0]?.toUpperCase())
     .join("");
   const box = size === "lg" ? "size-20 text-2xl" : size === "sm" ? "size-7 text-[10px]" : "size-9 text-xs";
+  if (photoOf && !broken)
+    return <img src={`/api/v1/people/${photoOf}/photo`} alt="" onError={() => setBroken(true)} className={`shrink-0 rounded-full object-cover ${box}`} />;
   return (
     <span aria-hidden className={`grid shrink-0 place-items-center rounded-full bg-wash font-semibold text-ink-soft ${box}`}>
       {initials}

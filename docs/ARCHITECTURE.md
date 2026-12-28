@@ -316,3 +316,5 @@ Two-step sign-in also keeps hashed recovery codes (`User.totp_recovery`, returne
 - Department scoping (Built): `accounts.UserDepartment` limits a login to org units; `people.selectors.visible_people` applies it on top of the plant limit (children included). Plant-keyed records (payroll runs, devices, openings) use plant scope only.
 
 `apps/attendance`: `GET /attendance/roster-rest?plant=&week=` (`attendance.view`) returns planned-rest warnings from `compliance.planned_rest_warnings`, which reads the roster through `rostering.services` and the policy's `rest_hours`. It lives in attendance because rostering sits below it in the import order.
+
+`apps/people`: `Person.photo` (private file under `photos/<company>/<person>/`), `GET|PUT|DELETE /people/{id}/photo` (`people.view` to read, `people.manage` to change; PNG or JPG, 2 MB, magic bytes checked; audit `people.photo.set|remove`). `has_photo` is on the person payload.

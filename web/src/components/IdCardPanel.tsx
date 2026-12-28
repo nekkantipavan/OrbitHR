@@ -22,7 +22,7 @@ export function IdCardPanel({ person }: { person: Person }) {
       <div aria-label="ID card" className="w-80 rounded-panel border border-line bg-surface p-5 print:border-black">
         <p className="text-xs text-ink-soft">{me?.tenant.name}</p>
         <div className="mt-4 flex items-center gap-4">
-          <Avatar name={person.full_name} size="lg" />
+          <Avatar name={person.full_name} size="lg" photoOf={person.has_photo ? person.id : undefined} />
           <div className="min-w-0">
             <p className="text-lg font-semibold leading-tight">{person.full_name}</p>
             <p className="text-sm text-ink-soft">{job?.designation ?? "No designation"}</p>

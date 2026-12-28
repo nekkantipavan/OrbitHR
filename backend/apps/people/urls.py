@@ -17,6 +17,7 @@ urlpatterns = [
     path("people/<uuid:person_id>/contacts/<uuid:pk>", record_views.ContactDetail.as_view()),
     path("people/<uuid:person_id>/statutory", record_views.StatutoryDetail.as_view()),
     path("people/<uuid:person_id>/bank-accounts", record_views.BankAccountList.as_view()),
+    path("people/<uuid:person_id>/photo", record_views.PersonPhoto.as_view()),
     path("people/<uuid:person_id>/documents", record_views.DocumentList.as_view()),
     path("people/<uuid:person_id>/documents/<uuid:pk>", record_views.DocumentDetail.as_view()),
     path("people/<uuid:person_id>/documents/<uuid:pk>/review", record_views.DocumentReview.as_view()),

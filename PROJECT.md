@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Profile photo: HR can add, change or remove a photo on the employee page (PNG or JPG, up to 2 MB, content checked). It shows on the people list, the profile and the ID card. Stored as a private file and served only through a permission-checked call. After pulling, run `migrate` | Open item: photo upload on profile |
 | 28 Dec 2026 | People list: added Type (employee, contract labour...) and Joined columns | Reference people list has more columns |
 | 28 Dec 2026 | Roster: a warning under the week header when the planned rest between two shifts is shorter than the attendance policy's least rest (for example a night shift followed by an early shift), including across the Sunday to Monday boundary. Shown to logins that can view attendance. `GET /attendance/roster-rest` | Open item: rest-period check in roster |
 | 28 Dec 2026 | Security: the authenticator-app secret is now stored encrypted, like PAN and bank numbers. After upgrading, run `python manage.py reencrypt_fields` once to encrypt secrets saved earlier (they keep working until then) | Open item: encrypt TOTP secret |

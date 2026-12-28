@@ -12,6 +12,12 @@ from common.fields import EncryptedCharField
 from common.models import TenantModel
 
 
+def photo_path(instance, filename):
+    """Random name inside the company's own folder."""
+    ext = PurePosixPath(filename).suffix.lower()
+    return f"photos/{instance.tenant_id}/{instance.id}/{uuid.uuid4().hex}{ext}"
+
+
 class Person(TenantModel):
     """Anyone who works here. `workforce_type` lets contract workers join later (CLMS)
     without a second people table."""
@@ -36,6 +42,7 @@ class Person(TenantModel):
     gender = models.CharField(max_length=20, blank=True)
     workforce_type = models.CharField(max_length=12, choices=WorkforceType.choices, default=WorkforceType.EMPLOYEE)
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.ACTIVE)
+    photo = models.FileField(upload_to=photo_path, max_length=255, blank=True)
     joined_on = models.DateField(null=True, blank=True)
     exited_on = models.DateField(null=True, blank=True)
     probation_ends = models.DateField(null=True, blank=True)

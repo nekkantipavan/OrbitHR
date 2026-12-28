@@ -196,7 +196,7 @@ export function Employees() {
                     to={`/employees/${p.id}`}
                     className="flex items-center gap-3 font-semibold hover:underline"
                   >
-                    <Avatar name={p.full_name} />
+                    <Avatar name={p.full_name} photoOf={p.has_photo ? p.id : undefined} />
                     {p.full_name}
                   </Link>
                 </td>

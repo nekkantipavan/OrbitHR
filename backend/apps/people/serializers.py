@@ -31,6 +31,7 @@ class PersonSerializer(serializers.ModelSerializer):
     current_job = serializers.SerializerMethodField()
     reports_to = serializers.PrimaryKeyRelatedField(queryset=Person.objects.all(), allow_null=True, required=False)
     direct_reports = serializers.SerializerMethodField()
+    has_photo = serializers.SerializerMethodField()
 
     class Meta:
         model = Person
@@ -63,6 +64,7 @@ class PersonSerializer(serializers.ModelSerializer):
             "professional_summary",
             "reports_to",
             "direct_reports",
+            "has_photo",
             "current_job",
         ]
         read_only_fields = ["status"]
@@ -78,6 +80,9 @@ class PersonSerializer(serializers.ModelSerializer):
         if value and self.instance and value.pk == self.instance.pk:
             raise serializers.ValidationError("Someone cannot report to themselves.")
         return value
+
+    def get_has_photo(self, person):
+        return bool(person.photo)
 
     def get_direct_reports(self, person):
         return person.direct_reports.exclude(status="exited").count()

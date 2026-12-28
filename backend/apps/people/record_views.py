@@ -2,14 +2,14 @@ from django.db import transaction
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import generics, parsers, status
+from rest_framework import generics, parsers, serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import PermissionByMethod
 from apps.core import audit
 
-from .document_serializers import DocumentSerializer
+from .document_serializers import DocumentSerializer, detect
 from .models import PersonBankAccount, PersonContact, PersonDocument, PersonStatutory
 from .record_serializers import BankAccountSerializer, ContactSerializer, StatutorySerializer, mask
 from .selectors import get_visible_person
@@ -206,3 +206,63 @@ class DocumentDownload(PersonScoped, APIView):
         response["X-Content-Type-Options"] = "nosniff"
         response["Cache-Control"] = "private, no-store"
         return response
+
+
+PHOTO_MAX_BYTES = 2 * 1024 * 1024
+
+
+class PersonPhoto(PersonScoped, APIView):
+    """One picture per person. Shown to anyone who may see the person; kept private like documents."""
+
+    parser_classes = [parsers.MultiPartParser]
+    method_permissions = {"GET": "people.view", "PUT": "people.manage", "DELETE": "people.manage"}
+
+    def get(self, request, person_id):
+        person = self.person()
+        if not person.photo:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        name = person.photo.name.lower()
+        kind = "image/png" if name.endswith(".png") else "image/jpeg"
+        response = FileResponse(person.photo.open("rb"), content_type=kind)
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    @transaction.atomic
+    def put(self, request, person_id):
+        person = self.person()
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise serializers.ValidationError({"file": "Choose a photo."})
+        if upload.size > PHOTO_MAX_BYTES:
+            raise serializers.ValidationError({"file": "The photo must be 2 MB or smaller."})
+        if not upload.name.lower().endswith((".png", ".jpg", ".jpeg")):
+            raise serializers.ValidationError({"file": "Upload a PNG or JPG photo."})
+        detect(upload)
+        old = person.photo.name if person.photo else None
+        storage = person.photo.storage
+        person.photo = upload
+        person.save(update_fields=["photo", "updated_at"])
+        if old:
+            storage.delete(old)
+        audit.record(
+            actor=request.user, action="people.photo.set", object_type="people.person", object_id=person.id, changes={}
+        )
+        return Response({"has_photo": True})
+
+    @transaction.atomic
+    def delete(self, request, person_id):
+        person = self.person()
+        if person.photo:
+            stored = person.photo
+            person.photo = ""
+            person.save(update_fields=["photo", "updated_at"])
+            stored.storage.delete(stored.name)
+            audit.record(
+                actor=request.user,
+                action="people.photo.remove",
+                object_type="people.person",
+                object_id=person.id,
+                changes={},
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)

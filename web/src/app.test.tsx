@@ -155,6 +155,30 @@ describe("employee detail", () => {
     document.cookie = "csrftoken=abc";
   });
 
+  it("lets HR add a photo and shows nothing for a viewer", async () => {
+    const puts: string[] = [];
+    mockApi(
+      baseHandler(["people.view", "people.manage"], (url, init) => {
+        if (url.endsWith("/people/p1/photo") && init?.method === "PUT") {
+          puts.push(url);
+          return { body: { has_photo: true } };
+        }
+        return { status: 404 };
+      }),
+    );
+    renderApp("/employees/p1");
+    const input = await screen.findByLabelText(/Photo file for/);
+    await userEvent.setup().upload(input, new File(["x"], "me.png", { type: "image/png" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+  });
+
+  it("gives a viewer no photo controls", async () => {
+    mockApi(baseHandler(["people.view"]));
+    renderApp("/employees/p1");
+    await screen.findByRole("heading", { name: /Asha/ });
+    expect(screen.queryByLabelText(/Photo file for/)).not.toBeInTheDocument();
+  });
+
   it("hides statutory and bank sections from a user without the sensitive permission", async () => {
     mockApi(baseHandler(["people.view"]));
     renderApp("/employees/p1");

@@ -25,6 +25,7 @@ import {
   useSalary,
   useSalaryStructures,
   useSaveStructure,
+  useSetPhoto,
   useShifts,
   useSaveStatutory,
   useStatutory,
@@ -98,7 +99,10 @@ export function EmployeeDetail() {
   return (
     <div className="max-w-5xl">
       <div className="mb-5 flex items-start gap-4">
-        <Avatar name={p.full_name} size="lg" />
+        <div className="flex flex-col items-center gap-1">
+          <Avatar name={p.full_name} size="lg" photoOf={p.has_photo ? p.id : undefined} />
+          {can("people.manage") && <PhotoControls id={id} hasPhoto={Boolean(p.has_photo)} name={p.full_name} />}
+        </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">{p.full_name}</h1>
@@ -998,5 +1002,38 @@ function PersonalDetailsPanel({ person }: { person: Person }) {
       </form>
       <FormError message={update.error && !Object.keys(errors).length ? update.error.message : undefined} />
     </Panel>
+  );
+}
+
+function PhotoControls({ id, hasPhoto, name }: { id: string; hasPhoto: boolean; name: string }) {
+  const set = useSetPhoto(id);
+  return (
+    <div className="text-center text-xs">
+      <label className="cursor-pointer underline">
+        {hasPhoto ? "Change photo" : "Add photo"}
+        <span className="sr-only"> for {name}</span>
+        <input
+          type="file"
+          accept="image/png,image/jpeg"
+          className="sr-only"
+          aria-label={`Photo file for ${name}`}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) set.mutate(file);
+            e.target.value = "";
+          }}
+        />
+      </label>
+      {hasPhoto && (
+        <button type="button" className="ml-2 text-danger underline" onClick={() => set.mutate(null)}>
+          Remove<span className="sr-only"> photo of {name}</span>
+        </button>
+      )}
+      {set.error && (
+        <p role="alert" className="mt-1 max-w-32 text-danger">
+          {set.error.message}
+        </p>
+      )}
+    </div>
   );
 }

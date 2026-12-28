@@ -42,6 +42,7 @@ export interface Person {
   professional_summary?: string;
   reports_to?: { id: string; name: string } | null;
   direct_reports?: number;
+  has_photo?: boolean;
   current_job: CurrentJob | null;
 }
 

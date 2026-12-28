@@ -139,6 +139,21 @@ export function useAddBankAccount(id: string) {
 export function useDocuments(id: string, enabled: boolean) {
   return useQuery({ queryKey: ["documents", id], enabled, queryFn: () => api<PersonDocument[]>(`/people/${id}/documents`) });
 }
+export function useSetPhoto(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File | null) => {
+      if (file === null) return api<void>(`/people/${id}/photo`, { method: "DELETE" });
+      const body = new FormData();
+      body.append("file", file);
+      return api<unknown>(`/people/${id}/photo`, { method: "PUT", body });
+    },
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["person", id] });
+      client.invalidateQueries({ queryKey: ["people"] });
+    },
+  });
+}
 export function useUploadDocument(id: string) {
   const client = useQueryClient();
   return useMutation({
