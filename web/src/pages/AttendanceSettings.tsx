@@ -5,7 +5,7 @@ import type { AttendancePolicy, Device } from "../api/types";
 import { buttonClass, Field, FormError, inputClass, Panel } from "../components/Form";
 import { usePlantChoice } from "../components/PlantSelect";
 import { clock, dateClock } from "../lib/attendance";
-import { PageHeader } from "../components/ui";
+import { PageHeader, Pill } from "../components/ui";
 
 const fieldsOf = (error: unknown): Record<string, string> => (error instanceof ApiError ? error.fields : {});
 
@@ -96,6 +96,11 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
         you can see when it last reported.
       </p>
       {devices.data?.length === 0 && <p className="text-sm text-ink-soft">No devices yet.</p>}
+      {(devices.data ?? []).filter((d) => d.is_active && deviceHealth(d) === "quiet").length > 0 && (
+        <p className="mb-2 text-sm text-danger" role="status">
+          {(devices.data ?? []).filter((d) => d.is_active && deviceHealth(d) === "quiet").length} device(s) have not sent a punch in over a day. Check power and network.
+        </p>
+      )}
       <ul className="divide-y divide-line text-sm">
         {devices.data?.map((d) => (
           <DeviceRow key={d.id} device={d} canManage={canManage} />
@@ -104,6 +109,14 @@ function DevicesPanel({ canManage }: { canManage: boolean }) {
       {canManage && <AddDevice />}
     </Panel>
   );
+}
+
+const QUIET_HOURS = 24;
+
+/** Reporting if it punched in the last day, Quiet if longer, Never if no punch has arrived. */
+export function deviceHealth(device: Device, now = Date.now()): "reporting" | "quiet" | "never" {
+  if (!device.last_seen_at) return "never";
+  return now - new Date(device.last_seen_at).getTime() > QUIET_HOURS * 3_600_000 ? "quiet" : "reporting";
 }
 
 function DeviceRow({ device, canManage }: { device: Device; canManage: boolean }) {
@@ -117,7 +130,13 @@ function DeviceRow({ device, canManage }: { device: Device; canManage: boolean }
       <span className={device.last_seen_at ? "text-ink-soft" : "text-danger"}>
         {device.last_seen_at ? `Last punch ${dateClock(device.last_seen_at)}` : "No punch received yet"}
       </span>
-      {!device.is_active && <span className="text-ink-soft">Not in use</span>}
+      {device.is_active ? (
+        <Pill tone={{ reporting: "good", quiet: "warn", never: "soft" }[deviceHealth(device)] as "good" | "warn" | "soft"}>
+          {{ reporting: "Reporting", quiet: "Quiet for over a day", never: "Never reported" }[deviceHealth(device)]}
+        </Pill>
+      ) : (
+        <span className="text-ink-soft">Not in use</span>
+      )}
       {canManage && (
         <button
           type="button"

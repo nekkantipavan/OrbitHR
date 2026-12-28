@@ -1973,3 +1973,14 @@ describe("document checking", () => {
     await waitFor(() => expect(posts[0]).toEqual({ decision: "verified" }));
   });
 });
+
+describe("device health", () => {
+  it("tells reporting, quiet and never-reported devices apart", async () => {
+    const { deviceHealth } = await import("./pages/AttendanceSettings");
+    const base = { id: "d", code: "g", name: "Gate", plant: "p", plant_name: "P", is_active: true };
+    const now = Date.parse("2026-12-28T12:00:00Z");
+    expect(deviceHealth({ ...base, last_seen_at: null }, now)).toBe("never");
+    expect(deviceHealth({ ...base, last_seen_at: "2026-12-28T08:00:00Z" }, now)).toBe("reporting");
+    expect(deviceHealth({ ...base, last_seen_at: "2026-12-26T08:00:00Z" }, now)).toBe("quiet");
+  });
+});
