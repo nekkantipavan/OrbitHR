@@ -606,6 +606,29 @@ class ComplianceView(APIView):
         return Response({"findings": [r | {"person": _person_json(r["person"])} for r in rows]})
 
 
+class RosterRestView(APIView):
+    """Warnings for a roster week: someone's planned rest between two shifts is shorter than the policy asks."""
+
+    permission_classes = [PermissionByMethod]
+    method_permissions = {"GET": "attendance.view"}
+
+    def get(self, request):
+        try:
+            plant_id = serializers.UUIDField().run_validation(request.query_params.get("plant"))
+            week = serializers.DateField().run_validation(request.query_params.get("week"))
+        except serializers.ValidationError:
+            return Response({"detail": "Give a plant and a week as YYYY-MM-DD."}, status=400)
+        plant = _plant(request.user, plant_id)
+        required = services.get_policy().rest_hours
+        found = compliance.planned_rest_warnings(plant, roster.monday(week), required)
+        return Response(
+            {
+                "required": required,
+                "warnings": [w | {"person": _person_json(w["person"]), "required": required} for w in found],
+            }
+        )
+
+
 class MusterView(APIView):
     permission_classes = [PermissionByMethod]
     method_permissions = {"GET": "attendance.view"}

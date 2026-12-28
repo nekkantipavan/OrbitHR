@@ -480,6 +480,21 @@ describe("shifts and roster", () => {
     expect(puts[0]).toEqual({ person: "p1", date: "2025-01-08", shift: "s2" });
   });
 
+  it("warns when the planned rest between two shifts is too short", async () => {
+    mockApi((url) => {
+      if (url.endsWith("/auth/me")) return { body: meWith(["roster.view", "attendance.view", "org.view", "people.view"]) };
+      if (url.endsWith("/plants")) return { body: [{ id: "pl1", code: "P1", name: "Main Plant", state: "TG" }] };
+      if (url.includes("/attendance/roster-rest"))
+        return { body: { required: 8, warnings: [{ person: { id: "p1", employee_code: "EMP-1", name: "Asha Rao" }, date: "2025-01-07", rest_hours: 0, required: 8 }] } };
+      if (url.includes("/roster?plant=pl1")) return { body: rosterBody };
+      return { status: 404 };
+    });
+    renderApp("/roster");
+    const note = await screen.findByRole("status");
+    expect(note).toHaveTextContent("Less than 8 hours of rest between shifts");
+    expect(note).toHaveTextContent("Asha Rao on 2025-01-07: 0 hours");
+  });
+
   it("lets a view-only user read the roster but not change it", async () => {
     mockApi((url) => {
       if (url.endsWith("/auth/me")) return { body: meWith(["roster.view", "org.view"]) };

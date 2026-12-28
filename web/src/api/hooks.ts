@@ -241,6 +241,17 @@ export function useRoster(plant: string, week: string) {
     queryFn: () => api<Roster>(`/roster?plant=${plant}&week=${week}`),
   });
 }
+export type RosterRest = {
+  required: number;
+  warnings: { person: { id: string; employee_code: string; name: string }; date: string; rest_hours: number; required: number }[];
+};
+export function useRosterRest(plant: string, week: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["roster", "rest", plant, week],
+    enabled: enabled && Boolean(plant),
+    queryFn: () => api<RosterRest>(`/attendance/roster-rest?plant=${plant}&week=${week}`),
+  });
+}
 export function useSetOverride() {
   const client = useQueryClient();
   return useMutation({

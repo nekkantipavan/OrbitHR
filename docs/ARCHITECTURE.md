@@ -314,3 +314,5 @@ Two-step sign-in also keeps hashed recovery codes (`User.totp_recovery`, returne
 - Appraisal self-review (Built): `talent.AppraisalSelfReview` (one per cycle and person) written through `PUT /me/appraisals/{cycle}`; `GET /me/appraisals` shows own cycles and the final manager rating only; appraisal reviews carry `self_rating`.
 
 - Department scoping (Built): `accounts.UserDepartment` limits a login to org units; `people.selectors.visible_people` applies it on top of the plant limit (children included). Plant-keyed records (payroll runs, devices, openings) use plant scope only.
+
+`apps/attendance`: `GET /attendance/roster-rest?plant=&week=` (`attendance.view`) returns planned-rest warnings from `compliance.planned_rest_warnings`, which reads the roster through `rostering.services` and the policy's `rest_hours`. It lives in attendance because rostering sits below it in the import order.

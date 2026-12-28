@@ -93,6 +93,7 @@ Newest first. One line per change: date, what, why.
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 28 Dec 2026 | Roster: a warning under the week header when the planned rest between two shifts is shorter than the attendance policy's least rest (for example a night shift followed by an early shift), including across the Sunday to Monday boundary. Shown to logins that can view attendance. `GET /attendance/roster-rest` | Open item: rest-period check in roster |
 | 28 Dec 2026 | Security: the authenticator-app secret is now stored encrypted, like PAN and bank numbers. After upgrading, run `python manage.py reencrypt_fields` once to encrypt secrets saved earlier (they keep working until then) | Open item: encrypt TOTP secret |
 | 28 Dec 2026 | Payroll: a structure line can be a percentage of another fixed line (for example HRA 40% of Basic). The rupee amount is worked out when the structure is saved, and it follows when Basic is edited. People already started from a structure keep their pay | Percentage salary components were listed as not built |
 | 28 Dec 2026 | Dashboard (reference): added charts under the cards: joined and left by month, and people by department | Reference dashboard shows charts under the numbered cards |

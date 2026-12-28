@@ -1,6 +1,6 @@
 """Working-time checks and the muster roll, read from the worked-out attendance days. Nothing is stored."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from apps.rostering import services as roster
 
@@ -103,3 +103,33 @@ def muster(plant, month_start: date) -> tuple[int, list[dict]]:
             }
         )
     return end.day, rows
+
+
+def _span(day: date, shift):
+    """(start, end) of a planned shift on `day`, or None when it has no times."""
+    if shift is None or shift.start_time is None or shift.end_time is None:
+        return None
+    start = datetime.combine(day, shift.start_time)
+    end = datetime.combine(day + timedelta(days=1 if shift.ends_next_day else 0), shift.end_time)
+    return start, end
+
+
+def planned_rest_warnings(plant, week_start: date, required_hours: int) -> list:
+    """Days in the week where the roster leaves less than `required_hours` between one shift's end and the next
+    day's start. Looks at the Sunday before the week too. Days off and shifts without times are skipped."""
+    previous = roster.weekly_roster(plant.id, week_start - timedelta(days=7))
+    current = roster.weekly_roster(plant.id, week_start)
+    last_sunday = {r["person"].id: r["days"][-1] for r in previous["rows"]}
+    warnings = []
+    for row in current["rows"]:
+        cells = ([last_sunday[row["person"].id]] if row["person"].id in last_sunday else []) + row["days"]
+        for before, after in zip(cells, cells[1:], strict=False):
+            if after["date"] < week_start or after["date"] != before["date"] + timedelta(days=1):
+                continue
+            a, b = _span(before["date"], before["shift"]), _span(after["date"], after["shift"])
+            if a is None or b is None:
+                continue
+            rest = (b[0] - a[1]).total_seconds() / 3600
+            if rest < required_hours:
+                warnings.append({"person": row["person"], "date": after["date"], "rest_hours": round(rest, 1)})
+    return sorted(warnings, key=lambda w: (w["date"], w["person"].employee_code))
