@@ -143,3 +143,31 @@ Windows PowerShell:
 ```
 cd gateway; $env:GATEWAY_DEVICE_TOKENS="acme/gate-1:local-test-token"; $env:REDIS_ADDR="localhost:6379"; go run .
 ```
+
+## 9. Show it to a friend on another laptop (free, demo only)
+Your computer runs the app and a free Cloudflare "quick tunnel" gives it a public web address. Your friend just opens the link. No account is needed, and the link stops working when you close the tunnel. Use made-up data only.
+
+1. Install `cloudflared` once (Windows: `winget install Cloudflare.cloudflared`; Mac: `brew install cloudflared`).
+2. Start the backend with these set, in the backend terminal. Mac or Linux:
+
+```
+export DJANGO_DEBUG=1 DJANGO_ALLOWED_HOSTS=".trycloudflare.com,localhost,127.0.0.1" DJANGO_CSRF_TRUSTED_ORIGINS="https://*.trycloudflare.com"
+```
+
+Windows PowerShell:
+
+```
+$env:DJANGO_DEBUG="1"; $env:DJANGO_ALLOWED_HOSTS=".trycloudflare.com,localhost,127.0.0.1"; $env:DJANGO_CSRF_TRUSTED_ORIGINS="https://*.trycloudflare.com"
+```
+
+Then `python manage.py runserver` as before, and `npm run dev` in the web terminal.
+3. In a third terminal:
+
+```
+cloudflared tunnel --url http://localhost:5173
+```
+
+4. It prints an address like `https://something-random.trycloudflare.com`. Send that to your friend and sign in with the demo company code `acme`.
+5. Change the demo passwords first (anyone with the link can try to sign in), and press Ctrl+C in the tunnel terminal when you are done.
+
+Your computer must stay on while your friend looks. For a link that stays up without your computer, you need a server (see the hosting notes in `PROJECT.md`).
